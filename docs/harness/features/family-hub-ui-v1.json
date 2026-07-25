@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "featureId": "family-hub-ui-v1",
   "displayName": "Family Hub UI v1",
-  "revision": 2,
+  "revision": 3,
   "status": "VERIFIED",
   "previousStatus": "IMPLEMENTED",
   "currentRole": "review",
@@ -12,12 +12,12 @@
     "spec": "docs/harness/specs/family-hub-ui-v1.spec.md",
     "architecture": "docs/harness/architecture/family-hub-ui-v1.arch.md",
     "testPlan": "docs/harness/test-plans/family-hub-ui-v1.test.md",
-    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-task-details.run.md",
+    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-picker-refresh-fix.run.md",
     "latestReview": null
   },
   "provenance": {
     "baseCommit": "95c3f4e",
-    "implementationCommit": "101b6e293a257f0c2a67618b3aef58299868209a"
+    "implementationCommit": "4d966b06ac13a4494d23dad86b42ed077bba89c9"
   },
   "verification": {
     "requiredHarnessTasks": [
