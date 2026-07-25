@@ -26,7 +26,23 @@
     <string name="hub_task_empty">这里还没有任务\n从一件小事开始安排</string>
     <string name="hub_add_symbol" translatable="false">+</string>
     <string name="hub_child_avatar">孩子的成长头像</string>
-    <string name="hub_child_profile">孩子 · 6岁</string>
+    <string name="hub_child_nickname" translatable="false">优优</string>
+    <string name="hub_child_full_name" translatable="false">王晞辰</string>
+    <string name="hub_child_birthday_short" translatable="false">2022.08.26</string>
+    <string name="hub_child_birthday_label">出生日期</string>
+    <string name="hub_child_age_label">现在年龄</string>
+    <string name="hub_child_next_birthday_label">下次生日</string>
+    <string name="hub_child_age_year_month">%1$d岁%2$d个月</string>
+    <string name="hub_child_age_month">%1$d个月</string>
+    <string name="hub_child_age_badge">%1$s的优优，正在慢慢长大</string>
+    <string name="hub_child_birthday_today">今天</string>
+    <string name="hub_child_birthday_days">%1$d天</string>
+    <string name="hub_growth_record_count">共 %1$d 条</string>
+    <string name="hub_growth_type_milestone">成长里程碑</string>
+    <string name="hub_growth_type_habit">生活习惯</string>
+    <string name="hub_growth_type_learning">学习探索</string>
+    <string name="hub_growth_type_family">家庭活动</string>
+    <string name="hub_growth_type_review">成长回顾</string>
     <string name="hub_growth_caption">每个小瞬间，都值得被记住</string>
     <string name="hub_growth_timeline">成长时间线</string>
     <string name="hub_growth_empty">从一个小瞬间开始记录</string>

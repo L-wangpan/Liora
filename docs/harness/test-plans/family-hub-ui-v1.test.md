@@ -34,9 +34,12 @@ com.lwangpan.liora.familyhub.FamilyHubRepositoryTest
 | `HUB-T15` | `HUB-TASK-MEDIA-01` | 多个图片和视频附件随快照持久化恢复 | JVM |
 | `HUB-T16` | `HUB-TASK-REFRESH-01` | 保存先发布快照，写入失败时恢复旧快照 | JVM |
 | `HUB-T17` | `HUB-EXIT-01` | 退出窗口内第二次返回退出，超时后重新计数 | JVM |
+| `HUB-T18` | `HUB-CHILD-AGE-01` | 年龄按周岁和月数动态计算 | JVM |
+| `HUB-T19` | `HUB-CHILD-BIRTHDAY-01` | 下次生日处理生日当天和跨年 | JVM |
 | `HUB-A01` | Android Integration | Activity 可启动并显示首页 | 设备测试 |
 | `HUB-A02` | Android Integration | 任务详情和完整编辑表单可打开 | 设备测试 |
 | `HUB-A03` | `HUB-PROFILE-01` | 我的家庭页面可显示动态概览和分组入口 | 设备测试 |
+| `HUB-A04` | `HUB-GROWTH-PAGE-01` | 成长页显示孩子资料、动态年龄和时间线 | 设备测试 |
 
 ## Not Tested In This Version
 

@@ -11,6 +11,7 @@ import com.lwangpan.liora.familyhub.domain.TaskPriority
 import com.lwangpan.liora.familyhub.domain.TaskStatus
 import com.lwangpan.liora.familyhub.presentation.FamilyHubReducer
 import com.lwangpan.liora.familyhub.presentation.RepeatBackExitPolicy
+import com.lwangpan.liora.familyhub.presentation.ChildAgeCalculator
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,6 +138,32 @@ class FamilyHubReducerTest {
         now = 1_500L
 
         assertFalse(policy.shouldExit())
+    }
+
+    @Test
+    fun childAgeUsesCompletedYearsAndMonths() {
+        val age = ChildAgeCalculator.calculate(
+            birthDate = LocalDate.of(2022, 8, 26),
+            today = LocalDate.of(2026, 7, 25),
+        )
+
+        assertEquals(3, age.years)
+        assertEquals(10, age.months)
+        assertEquals(32, age.daysUntilBirthday)
+    }
+
+    @Test
+    fun childBirthdayTodayAndAfterBirthdayUseCorrectNextDate() {
+        val birthDate = LocalDate.of(2022, 8, 26)
+
+        assertEquals(
+            0,
+            ChildAgeCalculator.calculate(birthDate, LocalDate.of(2026, 8, 26)).daysUntilBirthday,
+        )
+        assertEquals(
+            364,
+            ChildAgeCalculator.calculate(birthDate, LocalDate.of(2026, 8, 27)).daysUntilBirthday,
+        )
     }
 
     private fun task(

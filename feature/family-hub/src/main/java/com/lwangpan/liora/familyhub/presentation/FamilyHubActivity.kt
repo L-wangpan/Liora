@@ -39,6 +39,7 @@ import com.lwangpan.liora.familyhub.data.PreviewFamilyHubDataSource
 import com.lwangpan.liora.familyhub.domain.FamilyTask
 import com.lwangpan.liora.familyhub.domain.FamilyHubRules
 import com.lwangpan.liora.familyhub.domain.GrowthRecord
+import com.lwangpan.liora.familyhub.domain.GrowthRecordType
 import com.lwangpan.liora.familyhub.domain.HubDestination
 import com.lwangpan.liora.familyhub.domain.TaskCategory
 import com.lwangpan.liora.familyhub.domain.TaskFilter
@@ -438,6 +439,23 @@ class FamilyHubActivity : ComponentActivity() {
     }
 
     private fun renderGrowth(records: List<GrowthRecord>) {
+        val age = ChildAgeCalculator.calculate(CHILD_BIRTH_DATE, LocalDate.now())
+        val ageText = if (age.years == 0) {
+            getString(R.string.hub_child_age_month, age.months)
+        } else {
+            getString(R.string.hub_child_age_year_month, age.years, age.months)
+        }
+        findViewById<TextView>(R.id.growth_child_age).text = ageText
+        findViewById<TextView>(R.id.growth_child_age_badge).text =
+            getString(R.string.hub_child_age_badge, ageText)
+        findViewById<TextView>(R.id.growth_next_birthday).text =
+            if (age.daysUntilBirthday == 0L) {
+                getString(R.string.hub_child_birthday_today)
+            } else {
+                getString(R.string.hub_child_birthday_days, age.daysUntilBirthday)
+            }
+        findViewById<TextView>(R.id.growth_record_count).text =
+            getString(R.string.hub_growth_record_count, records.size)
         val container = findViewById<LinearLayout>(R.id.growth_list)
         container.removeAllViews()
         records.forEach { container.addView(growthCard(it)) }
@@ -614,13 +632,19 @@ class FamilyHubActivity : ComponentActivity() {
                 gravity = Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 addView(TextView(this@FamilyHubActivity).apply {
+                    text = growthTypeLabel(record.type)
+                    textSize = 11f
+                    setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_teal))
+                })
+                addView(TextView(this@FamilyHubActivity).apply {
                     text = record.title
                     textSize = 16f
+                    setPadding(0, dp(5), 0, 0)
                     setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_ink))
                     setTypeface(typeface, android.graphics.Typeface.BOLD)
                 })
                 addView(TextView(this@FamilyHubActivity).apply {
-                    text = record.date.format(DateTimeFormatter.ofPattern("M月d日"))
+                    text = record.date.format(DateTimeFormatter.ofPattern("yyyy年M月d日"))
                     textSize = 12f
                     setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_muted))
                     setPadding(0, dp(12), 0, 0)
@@ -775,6 +799,16 @@ class FamilyHubActivity : ComponentActivity() {
         TaskCategory.TOOL -> R.string.hub_category_tool
     }
 
+    private fun growthTypeLabel(type: GrowthRecordType): String = getString(
+        when (type) {
+            GrowthRecordType.MILESTONE -> R.string.hub_growth_type_milestone
+            GrowthRecordType.HABIT -> R.string.hub_growth_type_habit
+            GrowthRecordType.LEARNING -> R.string.hub_growth_type_learning
+            GrowthRecordType.FAMILY_ACTIVITY -> R.string.hub_growth_type_family
+            GrowthRecordType.REVIEW -> R.string.hub_growth_type_review
+        },
+    )
+
     private fun greeting(): String = when (LocalTime.now().hour) {
         in 5..11 -> getString(R.string.hub_greeting_morning)
         in 12..17 -> getString(R.string.hub_greeting_afternoon)
@@ -832,5 +866,6 @@ class FamilyHubActivity : ComponentActivity() {
         const val DRAWER_SCRIM_MAX_ALPHA = 1f
         const val DRAWER_SETTLE_DURATION_MS = 180L
         const val EXIT_REPEAT_WINDOW_MS = 2_000L
+        val CHILD_BIRTH_DATE: LocalDate = LocalDate.of(2022, 8, 26)
     }
 }

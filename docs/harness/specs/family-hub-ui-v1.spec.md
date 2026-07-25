@@ -31,6 +31,12 @@ docs/harness/requests/family-hub-ui-v1.md
 3. `type: GrowthRecordType`
 4. `date: LocalDate`
 
+### ChildProfile
+
+1. `nickname: 优优`
+2. `fullName: 王晞辰`
+3. `birthDate: 2022-08-26`
+
 ### FamilyHubState
 
 显式表示 `Loading`、`Empty`、`Content` 和 `Error`；`Content` 包含任务、成长记录、筛选条件
@@ -72,6 +78,12 @@ docs/harness/requests/family-hub-ui-v1.md
     窗口内第二次返回才退出，超时后重新计数。
 28. `HUB-EXIT-02`：任务抽屉打开时返回优先关闭抽屉，二级页面返回优先回到上一级，均不计入
     顶层退出次数。
+29. `HUB-CHILD-PROFILE-01`：成长页展示小名“优优”、大名“王晞辰”和生日“2022年8月26日”。
+30. `HUB-CHILD-AGE-01`：年龄由生日和当前日期动态计算，未满周岁显示月龄，满周岁后显示
+    周岁和剩余月数，不允许写死年龄。
+31. `HUB-CHILD-BIRTHDAY-01`：成长页展示距离下一次生日的自然日数量；生日当天显示“今天”。
+32. `HUB-GROWTH-PAGE-01`：成长页使用孩子资料概览卡、生日/年龄/下次生日数据卡和带类型、
+    完整日期的成长时间线。
 
 ## Boundary Cases
 
@@ -87,6 +99,8 @@ docs/harness/requests/family-hub-ui-v1.md
 10. 编辑或删除当前正在查看的任务。
 11. 第一次返回后超过退出窗口再返回。
 12. 第一次返回后打开并关闭任务抽屉。
+13. 当前日期早于生日。
+14. 生日当天以及跨年的下一次生日计算。
 
 ## Android Integration
 
