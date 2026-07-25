@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -51,7 +52,8 @@ class FamilyHubActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_family_hub)
-        findViewById<TextView>(R.id.home_greeting).text = "${greeting()}，我的家庭"
+        findViewById<TextView>(R.id.home_greeting).text =
+            getString(R.string.hub_greeting_format, greeting())
         bindStaticActions()
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -118,7 +120,7 @@ class FamilyHubActivity : ComponentActivity() {
 
     private fun renderHome(state: FamilyHubUiState.Content) {
         findViewById<TextView>(R.id.home_progress_text).text =
-            "${state.todayCompleted} / ${state.todayTotal}"
+            getString(R.string.hub_progress_format, state.todayCompleted, state.todayTotal)
         findViewById<ProgressBar>(R.id.home_progress).progress =
             if (state.todayTotal == 0) 0 else state.todayCompleted * 100 / state.todayTotal
 
@@ -191,44 +193,120 @@ class FamilyHubActivity : ComponentActivity() {
             alpha = if (task.status == TaskStatus.DONE) 0.55f else 1f
         })
         if (!compact) {
-            textColumn.addView(TextView(this).apply {
-                text = buildString {
-                    append(categoryLabel(task))
-                    if (task.priority == TaskPriority.HIGH) append("  ·  重要")
-                    task.dueDate?.let { append("  ·  ${it.format(DateTimeFormatter.ofPattern("M月d日"))}") }
+            textColumn.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(7), 0, 0)
+                addView(TextView(this@FamilyHubActivity).apply {
+                    text = categoryLabel(task)
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_teal))
+                    background = ContextCompat.getDrawable(this@FamilyHubActivity, R.drawable.hub_tag_sage)
+                })
+                if (task.priority == TaskPriority.HIGH) {
+                    addView(TextView(this@FamilyHubActivity).apply {
+                        text = getString(R.string.hub_task_important)
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_amber))
+                        background = ContextCompat.getDrawable(this@FamilyHubActivity, R.drawable.hub_tag_amber)
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { marginStart = dp(6) }
+                    })
                 }
-                textSize = 13f
-                setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_muted))
-                setPadding(0, dp(5), 0, 0)
             })
         }
         row.addView(checkbox)
         row.addView(textColumn)
+        row.addView(ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+            contentDescription = getString(
+                if (compact) R.string.hub_view_task else R.string.hub_mark_important,
+            )
+            setImageResource(if (compact) R.drawable.ic_hub_chevron else R.drawable.ic_hub_star_outline)
+        })
         return row
     }
 
     private fun growthCard(record: GrowthRecord): View = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        minimumHeight = dp(104)
-        setPadding(dp(18), dp(16), dp(18), dp(16))
-        background = ContextCompat.getDrawable(this@FamilyHubActivity, R.drawable.hub_card)
-        elevation = dp(1).toFloat()
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { bottomMargin = dp(12) }
+        )
         contentDescription = "${record.title}，长按删除"
-        addView(TextView(this@FamilyHubActivity).apply {
-            text = record.title
-            textSize = 17f
-            setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_ink))
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        addView(LinearLayout(this@FamilyHubActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(dp(24), dp(126))
+            addView(View(this@FamilyHubActivity).apply {
+                background = ContextCompat.getDrawable(this@FamilyHubActivity, R.drawable.hub_timeline_line)
+                layoutParams = LinearLayout.LayoutParams(dp(1), 0, 1f)
+            })
+            addView(View(this@FamilyHubActivity).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(ContextCompat.getColor(
+                        this@FamilyHubActivity,
+                        when (record.id.hashCode().mod(3)) {
+                            0 -> R.color.hub_teal
+                            1 -> R.color.hub_amber
+                            else -> R.color.hub_coral
+                        },
+                    ))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(14), dp(14))
+            })
+            addView(View(this@FamilyHubActivity).apply {
+                background = ContextCompat.getDrawable(this@FamilyHubActivity, R.drawable.hub_timeline_line)
+                layoutParams = LinearLayout.LayoutParams(dp(1), 0, 1f)
+            })
         })
-        addView(TextView(this@FamilyHubActivity).apply {
-            text = record.date.format(DateTimeFormatter.ofPattern("M月d日"))
-            textSize = 13f
-            setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_muted))
-            setPadding(0, dp(10), 0, 0)
+        addView(LinearLayout(this@FamilyHubActivity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(112)
+            setPadding(dp(18), dp(14), dp(12), dp(14))
+            background = ContextCompat.getDrawable(this@FamilyHubActivity, R.drawable.hub_card)
+            elevation = dp(2).toFloat()
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                topMargin = dp(7)
+                bottomMargin = dp(7)
+            }
+            addView(LinearLayout(this@FamilyHubActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                addView(TextView(this@FamilyHubActivity).apply {
+                    text = record.title
+                    textSize = 16f
+                    setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_ink))
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                })
+                addView(TextView(this@FamilyHubActivity).apply {
+                    text = record.date.format(DateTimeFormatter.ofPattern("M月d日"))
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_muted))
+                    setPadding(0, dp(12), 0, 0)
+                })
+            })
+            addView(ImageView(this@FamilyHubActivity).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(92), dp(82)).apply { marginStart = dp(10) }
+                background = ContextCompat.getDrawable(
+                    this@FamilyHubActivity,
+                    when (record.id.hashCode().mod(3)) {
+                        0 -> R.drawable.hub_thumb_sage
+                        1 -> R.drawable.hub_thumb_amber
+                        else -> R.drawable.hub_thumb_green
+                    },
+                )
+                setPadding(dp(22), dp(16), dp(22), dp(16))
+                setImageResource(R.drawable.ic_hub_growth)
+                contentDescription = getString(R.string.hub_growth_illustration)
+            })
         })
         setOnLongClickListener {
             confirmDelete("删除“${record.title}”？") {
@@ -355,9 +433,9 @@ class FamilyHubActivity : ComponentActivity() {
     }
 
     private fun greeting(): String = when (LocalTime.now().hour) {
-        in 5..11 -> "早上好"
-        in 12..17 -> "下午好"
-        else -> "晚上好"
+        in 5..11 -> getString(R.string.hub_greeting_morning)
+        in 12..17 -> getString(R.string.hub_greeting_afternoon)
+        else -> getString(R.string.hub_greeting_evening)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
