@@ -12,12 +12,12 @@
     "spec": "docs/harness/specs/family-hub-ui-v1.spec.md",
     "architecture": "docs/harness/architecture/family-hub-ui-v1.arch.md",
     "testPlan": "docs/harness/test-plans/family-hub-ui-v1.test.md",
-    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-device-visual.run.md",
+    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-spacing-adjustment.run.md",
     "latestReview": "docs/harness/reviews/family-hub-ui-v1.20260725T-visual-gap.review.md"
   },
   "provenance": {
     "baseCommit": "95c3f4e",
-    "implementationCommit": "ea9b17a817a0b6a7d05c015cda027cb4e6474f9f"
+    "implementationCommit": "b56acc01a114c1ed17e5eed1efe96893f0896cb4"
   },
   "verification": {
     "requiredHarnessTasks": [
