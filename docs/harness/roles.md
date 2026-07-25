@@ -1,9 +1,9 @@
 # Roles
 
-角色代表职责和最大写入权限，不代表具体工具。Worker 实际权限始终是以下三者的交集：
+角色代表职责和最大写入权限，不代表具体工具。Worker 实际权限是以下两者的交集：
 
 ```text
-Role Permission ∩ Task Scope ∩ Human Approval Envelope
+Role Permission ∩ Task Scope
 ```
 
 同一个 Agent 可以先后承担多个角色，但最终 Review Agent 不得参与被审查实现。Task
@@ -11,7 +11,7 @@ Role 不授予 Feature Gate 控制权。
 `scripts/harness_scheduler.py` 以 Stable Role ID 维护对应的最大写入 Scope；`protocol`
 校验 Role Catalog 与调度器一致。产物型 Role 的写路径绑定当前 Feature，Integration
 Role 的写范围绑定依赖 Worker 写 Scope 的并集；不存在跳过 Role 校验的无限写权限。
-Role 允许读取仓库内容仍受 Task Scope 与 Approval Envelope 限制。
+Role 允许读取仓库内容仍受 Task Scope 限制。
 
 ## Workflow Coordinator Agent
 
@@ -70,8 +70,8 @@ Stable Role ID: `change-planner`
 docs/harness/changes/<feature>.change-spec.md
 ```
 
-Change Spec 必须合并意图、范围、设计、稳定规则 ID、测试计划、风险、回滚方式和 Approval
-Envelope。发现 FULL 触发条件时停止并请求 Profile 升级。
+Change Spec 必须合并意图、范围、设计、稳定规则 ID、测试计划、风险和回滚方式。
+发现 FULL 触发条件时升级 Profile。
 
 ## Change Executor Agent
 
@@ -81,19 +81,19 @@ Stable Role ID: `change-executor`
 
 ```text
 docs/harness/changes/<feature>.change-record.md
-<Approval Envelope 内的精确实现 Scope>
+<Task 声明的精确实现 Scope>
 ```
 
 必须先证明 FAST 资格，记录机械验证和回滚方式。不能用 FAST 修改产品行为、依赖或版本、
 权限或安全、持久数据、协议或治理规则。
-调度器只允许 Approval Envelope 内的精确文件，不允许目录级 Scope，并硬拒绝 Harness
+调度器只允许 Task 声明的精确文件，不允许目录级 Scope，并硬拒绝 Harness
 协议、Gradle/Version Catalog、Build Logic 和 Android Manifest 等升级触发目标。
 
 ## Harness Maintainer Agent
 
 Stable Role ID: `harness-maintainer`
 
-用于已明确批准的 Harness 协议、模板、校验器和运行脚本变更。允许写入：
+用于 Harness 协议、模板、校验器和运行脚本变更。允许写入：
 
 ```text
 HARNESS.md
@@ -103,9 +103,9 @@ scripts/harness_scheduler.py
 scripts/tests/**
 ```
 
-实际写入仍必须收敛到 Task Scope 和 Human Approval Envelope。Harness 治理变化必须使用
+实际写入仍必须收敛到 Task Scope。Harness 治理变化必须使用
 `FULL`，先有 Feature Spec、Architecture Note、Test Plan 和 RED 证据；不得顺带修改
-Android 产品源码。即使 Envelope 包含相应路径，也不得写入 `docs/harness/features/**`；
+Android 产品源码。不得写入 `docs/harness/features/**`；
 Feature Manifest 控制面始终由 Workflow Coordinator 单写。
 
 ## Standards Curator Agent
@@ -147,10 +147,10 @@ Stable Role ID: `implementation`
 允许写入：
 
 ```text
-<Task 明确批准的 module>/src/main/...
-<Task 明确批准的 module>/src/test/...
-<Task 明确批准的 module>/src/androidTest/...
-经 Architecture Note 批准的 Gradle Module 配置
+<Task 声明的 module>/src/main/...
+<Task 声明的 module>/src/test/...
+<Task 声明的 module>/src/androidTest/...
+经 Architecture Note 声明的 Gradle Module 配置
 ```
 
 先满足适用的测试策略，再写最小实现。不得修改上游定义来迁就实现，不得自行推进 Feature
@@ -160,9 +160,9 @@ Stable Role ID: `implementation`
 
 Stable Role ID: `integration`
 
-在多 Worker Feature 中接收结构化输出并形成唯一 Integration Commit。只允许写入所有已
-批准依赖 Worker 写 Scope 的并集；不能引入未批准功能。若合并需要扩大
-范围或改变设计，返回 Coordinator 重新批准。
+在多 Worker Feature 中接收结构化输出并形成唯一 Integration Commit。只允许写入依赖
+Worker 写 Scope 的并集；不能引入规格外功能。若合并需要扩大范围或改变设计，返回
+Coordinator 更新规划。
 
 ## Harness Runner Agent
 
@@ -205,9 +205,8 @@ docs/harness/decision-log.md
 
 ## Recursive Delegation Rules
 
-1. 父 Agent 只能在自身 Role、Task Scope 和 Approval Envelope 内创建子 Task。
-2. 子 Task 的读写 Scope 必须是父 Task Scope 的子集，审批默认
-   `INHERIT_FEATURE_PLAN`。
-3. 扩大范围的子 Task 标记 `EXPLICIT_REQUIRED` 并暂停，不能先执行后补批准。
+1. 父 Agent 只能在自身 Role 与 Task Scope 内创建子 Task。
+2. 子 Task 的读写 Scope 必须是父 Task Scope 的子集。
+3. 需要扩大范围时由 Coordinator 更新 Task Plan，不进入人工确认状态。
 4. 父 Agent 负责结构化 fan-in；`parentTask` 不产生隐式执行依赖。
 5. Worker 数在整棵树共享，Root Coordinator 不计入 `maxWorkers`。

@@ -13,6 +13,8 @@
 Android Module、MVI、Flow、Coroutines、组件化和服务化必须遵守
 [`architecture/android-architecture.md`](architecture/android-architecture.md)。
 
+Harness 不设置额外确认流程。Agent 收到任务后直接按 Feature、Role 和 Task Scope 工作。
+
 ## Control Plane
 
 每个功能都有一个唯一状态源：
@@ -40,7 +42,7 @@ Coordinator 推进，后者只表示局部工作的执行状态。
 
 ## Parallel Execution
 
-Manifest v2 可用 `execution` 描述 Task DAG。调度器校验依赖、递归层级、审批继承与
+Manifest v2 可用 `execution` 描述 Task DAG。调度器校验依赖、递归层级、Role Scope 与
 Scope 冲突，输出一个确定性的可执行 Wave；它不会启动 Agent，也不会修改 Manifest。
 Root Workflow Coordinator 按 Wave 分派 Worker，并保持控制面单写者。
 

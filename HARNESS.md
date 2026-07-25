@@ -3,32 +3,11 @@
 这是所有参与 Liora 开发的人类和 AI 编码 Agent 的统一入口。任何特定 Agent
 使用的入口文件都只能指向本文件，不能复制或重新定义这里的协议。
 
-## Human Approval Gate
+## Direct Execution
 
-本 Gate 适用于所有 Agent、Role 和 Feature，并且优先于后续工作流规则。
-
-在执行以下任何操作之前，Agent 必须先向用户说明方案并等待明确确认：
-
-1. 读取或搜索工程文件。
-2. 运行命令、测试、构建或脚本。
-3. 创建、修改、移动或删除文件。
-4. 调用会访问工程、外部服务或本机环境的工具。
-5. 执行 Git、发布、部署或其他会改变状态的操作。
-
-执行前说明必须包含：
-
-1. 对目标的理解。
-2. 准备采用的实现思路。
-3. 预计读取或修改的文件与系统。
-4. 验证方式。
-5. 已知风险和影响范围。
-
-只有用户明确回复“确认”“执行”或同等含义的授权后，Agent 才能执行。授权只覆盖
-已经说明的范围；如果执行过程中需要改变方案、扩大范围或引入新的重要操作，必须暂停
-并重新请求确认。
-
-不需要工具和工程上下文即可完成的讨论、解释和方案比较，可以直接回答，但不能顺带
-执行任何操作。
+Harness 不设置额外的人工确认 Gate。Agent 收到任务后可直接读取工程、运行命令并在
+Role 与 Task Scope 内修改和验证。风险、外部动作与破坏性操作仍应记录并遵守运行环境
+自身的安全限制。
 
 ## Start Here
 
@@ -61,6 +40,8 @@
 scripts/harness.sh protocol
 scripts/harness.sh unit
 scripts/harness.sh build
+scripts/harness.sh scheduler-test
+scripts/harness.sh schedule <feature>
 scripts/harness.sh verify <feature>
 ```
 

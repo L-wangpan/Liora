@@ -3,22 +3,11 @@
 Liora Harness v3 把 Feature Gate 状态机与可选的 Task Execution DAG 分层。角色可以由
 不同 AI 编码 Agent、人类或脚本承担；Gate、授权和交接规则不依赖具体 Runtime。
 
-## Human Approval Gate
+## Direct Execution
 
-任何 Profile 在读取工程、运行命令或修改文件前，都必须先向用户说明目标、范围、主要
-动作、风险和验证方式，并等待明确确认。确认形成 Feature Approval Envelope：
-
-- 目标、Profile 和风险级别；
-- 允许的仓库读写 Scope；
-- 允许接触的外部系统和动作；
-- 是否允许破坏性动作；
-- 当前 Feature `revision`。
-
-后代 Task 可以继承该批准，但不能扩大 Envelope。目标、Profile、文件范围、外部系统、
-破坏性动作或风险扩大时，必须暂停并重新取得明确批准。
-调度器机械检查 Task Scope/Action 是 Envelope 子集，并检查写 Scope 没有超过 Role 的
-最大写权限，也检查 Task 风险没有高于 Envelope。产物型 Role 绑定当前 Feature，
-Integration 写入绑定依赖 Worker Scope 并集。
+Harness 不要求开始任务或扩大 Task Scope 时等待人工确认。Agent 依据用户请求、
+Feature Contract、Role 与 Task Scope 直接执行。`riskLevel`、`externalActions` 和
+`destructive` 是 Review 元数据；危险操作仍受运行环境自身的安全策略约束。
 
 ## Workflow Profiles
 
@@ -55,7 +44,7 @@ INTENT
   -> DONE
 ```
 
-一份 Change Spec 合并意图、范围、设计决策、验收规则、测试计划和批准范围。若实施中
+一份 Change Spec 合并意图、范围、设计决策、验收规则和测试计划。若实施中
 出现架构、安全、权限、依赖、持久数据或重大行为决策，升级为 `FULL` 并增加 `revision`。
 
 ### FAST
@@ -97,8 +86,7 @@ BLOCKED       -- 阻塞解除 ----------> previousStatus
    `currentRole`、`revision`、产物引用与 Task 状态。
 3. Coordinator 只能在当前 Profile 的退出 Gate 满足后推进状态。
 4. 内容作者不得把自己的工作标记为通过，也不得裁决最终 Review。
-5. 上游语义或 Approval Envelope 变化会使下游产物失效；必须回退状态并增加
-   `revision`。
+5. 上游语义变化会使下游产物失效；必须回退状态并增加 `revision`。
 6. RED、验证和审查必须绑定 Feature Revision 与 Git Commit。
 7. 历史 Manifest v1 保持 `FULL + legacy sequential`；只有 v2 可以声明 Profile 或
    Execution DAG。
@@ -126,7 +114,7 @@ Manifest v2 可选声明 `execution`。缺少该字段时仍按所选 Profile �
 
 - `READY`：当前有无冲突 Task Wave；
 - `RUNNING`：槽位已占用或仍有工作进行；
-- `BLOCKED`：审批、依赖或失败阻塞；
+- `BLOCKED`：依赖、失败或外部条件阻塞；
 - `COMPLETE`：所有必要 Task 已成功或允许跳过；
 - `NO_EXECUTION_PLAN`：按 Profile 的串行 Gate 工作流执行。
 

@@ -6,7 +6,7 @@
 ## Universal Contract
 
 1. 不依赖聊天上下文作为唯一交接方式。
-2. 实际写入权限是 Role、Task Scope 与 Human Approval Envelope 的交集。
+2. 实际写入权限是 Role 与 Task Scope 的交集。
 3. 假设、失败和未解决问题进入当前 Gate 的聚合产物。
 4. Run/Review Report 不覆盖；每次执行使用新 ID。
 5. 不修改上游产物来掩盖下游失败。
@@ -14,23 +14,12 @@
 7. Android 实现遵守 `docs/harness/architecture/android-architecture.md`。
 8. 一个 Gate 保留一份聚合证据，不要求每个中间 Agent 创建文件。
 
-## Approval Contract
+## Execution Boundary Contract
 
-执行前必须获得覆盖目标、Profile、风险、读写 Scope、外部系统和动作的明确人类批准。
-Manifest v2 的 `execution.approval` 使用：
-
-- `mode: INHERIT_FEATURE_PLAN`
-- `scopeRevision`: 必须等于 Feature `revision`
-- `inheritToDescendants: true|false`
-- `readScopes`、`writeScopes`
-- `externalActions`、`riskLevel`、`destructiveActionsAllowed`
-
-Worker 可继承范围内批准。目标、Profile、读写 Scope、外部系统、破坏性动作或风险扩大时，
-Task 必须为 `EXPLICIT_REQUIRED`，且在新批准前不得进入 Ready Wave。
-Validator 必须机械检查 Task Scope/Action 是 Envelope 子集，Task 写入 Scope 还是 Role
-最大写权限的子集；只声明合法路径但没有获批不能进入 Ready Wave。
-Feature Manifest 路径只允许 Workflow Coordinator 写入；Harness Maintainer 不能因
-`docs/harness/**` 的治理权限绕过控制面单写者。
+Harness 不设置人工确认或 Approval Envelope。Agent 可直接执行 Task。Validator 机械检查
+Task 写 Scope 是 Role 最大写权限的子集；Feature Manifest 路径只允许 Workflow
+Coordinator 写入。`riskLevel`、`externalActions` 和 `destructive` 必须记录并接受类型
+校验，但不产生确认等待。
 
 ## Profile Contract
 
@@ -83,7 +72,7 @@ FULL，缺少 `execution` 时按 Profile 串行执行。
 ## Consolidated Planning Gate
 
 `LIGHTWEIGHT` 的 Change Spec 或 `FAST` 的 Change Record 退出前必须包含当前 Profile 模板
-要求的全部字段、Approval Envelope 和可机械验证标准。缺失设计或风险信息不能以下游
+要求的全部字段、执行边界和可机械验证标准。缺失设计或风险信息不能以下游
 聊天补充。
 
 ## Red Gate
@@ -103,13 +92,13 @@ Manifest v2 的每个 Task 至少包含：
 - `parentTask`、`dependsOn`
 - `readScopes`、`writeScopes`
 - `status`、`attempt`、`maxAttempts`
-- `required`、`approvalMode`、`riskLevel`、`externalActions`、`destructive`、`output`
+- `required`、`riskLevel`、`externalActions`、`destructive`、`output`
 
 持久状态只允许 `PENDING | RUNNING | SUCCEEDED | FAILED | BLOCKED | SKIPPED`；`READY`
 由调度器推导。终态 `output` 必须包含 `summary`、`changedPaths`、`evidence` 和
 `blockers`；`SKIPPED` 还必须记录原因。
-Execution、Approval 和 Task 的未知字段必须被拒绝，避免风险或授权字段拼写错误后被静默
-忽略。
+Execution 和 Task 的未知字段必须被拒绝。历史 v2 的 `execution.approval` 与
+Task `approvalMode` 作为 deprecated 字段接受并忽略，不再具有授权或阻塞语义。
 
 ### Dependency And Delegation
 
@@ -118,8 +107,7 @@ Execution、Approval 和 Task 的未知字段必须被拒绝，避免风险或�
 3. 深度不能超过 `execution.maxDepth`；子 Scope 必须是父 Scope 的子集。
 4. Join 必须依赖所有直接子 Task，并等待全部依赖终止。
 5. Required 分支失败或阻塞时，Join 不得持久化为成功，也不得释放下游。
-6. Task 风险不能高于 Approval Envelope；Integration 写 Scope 不能超过依赖 Worker 写
-   Scope 的并集。
+6. Integration 写 Scope 不能超过依赖 Worker 写 Scope 的并集。
 
 ### Scope
 

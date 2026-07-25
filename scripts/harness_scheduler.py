@@ -18,7 +18,6 @@ STATUSES = {"PENDING", "RUNNING", "SUCCEEDED", "FAILED", "BLOCKED", "SKIPPED"}
 TERMINAL = {"SUCCEEDED", "FAILED", "BLOCKED", "SKIPPED"}
 SUCCESSFUL = {"SUCCEEDED", "SKIPPED"}
 KINDS = {"task", "join"}
-APPROVAL_MODES = {"INHERIT", "EXPLICIT_REQUIRED"}
 TASK_ID_PATTERN = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 FEATURE_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?$")
 REQUIRED_MANIFEST_KEYS = {
@@ -71,6 +70,7 @@ ROLE_WRITE_SCOPES: dict[str, tuple[str, ...]] = {
     ),
     "integration": (),
     "harness-maintainer": (
+        "AGENTS.md",
         "HARNESS.md",
         "docs/harness/**",
         "scripts/harness.sh",
@@ -83,16 +83,6 @@ ROLE_WRITE_SCOPES: dict[str, tuple[str, ...]] = {
 }
 RISK_LEVELS = {"LOW": 0, "MEDIUM": 1, "HIGH": 2}
 EXECUTION_KEYS = {"revision", "strategy", "maxWorkers", "maxDepth", "approval", "tasks"}
-APPROVAL_KEYS = {
-    "mode",
-    "scopeRevision",
-    "inheritToDescendants",
-    "readScopes",
-    "writeScopes",
-    "externalActions",
-    "riskLevel",
-    "destructiveActionsAllowed",
-}
 TASK_KEYS = {
     "id",
     "kind",
@@ -342,32 +332,8 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
     execution["maxWorkers"] = max_workers
     execution["maxDepth"] = max_depth
 
-    approval = execution.get("approval")
-    if not isinstance(approval, dict):
-        raise _error(path, "execution.approval must be an object")
-    unknown_approval = sorted(set(approval).difference(APPROVAL_KEYS))
-    if unknown_approval:
-        raise _error(path, f"approval has unknown field '{unknown_approval[0]}'")
-    if approval.get("mode") != "INHERIT_FEATURE_PLAN":
-        raise _error(path, "approval mode must be INHERIT_FEATURE_PLAN")
-    if approval.get("scopeRevision") != manifest.get("revision"):
-        raise _error(path, "approval scopeRevision must match Feature revision")
-    if approval.get("inheritToDescendants") is not True:
-        raise _error(path, "approval inheritToDescendants must be true")
-    for key in ("readScopes", "writeScopes"):
-        if not isinstance(approval.get(key), list):
-            raise _error(path, f"approval {key} must be an array")
-        approval[key] = [
-            _validate_scope(scope, "approval", path) for scope in approval[key]
-        ]
-    if not isinstance(approval.get("externalActions"), list) or not all(
-        isinstance(action, str) and action for action in approval.get("externalActions", [])
-    ):
-        raise _error(path, "approval externalActions must be an array of non-empty strings")
-    if approval.get("riskLevel") not in RISK_LEVELS:
-        raise _error(path, "approval riskLevel must be LOW, MEDIUM or HIGH")
-    if not isinstance(approval.get("destructiveActionsAllowed"), bool):
-        raise _error(path, "approval destructiveActionsAllowed must be boolean")
+    # Historical schema v2 manifests may contain `approval`. It is intentionally
+    # ignored: confirmation no longer has validation or scheduling semantics.
 
     tasks = execution.get("tasks")
     if not isinstance(tasks, list):
@@ -398,8 +364,6 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
         )
         if max_attempts < 1 or not 0 <= attempt <= max_attempts:
             raise _error(path, f"task '{task_id}' has invalid attempt range")
-        if task_value.get("approvalMode") not in APPROVAL_MODES:
-            raise _error(path, f"task '{task_id}' has invalid approvalMode")
         if not isinstance(task_value.get("required"), bool):
             raise _error(path, f"task '{task_id}' required must be boolean")
         for key in ("dependsOn", "readScopes", "writeScopes"):
@@ -411,30 +375,17 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
         task_value["writeScopes"] = [
             _validate_scope(scope, task_id, path) for scope in task_value["writeScopes"]
         ]
-        for scope_type in ("readScopes", "writeScopes"):
-            for scope in task_value[scope_type]:
-                if not _scope_is_allowed(scope, approval[scope_type]):
-                    raise _error(
-                        path,
-                        f"task '{task_id}' {scope_type} scope '{scope}' is outside approval envelope",
-                    )
         risk_level = task_value.get("riskLevel")
         if risk_level not in RISK_LEVELS:
             raise _error(path, f"task '{task_id}' riskLevel must be LOW, MEDIUM or HIGH")
-        if RISK_LEVELS[risk_level] > RISK_LEVELS[approval["riskLevel"]]:
-            raise _error(path, f"task '{task_id}' riskLevel exceeds approval envelope")
         external_actions = task_value.setdefault("externalActions", [])
         if not isinstance(external_actions, list) or not all(
             isinstance(action, str) and action for action in external_actions
         ):
             raise _error(path, f"task '{task_id}' externalActions must contain strings")
-        if not set(external_actions).issubset(approval["externalActions"]):
-            raise _error(path, f"task '{task_id}' externalActions are outside approval envelope")
         destructive = task_value.setdefault("destructive", False)
         if not isinstance(destructive, bool):
             raise _error(path, f"task '{task_id}' destructive must be boolean")
-        if destructive and not approval["destructiveActionsAllowed"]:
-            raise _error(path, f"task '{task_id}' destructive action is not approved")
         if status in TERMINAL:
             output = task_value.get("output")
             if not isinstance(output, dict) or not output:
@@ -646,9 +597,6 @@ def schedule_manifest(
         task_value = tasks[task_id]
         status = task_value["status"]
         if status in {"RUNNING", "SUCCEEDED", "SKIPPED"}:
-            continue
-        if task_value["approvalMode"] == "EXPLICIT_REQUIRED":
-            waiting.append({"taskId": task_id, "reason": "EXPLICIT_APPROVAL_REQUIRED"})
             continue
         if status == "FAILED":
             if task_value["attempt"] < task_value["maxAttempts"]:

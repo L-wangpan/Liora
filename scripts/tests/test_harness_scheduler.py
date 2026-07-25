@@ -28,7 +28,6 @@ def task(task_id, **overrides):
         "attempt": 0,
         "maxAttempts": 1,
         "required": True,
-        "approvalMode": "INHERIT",
         "riskLevel": "LOW",
         "output": None,
     }
@@ -53,16 +52,6 @@ def manifest(tasks=None, **execution_overrides):
         "strategy": "parallel",
         "maxWorkers": 3,
         "maxDepth": 2,
-        "approval": {
-            "mode": "INHERIT_FEATURE_PLAN",
-            "scopeRevision": 1,
-            "inheritToDescendants": True,
-            "readScopes": ["docs/**", "scripts/**", "app/**"],
-            "writeScopes": ["HARNESS.md", "docs/**", "scripts/**", "app/**"],
-            "externalActions": [],
-            "riskLevel": "MEDIUM",
-            "destructiveActionsAllowed": False,
-        },
         "tasks": tasks or [],
     }
     execution.update(execution_overrides)
@@ -222,20 +211,34 @@ class ValidationTest(unittest.TestCase):
             "output.changedPaths",
         )
 
-    def test_approval_revision_must_match(self):
-        value = manifest([])
-        value["execution"]["approval"]["scopeRevision"] = 2
-        self.assert_invalid(value, "scopeRevision")
+    def test_legacy_approval_fields_are_ignored(self):
+        value = manifest([task("x", approvalMode="EXPLICIT_REQUIRED")])
+        value["execution"]["approval"] = {
+            "mode": "INHERIT_FEATURE_PLAN",
+            "scopeRevision": 999,
+            "inheritToDescendants": False,
+        }
+        result = scheduler.schedule_manifest(value)
+        self.assertEqual("READY", result["outcome"])
+        self.assertEqual(["x"], [item["taskId"] for item in result["wave"]])
 
-    def test_approval_and_role_scope_are_enforced(self):
-        outside_approval = manifest([task("x", writeScopes=["feature/**"])])
-        self.assert_invalid(outside_approval, "outside approval envelope")
+    def test_role_scope_and_metadata_are_enforced(self):
         outside_role = manifest(
             [task("x", role="review", writeScopes=["scripts/a.py"])]
         )
         self.assert_invalid(outside_role, "outside role permission")
-        external = manifest([task("x", externalActions=["github:push"])])
-        self.assert_invalid(external, "externalActions are outside approval envelope")
+        scheduler.validate_manifest(
+            manifest(
+                [
+                    task(
+                        "x",
+                        riskLevel="HIGH",
+                        externalActions=["github:push"],
+                        destructive=True,
+                    )
+                ]
+            )
+        )
         feature_bound = manifest(
             [
                 task(
@@ -256,8 +259,6 @@ class ValidationTest(unittest.TestCase):
                     manifest([task("x", role=role, writeScopes=[scope])]),
                     "outside role permission",
                 )
-        risk = manifest([task("x", riskLevel="HIGH")])
-        self.assert_invalid(risk, "riskLevel exceeds approval envelope")
         unknown = manifest([task("x", securityRisk="HIGH")])
         self.assert_invalid(unknown, "unknown field 'securityRisk'")
 
@@ -363,6 +364,17 @@ class ValidationTest(unittest.TestCase):
             )
         )
         self.assertEqual(scheduler.ROLE_IDS, role_ids)
+
+    def test_active_protocol_has_no_human_confirmation_gate(self):
+        for relative_path in (
+            "AGENTS.md",
+            "HARNESS.md",
+            "docs/harness/workflow.md",
+            "docs/harness/contracts.md",
+        ):
+            content = (ROOT / relative_path).read_text(encoding="utf-8")
+            self.assertNotIn("Human Approval Gate", content)
+            self.assertNotIn("等待明确确认", content)
 
 
 class SchedulingTest(unittest.TestCase):

@@ -92,8 +92,8 @@ Android 类别适用于产品代码 Diff；Harness Governance 类别适用于 `H
 
 - [ ] Manifest Schema 与 Profile 匹配；历史 v1 没有被批量迁移或加入 v2 字段。
 - [ ] `FAST` 没有承载源码行为、依赖/版本、权限/安全、持久数据、协议或治理变化。
-- [ ] Human Approval Envelope 覆盖实际目标、风险、读写 Scope 和外部动作。
-- [ ] Worker 权限是 Role、Task Scope 与 Approval Envelope 的交集；后代没有越权扩张。
+- [ ] Worker 写权限是 Role 与 Task Scope 的交集；后代 Task 没有越过父 Scope。
+- [ ] `riskLevel`、`externalActions` 和 `destructive` 元数据完整，危险操作遵守运行环境限制。
 - [ ] DAG 无未知依赖、重复 ID、dependency/parent cycle 或超深递归。
 - [ ] 无依赖可达关系的 Task 不存在 write/write 或 write/read Scope 冲突。
 - [ ] `maxWorkers` 是全树共享限制，调度顺序确定，未制造假并行。

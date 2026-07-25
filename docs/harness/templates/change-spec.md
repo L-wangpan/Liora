@@ -9,11 +9,11 @@
 - In scope:
 - Out of scope:
 
-## Approval Envelope
+## Execution Boundaries
 
 - Feature revision:
-- Approved read scopes:
-- Approved write scopes:
+- Read scopes:
+- Write scopes:
 - External systems/actions:
 - Risk level:
 

@@ -17,11 +17,9 @@
 
 If any item is false or uncertain, stop and upgrade to `LIGHTWEIGHT` or `FULL`.
 
-## Approval Envelope
+## Execution Metadata
 
 - Feature revision:
-- Approved by:
-- Approval evidence:
 - Risk level:
 
 ## Mechanical Verification

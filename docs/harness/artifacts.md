@@ -53,12 +53,12 @@ docs/harness/
 ### Change Spec
 
 合并 Request、Spec、Architecture 和 Test Plan，但不能省略它们提供的关键信息：意图、
-范围、非目标、设计、稳定规则 ID、测试映射、风险、回滚和 Approval Envelope。
+范围、非目标、设计、稳定规则 ID、测试映射、风险和回滚。
 
 ### Change Record
 
 证明 FAST 资格，记录精确 Diff Scope、风险、回滚、机械验证、Review 判定和最终结果。
-执行中一旦触发升级条件，Record 必须停止作为授权依据。
+执行中一旦触发升级条件，必须升级 Profile。
 
 ## Execution DAG
 
@@ -69,16 +69,6 @@ v2 `execution` 包含：
   "strategy": "parallel",
   "maxWorkers": 3,
   "maxDepth": 2,
-  "approval": {
-    "mode": "INHERIT_FEATURE_PLAN",
-    "scopeRevision": 1,
-    "inheritToDescendants": true,
-    "readScopes": ["docs/harness/**"],
-    "writeScopes": ["docs/harness/**"],
-    "externalActions": [],
-    "riskLevel": "MEDIUM",
-    "destructiveActionsAllowed": false
-  },
   "tasks": []
 }
 ```
@@ -98,7 +88,6 @@ v2 `execution` 包含：
   "attempt": 0,
   "maxAttempts": 2,
   "required": true,
-  "approvalMode": "INHERIT",
   "riskLevel": "LOW",
   "externalActions": [],
   "destructive": false,
@@ -108,10 +97,10 @@ v2 `execution` 包含：
 
 终态 `output` 是结构化对象，至少应包含 `summary`、`changedPaths`、`evidence` 和
 `blockers`；`SKIPPED` 还包含 `reason`。中间 Agent 输出由父级 fan-in，不另建 Markdown。
-Validator 会检查 Task Scope/Action 是否位于 Approval Envelope，并检查写入 Scope 是否
-位于 Role 的最大写权限内。Product/Architecture/Test/Run/Review 等产物型 Role 绑定当前
-Feature 路径；Integration Role 绑定依赖 Worker 写 Scope 的并集。Task `riskLevel` 不得
-高于 Approval Envelope。
+Validator 检查写入 Scope 是否位于 Role 的最大写权限内。Product/Architecture/Test/Run/
+Review 等产物型 Role 绑定当前 Feature 路径；Integration Role 绑定依赖 Worker 写 Scope
+的并集。`riskLevel`、`externalActions` 和 `destructive` 用于 Review，不产生确认等待。
+历史 v2 的 `approval` 与 `approvalMode` 可以保留，但被忽略。
 
 ## Gate Evidence
 
@@ -134,7 +123,7 @@ Feature 路径；Integration Role 绑定依赖 Worker 写 Scope 的并集。Task
 ## Identity And Versioning
 
 Feature ID 使用 `<domain>-<feature>-v<n>`。需求语义变化时增加 Feature 版本；当前版本的
-Profile、Approval Envelope 或上游语义变化时增加 `revision`。Run 和 Review 使用不可复用
+Profile 或上游语义变化时增加 `revision`。Run 和 Review 使用不可复用
 ID，例如：
 
 ```text
