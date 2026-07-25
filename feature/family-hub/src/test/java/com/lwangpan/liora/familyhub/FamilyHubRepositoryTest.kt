@@ -11,6 +11,9 @@ import com.lwangpan.liora.familyhub.domain.TaskPriority
 import com.lwangpan.liora.familyhub.domain.TaskStatus
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -63,6 +66,33 @@ class FamilyHubRepositoryTest {
         assertEquals(expectedTask, restoredRepository.observe().first().tasks.single())
     }
 
+    @Test
+    fun replacePublishesBeforeDiskWriteCompletes() = runTest {
+        val writeGate = CompletableDeferred<Unit>()
+        val expected = FamilyHubSnapshot(tasks = listOf(FamilyTask("instant", "立即刷新")))
+        val repository = FamilyHubRepository(BlockingDataSource(writeGate))
+
+        val replacement = launch { repository.replace(expected) }
+        val published = async { repository.observe().first { it == expected } }
+
+        assertEquals(expected, published.await())
+        writeGate.complete(Unit)
+        replacement.join()
+    }
+
+    @Test
+    fun failedWriteRestoresPreviousSnapshot() = runTest {
+        val previous = FamilyHubSnapshot(tasks = listOf(FamilyTask("old", "原任务")))
+        val repository = FamilyHubRepository(FailingDataSource(previous))
+        repository.load()
+
+        runCatching {
+            repository.replace(FamilyHubSnapshot(tasks = listOf(FamilyTask("new", "新任务"))))
+        }
+
+        assertEquals(previous, repository.observe().first())
+    }
+
     private class FakeDataSource(
         initial: FamilyHubSnapshot = FamilyHubSnapshot(),
     ) : FamilyHubDataSource {
@@ -72,6 +102,26 @@ class FamilyHubRepositoryTest {
 
         override suspend fun write(snapshot: FamilyHubSnapshot) {
             saved = snapshot
+        }
+    }
+
+    private class BlockingDataSource(
+        private val writeGate: CompletableDeferred<Unit>,
+    ) : FamilyHubDataSource {
+        override suspend fun read() = FamilyHubSnapshot()
+
+        override suspend fun write(snapshot: FamilyHubSnapshot) {
+            writeGate.await()
+        }
+    }
+
+    private class FailingDataSource(
+        private val initial: FamilyHubSnapshot,
+    ) : FamilyHubDataSource {
+        override suspend fun read() = initial
+
+        override suspend fun write(snapshot: FamilyHubSnapshot) {
+            error("write failed")
         }
     }
 }

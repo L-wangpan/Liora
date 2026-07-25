@@ -130,6 +130,7 @@ class FamilyHubViewModel(
             mutableEffects.tryEmit(FamilyHubEffect.Message("请输入任务标题"))
             return
         }
+        showAllTasks()
         updateSnapshot("任务已添加") {
             copy(tasks = tasks + FamilyTask(
                 id = UUID.randomUUID().toString(),
@@ -168,6 +169,7 @@ class FamilyHubViewModel(
             mutableEffects.tryEmit(FamilyHubEffect.Message("请输入任务标题"))
             return
         }
+        showAllTasks()
         updateSnapshot("任务已更新") {
             copy(tasks = tasks.map {
                 if (it.id == id) {
@@ -210,6 +212,13 @@ class FamilyHubViewModel(
                 mutableEffects.emit(FamilyHubEffect.Message("保存失败，请稍后重试"))
             }
         }
+    }
+
+    private fun showAllTasks() {
+        destination = HubDestination.PLAN
+        filter = TaskFilter.ALL
+        selectedCategory = null
+        isTaskDrawerOpen = false
     }
 
     private fun render() {

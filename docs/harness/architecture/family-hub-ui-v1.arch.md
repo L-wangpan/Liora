@@ -29,8 +29,8 @@ Test Strategy: Reducer/Store/Repository JVM 测试，Activity 启动设备测试
    长期把所有家庭业务放入同一模块。
 9. 任务详情和编辑器继续位于 `:feature:family-hub`，以复用当前任务 Single Source of Truth；
    页面通过 MVI State/Intent 驱动，不直接访问 SharedPreferences。
-10. 图库接入使用 `ACTION_OPEN_DOCUMENT` 与可持久读取 URI 授权；领域层只保存 URI 字符串和
-    媒体类型，不依赖 Android `Uri`。
+10. 图库接入使用 Android Photo Picker 的图片/视频缩略图网格与可持久读取 URI 授权；
+    领域层只保存 URI 字符串和媒体类型，不依赖 Android `Uri`。
 11. 旧 JSON 使用可选字段解码实现无损兼容。本次数据规模仍适合 SharedPreferences；当附件
     元数据需要排序、说明或同步时迁移到 Room。
 

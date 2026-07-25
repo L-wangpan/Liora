@@ -56,12 +56,15 @@ docs/harness/requests/family-hub-ui-v1.md
 16. `HUB-DRAWER-04`：抽屉打开状态和分类选择属于完整 UI State，由 Intent 驱动更新。
 17. `HUB-TASK-DETAIL-01`：点击任一任务进入二级详情页，展示日期、标题、详情与全部附件。
 18. `HUB-TASK-EDITOR-01`：新建和编辑共用完整表单，标题必填，日期必填，详情可为空。
-19. `HUB-TASK-MEDIA-01`：表单可通过系统文档选择器多选图片和视频，并可在保存前移除附件。
+19. `HUB-TASK-MEDIA-01`：表单通过系统 Photo Picker 以图库缩略图网格多选图片和视频，
+    并可在保存前移除附件。
 20. `HUB-TASK-MEDIA-02`：应用持久保存所选文档 URI 的读取授权；图片显示缩略图，视频显示
     可辨识的视频卡片并可交给系统播放器打开。
 21. `HUB-TASK-UPDATE-01`：编辑任务时保留 ID、状态、分类和优先级，只更新表单字段。
 22. `HUB-TASK-COMPAT-01`：没有详情或附件字段的旧 JSON 任务按空详情、空附件读取。
 23. `HUB-TASK-NAV-01`：详情与编辑目的地属于可恢复 UI State，返回时回到来源任务列表。
+24. `HUB-TASK-REFRESH-01`：任务保存后立即发布新快照，并进入“全部”任务列表，使刚新增或
+    修改日期的任务始终可见；持久化失败时恢复保存前快照。
 
 ## Boundary Cases
 

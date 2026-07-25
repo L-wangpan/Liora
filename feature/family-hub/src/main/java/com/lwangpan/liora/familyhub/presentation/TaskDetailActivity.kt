@@ -19,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.lwangpan.liora.familyhub.R
@@ -35,7 +36,7 @@ class TaskDetailActivity : ComponentActivity() {
     private var taskId: String? = null
 
     private val mediaPicker = registerForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments(),
+        ActivityResultContracts.PickMultipleVisualMedia(MAX_MEDIA_ATTACHMENTS),
     ) { uris ->
         uris.forEach { uri ->
             runCatching {
@@ -88,7 +89,9 @@ class TaskDetailActivity : ComponentActivity() {
             if (editing) showDatePicker()
         }
         findViewById<View>(R.id.task_detail_add_media).setOnClickListener {
-            mediaPicker.launch(arrayOf("image/*", "video/*"))
+            mediaPicker.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+            )
         }
         findViewById<View>(R.id.task_detail_primary_action).setOnClickListener {
             if (editing) save() else {
@@ -249,6 +252,7 @@ class TaskDetailActivity : ComponentActivity() {
         const val EXTRA_START_EDITING = "task.start_editing"
 
         private val DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy年M月d日")
+        private const val MAX_MEDIA_ATTACHMENTS = 20
 
         fun intent(context: Context, task: FamilyTask? = null, startEditing: Boolean = false): Intent =
             Intent(context, TaskDetailActivity::class.java).apply {

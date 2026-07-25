@@ -21,7 +21,13 @@ class FamilyHubRepository(
     }
 
     suspend fun replace(snapshot: FamilyHubSnapshot) {
-        dataSource.write(snapshot)
+        val previous = snapshots.value
         snapshots.value = snapshot
+        try {
+            dataSource.write(snapshot)
+        } catch (error: Exception) {
+            snapshots.value = previous
+            throw error
+        }
     }
 }
