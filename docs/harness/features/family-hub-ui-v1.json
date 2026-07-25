@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "featureId": "family-hub-ui-v1",
   "displayName": "Family Hub UI v1",
-  "revision": 5,
+  "revision": 6,
   "status": "VERIFIED",
   "previousStatus": "IMPLEMENTED",
   "currentRole": "review",
@@ -12,12 +12,12 @@
     "spec": "docs/harness/specs/family-hub-ui-v1.spec.md",
     "architecture": "docs/harness/architecture/family-hub-ui-v1.arch.md",
     "testPlan": "docs/harness/test-plans/family-hub-ui-v1.test.md",
-    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-profile-top-spacing.run.md",
+    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-child-growth-profile.run.md",
     "latestReview": null
   },
   "provenance": {
     "baseCommit": "95c3f4e",
-    "implementationCommit": "24cd8f596e2b11805c15c5685c202b6cda3c3175"
+    "implementationCommit": "5462f892040355777ca2ed0948cf0dca5abcce7a"
   },
   "verification": {
     "requiredHarnessTasks": [
