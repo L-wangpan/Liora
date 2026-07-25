@@ -149,7 +149,7 @@ class FamilyHubActivity : ComponentActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(if (compact) 54 else 88)
+            minimumHeight = dp(if (compact) 48 else 80)
             setPadding(dp(if (compact) 0 else 14), dp(8), dp(if (compact) 0 else 12), dp(8))
             if (!compact) {
                 background = ContextCompat.getDrawable(this@FamilyHubActivity, R.drawable.hub_card)
@@ -316,9 +316,7 @@ class FamilyHubActivity : ComponentActivity() {
             HubDestination.PROFILE to R.id.nav_profile,
         )
         views.forEach { (item, id) ->
-            findViewById<TextView>(id).setTextColor(
-                ContextCompat.getColor(this, if (item == destination) R.color.hub_teal else R.color.hub_muted),
-            )
+            findViewById<TextView>(id).isSelected = item == destination
         }
     }
 

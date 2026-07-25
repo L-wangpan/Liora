@@ -12,23 +12,39 @@
 
     <style name="HubTitle">
         <item name="android:textColor">@color/hub_forest</item>
-        <item name="android:textSize">28sp</item>
+        <item name="android:textSize">26sp</item>
         <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.01</item>
     </style>
 
     <style name="HubSectionTitle">
         <item name="android:textColor">@color/hub_ink</item>
-        <item name="android:textSize">19sp</item>
+        <item name="android:textSize">18sp</item>
         <item name="android:textStyle">bold</item>
     </style>
 
     <style name="HubBody">
         <item name="android:textColor">@color/hub_ink</item>
-        <item name="android:textSize">16sp</item>
+        <item name="android:textSize">15sp</item>
     </style>
 
     <style name="HubCaption">
         <item name="android:textColor">@color/hub_muted</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <style name="HubModule">
+        <item name="android:textColor">@color/hub_ink</item>
         <item name="android:textSize">13sp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:drawablePadding">8dp</item>
+    </style>
+
+    <style name="HubNavigation">
+        <item name="android:textColor">@color/hub_nav_color</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:drawableTint">@color/hub_nav_color</item>
+        <item name="android:drawablePadding">3dp</item>
     </style>
 </resources>
