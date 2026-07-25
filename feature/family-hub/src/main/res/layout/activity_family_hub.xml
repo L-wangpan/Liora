@@ -378,7 +378,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingStart="20dp"
-                android:paddingTop="34dp"
+                android:paddingTop="@dimen/hub_page_top_padding"
                 android:paddingEnd="20dp"
                 android:paddingBottom="32dp"
                 android:visibility="gone">
