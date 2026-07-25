@@ -31,3 +31,21 @@ Why：
 Consequence：
 
 第一版成功标准是 `scripts/harness.sh unit` 和 `scripts/harness.sh build` 通过。
+
+## 2026-07-25：Gradle Version Catalog 作为统一构建入口
+
+Decision：
+
+Liora 使用 `gradle/libs.versions.toml` 统一声明 Android SDK、构建插件和第三方 Library
+的坐标与版本。Module 构建脚本只通过类型安全 Alias 和 Version Accessor 使用这些声明。
+
+Why：
+
+随着业务 Module 增加，分散的版本和坐标容易漂移，也增加升级与审查成本。Gradle 原生
+Version Catalog 能提供单一入口和类型安全访问器，不需要引入 `buildSrc` 或过早建设
+Convention Plugin。
+
+Consequence：
+
+新增插件、第三方 Library 或 Android SDK 版本时先更新 Catalog，再在 Module 中引用。
+应用发布版本、Java 工具链和 Gradle Wrapper 继续保留在各自专用配置位置。
