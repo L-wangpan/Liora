@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "featureId": "family-hub-ui-v1",
+  "displayName": "Family Hub UI v1",
+  "revision": 1,
+  "status": "TEST_READY",
+  "previousStatus": "SPEC_READY",
+  "currentRole": "implementation",
+  "currentRoleDisplayName": "Implementation Agent",
+  "artifacts": {
+    "request": "docs/harness/requests/family-hub-ui-v1.md",
+    "spec": "docs/harness/specs/family-hub-ui-v1.spec.md",
+    "architecture": "docs/harness/architecture/family-hub-ui-v1.arch.md",
+    "testPlan": "docs/harness/test-plans/family-hub-ui-v1.test.md",
+    "latestRun": null,
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": "95c3f4e",
+    "implementationCommit": null
+  },
+  "verification": {
+    "requiredHarnessTasks": [
+      "unit",
+      "build"
+    ],
+    "requiredTestClasses": [
+      "com.lwangpan.liora.familyhub.FamilyHubReducerTest",
+      "com.lwangpan.liora.familyhub.FamilyHubRepositoryTest"
+    ]
+  },
+  "blockers": []
+}

@@ -1,0 +1,36 @@
+# Family Hub UI v1 Test Plan
+
+## Source
+
+```text
+docs/harness/specs/family-hub-ui-v1.spec.md
+```
+
+Required Test Classes：
+
+```text
+com.lwangpan.liora.familyhub.FamilyHubReducerTest
+com.lwangpan.liora.familyhub.FamilyHubRepositoryTest
+```
+
+## Rule Matrix
+
+| Test ID | Spec Rule | 场景 | 测试层级 |
+| --- | --- | --- | --- |
+| `HUB-T01` | `HUB-TASK-VALID-01` | 空白任务标题被拒绝 | JVM |
+| `HUB-T02` | `HUB-TASK-FILTER-01` | 今天筛选仅包含今天截止任务 | JVM |
+| `HUB-T03` | `HUB-TASK-FILTER-02` | 本周筛选正确处理周日和跨月 | JVM |
+| `HUB-T04` | `HUB-TASK-TOGGLE-01` | 完成任务后首页进度更新 | JVM |
+| `HUB-T05` | `HUB-GROWTH-VALID-01` | 空白成长标题被拒绝 | JVM |
+| `HUB-T06` | `HUB-GROWTH-SORT-01` | 成长记录按日期倒序 | JVM |
+| `HUB-T07` | `HUB-PERSIST-01` | 写入并重新读取完整快照 | JVM |
+| `HUB-T08` | `HUB-HOME-01` | 首页只展示前三条今日任务 | JVM |
+| `HUB-T09` | `HUB-ERROR-01` | 损坏数据映射为稳定失败 | JVM |
+| `HUB-T10` | `HUB-NAV-01` | 切换目的地保留业务集合 | JVM |
+| `HUB-A01` | Android Integration | Activity 可启动并显示首页 | 设备测试 |
+
+## Not Tested In This Version
+
+1. SharedPreferences 框架本身由 Android 平台负责；JVM 使用可替换 DataSource Fake 验证序列。
+2. 精确像素和动画时长通过人工视觉检查，不建立易碎截图测试。
+3. 设备测试需要本机模拟器，缺失时仅归档为环境限制，不伪造通过。

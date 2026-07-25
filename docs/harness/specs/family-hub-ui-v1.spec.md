@@ -1,0 +1,75 @@
+# Family Hub UI v1 Feature Spec
+
+## Source
+
+```text
+docs/harness/requests/family-hub-ui-v1.md
+```
+
+## Domain Model
+
+### FamilyTask
+
+1. `id: String`
+2. `title: String`
+3. `category: TaskCategory`
+4. `priority: TaskPriority`
+5. `status: TaskStatus`
+6. `dueDate: LocalDate?`
+
+### GrowthRecord
+
+1. `id: String`
+2. `title: String`
+3. `type: GrowthRecordType`
+4. `date: LocalDate`
+
+### FamilyHubState
+
+显式表示 `Loading`、`Empty`、`Content` 和 `Error`；`Content` 包含任务、成长记录、筛选条件
+和当前底部导航目的地的完整不可变快照。
+
+## Rules
+
+1. `HUB-TASK-VALID-01`：去除首尾空白后的空标题不能保存。
+2. `HUB-TASK-SORT-01`：任务排序复用 FamilyTask v1 的状态、逾期、优先级、日期和 ID 规则。
+3. `HUB-TASK-FILTER-01`：“今天”只展示截止日为今天的任务。
+4. `HUB-TASK-FILTER-02`：“本周”展示今天至本周日之间截止的任务。
+5. `HUB-TASK-FILTER-03`：“全部”展示所有任务。
+6. `HUB-TASK-TOGGLE-01`：切换完成状态后，首页进度和列表使用同一个 StateFlow 快照更新。
+7. `HUB-GROWTH-VALID-01`：去除首尾空白后的空成长记录标题不能保存。
+8. `HUB-GROWTH-SORT-01`：成长记录按日期倒序、ID 升序排列。
+9. `HUB-PERSIST-01`：每次创建、切换状态或删除后持久化完整业务集合。
+10. `HUB-HOME-01`：首页最多展示排序后的前三条今日任务，并显示完成数/总数。
+11. `HUB-NAV-01`：底部导航切换只改变当前目的地，不复制业务数据。
+12. `HUB-ERROR-01`：持久化读取失败映射为稳定错误状态，不向 UI 泄漏框架异常。
+
+## Boundary Cases
+
+1. 今日没有任务。
+2. 本周日跨月。
+3. 所有今日任务均已完成。
+4. 删除最后一条任务或成长记录。
+5. SharedPreferences 中存在损坏 JSON。
+6. 相同日期的多条成长记录。
+
+## Android Integration
+
+1. UI 位于 `:feature:family-hub` Android Library Module。
+2. UI 使用 XML View 和一个 Feature Activity。
+3. `FamilyHubViewModel` 是 StateFlow 的唯一拥有者，UI 通过 Intent 发送用户意图。
+4. View 使用 `repeatOnLifecycle` 收集状态；一次性消息使用受控 SharedFlow Effect。
+5. Repository 拥有业务数据 Single Source of Truth，DataSource 仅负责 SharedPreferences I/O。
+6. `java.time.LocalDate` 通过 core library desugaring 支持 API 23。
+7. `:app` 只负责启动 `FamilyHubActivity`，不包含业务规则和数据访问。
+
+## Out Of Scope
+
+1. 多家庭、多孩子和成员权限。
+2. 编辑详情页、图片选择器和收藏。
+3. Room、网络与后台任务。
+
+## Open Questions
+
+1. 多孩子切换方式留到 Growth v2，不阻塞实现。
+2. Room 迁移在数据模型增加备注、图片或成员关联时重新评估，不阻塞实现。

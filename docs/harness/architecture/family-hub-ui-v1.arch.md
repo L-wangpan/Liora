@@ -1,0 +1,65 @@
+# Family Hub UI v1 Architecture Note
+
+## Context
+
+本版本首次把完整 Android UI 和本地持久化接入 Liora。项目级架构要求 UI Feature 使用
+MVI、StateFlow、Coroutines 和单向数据流，同时避免在 `:app` 中堆积业务。
+
+## Module
+
+```text
+Responsibility: 提供首页、家庭任务和孩子成长组成的单一本地家庭日常闭环。
+Public API: FamilyHubActivity（由 :app 启动）。
+Allowed Dependencies: AndroidX Lifecycle、Kotlin Coroutines、:app 中已迁移的纯领域模型。
+Forbidden Dependencies: 其他 Feature、网络 Client、数据库实现、:app 业务类型。
+Owner: Family Hub Feature。
+Test Strategy: Reducer/Store/Repository JVM 测试，Activity 启动设备测试，Debug 构建。
+```
+
+## Decision
+
+1. 新建 `:feature:family-hub` Android Library，作为 Business Feature Layer。
+2. `:app` 保持 Composition Root，只启动 Feature Activity。
+3. Feature 内部使用 `contract`、`presentation`、`domain`、`data` 分层。
+4. `Intent`、`State` 和 `Effect` 是不可变类型；ViewModel 独占 MutableStateFlow。
+5. Repository 暴露 `Flow<FamilyHubSnapshot>`，DataSource 使用 SharedPreferences 和 JSON。
+6. I/O 在注入的 Dispatcher 上运行，不创建游离 CoroutineScope。
+7. UI 通过 `repeatOnLifecycle(STARTED)` 收集 State 和 Effect。
+8. 采用一个垂直切片是为了让首页、任务和成长的第一条本地闭环在一次提交中可验证，不代表
+   长期把所有家庭业务放入同一模块。
+
+## Extraction Triggers
+
+出现以下任一情况时，将 `familytask` 或 `growth` 提取为独立 Feature，并把跨 Feature 数据
+下沉到稳定 Service API：
+
+1. 业务拥有独立导航图或三个以上页面。
+2. 需要被其他 Feature 复用或独立发布测试。
+3. Repository 公共 API 被另一业务调用。
+4. 两个领域开始需要不同发布节奏或所有者。
+
+## MVI Contract
+
+```text
+FamilyHubActivity
+  -> FamilyHubIntent
+  -> FamilyHubViewModel
+  -> FamilyHubRepository Flow
+  -> FamilyHubReducer
+  -> StateFlow<FamilyHubUiState>
+  -> render(state)
+```
+
+Effect 使用 `MutableSharedFlow`，`extraBufferCapacity = 1`，仅用于短暂提示。导航目的地属于可
+恢复状态，保存在 State 中。
+
+## Consequences
+
+优点是 `:app` 保持轻薄、业务状态只有一个来源，并且 V1 可以用少量依赖完成。代价是
+Family Hub 暂时包含两个领域；Extraction Triggers 防止它演化为无边界超级模块。
+
+## Baseline Exceptions
+
+FamilyTask v1 架构说明原计划在完整 UI 开始时迁移到 `:feature:family-task`。本版本采用
+`:feature:family-hub` 是有边界的临时例外：当前首页必须同时消费任务与成长摘要，而尚未出现
+稳定的跨 Feature Service Contract。退出方案是按上述触发条件拆分并下沉 Contract。
