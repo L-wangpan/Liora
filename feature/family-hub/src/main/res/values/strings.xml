@@ -32,6 +32,24 @@
     <string name="hub_growth_empty">从一个小瞬间开始记录</string>
     <string name="hub_my_family">我的家庭</string>
     <string name="hub_profile_building">家庭资料与设置正在建设中</string>
+    <string name="hub_profile_subtitle">把家里的重要小事安放在一起</string>
+    <string name="hub_family_logo">家庭小树苗</string>
+    <string name="hub_family_name">温暖的小家</string>
+    <string name="hub_family_description">一起记录日常，也一起慢慢成长</string>
+    <string name="hub_family_overview">家庭概览</string>
+    <string name="hub_profile_today_progress">今日完成</string>
+    <string name="hub_profile_task_total">全部任务</string>
+    <string name="hub_profile_growth_total">成长记录</string>
+    <string name="hub_profile_family_management">家庭管理</string>
+    <string name="hub_profile_family_info">家庭资料</string>
+    <string name="hub_profile_members">成员管理</string>
+    <string name="hub_profile_settings">设置与支持</string>
+    <string name="hub_profile_notifications">通知设置</string>
+    <string name="hub_profile_privacy">数据与隐私</string>
+    <string name="hub_profile_about">关于 Liora</string>
+    <string name="hub_profile_feature_building">这个功能正在认真准备中</string>
+    <string name="hub_exit_repeat_hint">再按一次退出应用</string>
+    <string name="hub_zero" translatable="false">0</string>
     <string name="hub_greeting_morning">早上好</string>
     <string name="hub_greeting_afternoon">下午好</string>
     <string name="hub_greeting_evening">晚上好</string>

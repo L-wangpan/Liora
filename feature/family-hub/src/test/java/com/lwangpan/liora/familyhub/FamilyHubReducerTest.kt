@@ -10,6 +10,7 @@ import com.lwangpan.liora.familyhub.domain.TaskCategory
 import com.lwangpan.liora.familyhub.domain.TaskPriority
 import com.lwangpan.liora.familyhub.domain.TaskStatus
 import com.lwangpan.liora.familyhub.presentation.FamilyHubReducer
+import com.lwangpan.liora.familyhub.presentation.RepeatBackExitPolicy
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -107,6 +108,35 @@ class FamilyHubReducerTest {
         assertEquals(tasks, state.tasks)
         assertEquals(TaskCategory.CHILD, state.selectedCategory)
         assertTrue(state.isTaskDrawerOpen)
+    }
+
+    @Test
+    fun secondBackInsideWindowExitsAndTimeoutStartsAgain() {
+        var now = 1_000L
+        val policy = RepeatBackExitPolicy(
+            nowMillis = { now },
+            repeatWindowMillis = 2_000L,
+        )
+
+        assertFalse(policy.shouldExit())
+        now = 2_500L
+        assertTrue(policy.shouldExit())
+        now = 5_000L
+        assertFalse(policy.shouldExit())
+        now = 7_001L
+        assertFalse(policy.shouldExit())
+    }
+
+    @Test
+    fun resetCancelsPendingExit() {
+        var now = 1_000L
+        val policy = RepeatBackExitPolicy({ now }, 2_000L)
+
+        assertFalse(policy.shouldExit())
+        policy.reset()
+        now = 1_500L
+
+        assertFalse(policy.shouldExit())
     }
 
     private fun task(

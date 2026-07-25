@@ -376,16 +376,223 @@
                 android:id="@+id/page_profile"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center"
                 android:orientation="vertical"
-                android:padding="32dp"
+                android:paddingStart="20dp"
+                android:paddingTop="34dp"
+                android:paddingEnd="20dp"
+                android:paddingBottom="32dp"
                 android:visibility="gone">
-                <TextView style="@style/HubTitle" android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" android:text="@string/hub_my_family" />
-                <TextView style="@style/HubBody" android:layout_width="wrap_content"
-                    android:layout_height="wrap_content" android:layout_marginTop="16dp"
-                    android:gravity="center" android:text="@string/hub_profile_building"
+
+                <TextView
+                    style="@style/HubTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/hub_my_family" />
+
+                <TextView
+                    style="@style/HubBody"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:text="@string/hub_profile_subtitle"
                     android:textColor="@color/hub_muted" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="22dp"
+                    android:background="@drawable/hub_profile_hero"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:padding="20dp">
+
+                    <FrameLayout
+                        android:layout_width="70dp"
+                        android:layout_height="70dp"
+                        android:background="@drawable/hub_avatar_circle">
+
+                        <ImageView
+                            android:layout_width="50dp"
+                            android:layout_height="50dp"
+                            android:layout_gravity="center"
+                            android:contentDescription="@string/hub_family_logo"
+                            android:src="@drawable/ic_hub_botanical" />
+                    </FrameLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="16dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            style="@style/HubSectionTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/hub_family_name" />
+
+                        <TextView
+                            style="@style/HubCaption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="5dp"
+                            android:text="@string/hub_family_description" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    style="@style/HubSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="26dp"
+                    android:text="@string/hub_family_overview" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="104dp"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/hub_profile_stat"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/profile_today_count"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/hub_progress_empty"
+                            android:textColor="@color/hub_teal"
+                            android:textSize="20sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            style="@style/HubCaption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="@string/hub_profile_today_progress" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/hub_profile_stat"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/profile_task_count"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/hub_zero"
+                            android:textColor="@color/hub_amber"
+                            android:textSize="20sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            style="@style/HubCaption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="@string/hub_profile_task_total" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/hub_profile_stat"
+                        android:gravity="center"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/profile_growth_count"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/hub_zero"
+                            android:textColor="@color/hub_coral"
+                            android:textSize="20sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            style="@style/HubCaption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:text="@string/hub_profile_growth_total" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    style="@style/HubSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="26dp"
+                    android:text="@string/hub_profile_family_management" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/hub_card"
+                    android:orientation="vertical"
+                    android:padding="8dp">
+
+                    <LinearLayout android:id="@+id/profile_family_info" style="@style/HubProfileRow">
+                        <ImageView style="@style/HubProfileRowIcon" android:src="@drawable/ic_hub_home" />
+                        <TextView style="@style/HubProfileRowLabel" android:text="@string/hub_profile_family_info" />
+                        <ImageView style="@style/HubProfileRowChevron" android:src="@drawable/ic_hub_chevron" />
+                    </LinearLayout>
+
+                    <LinearLayout android:id="@+id/profile_members" style="@style/HubProfileRow">
+                        <ImageView style="@style/HubProfileRowIcon" android:src="@drawable/ic_hub_profile" />
+                        <TextView style="@style/HubProfileRowLabel" android:text="@string/hub_profile_members" />
+                        <ImageView style="@style/HubProfileRowChevron" android:src="@drawable/ic_hub_chevron" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    style="@style/HubSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="26dp"
+                    android:text="@string/hub_profile_settings" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/hub_card"
+                    android:orientation="vertical"
+                    android:padding="8dp">
+
+                    <LinearLayout android:id="@+id/profile_notifications" style="@style/HubProfileRow">
+                        <ImageView style="@style/HubProfileRowIcon" android:src="@drawable/ic_hub_bell" />
+                        <TextView style="@style/HubProfileRowLabel" android:text="@string/hub_profile_notifications" />
+                        <ImageView style="@style/HubProfileRowChevron" android:src="@drawable/ic_hub_chevron" />
+                    </LinearLayout>
+
+                    <LinearLayout android:id="@+id/profile_privacy" style="@style/HubProfileRow">
+                        <ImageView style="@style/HubProfileRowIcon" android:src="@drawable/ic_hub_plan" />
+                        <TextView style="@style/HubProfileRowLabel" android:text="@string/hub_profile_privacy" />
+                        <ImageView style="@style/HubProfileRowChevron" android:src="@drawable/ic_hub_chevron" />
+                    </LinearLayout>
+
+                    <LinearLayout android:id="@+id/profile_about" style="@style/HubProfileRow">
+                        <ImageView style="@style/HubProfileRowIcon" android:src="@drawable/ic_hub_botanical" />
+                        <TextView style="@style/HubProfileRowLabel" android:text="@string/hub_profile_about" />
+                        <ImageView style="@style/HubProfileRowChevron" android:src="@drawable/ic_hub_chevron" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
         </FrameLayout>
     </ScrollView>

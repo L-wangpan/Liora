@@ -7,6 +7,7 @@ import android.app.Activity
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.InputType
 import android.view.Gravity
 import android.view.MotionEvent
@@ -57,6 +58,10 @@ class FamilyHubActivity : ComponentActivity() {
     private var drawerDragging = false
     private var drawerDragProgress = 0f
     private var drawerAnimator: ValueAnimator? = null
+    private val exitPolicy = RepeatBackExitPolicy(
+        nowMillis = SystemClock::elapsedRealtime,
+        repeatWindowMillis = EXIT_REPEAT_WINDOW_MS,
+    )
     private val taskEditor = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
@@ -106,10 +111,16 @@ class FamilyHubActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (drawerOpen) {
+                    exitPolicy.reset()
                     viewModel.accept(FamilyHubIntent.CloseTaskDrawer)
+                } else if (exitPolicy.shouldExit()) {
+                    finish()
                 } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+                    Toast.makeText(
+                        this@FamilyHubActivity,
+                        R.string.hub_exit_repeat_hint,
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
             }
         })
@@ -169,6 +180,17 @@ class FamilyHubActivity : ComponentActivity() {
                 hint = "例如：第一次独立读完绘本",
             ) { viewModel.accept(FamilyHubIntent.AddGrowthRecord(it)) }
         }
+        listOf(
+            R.id.profile_family_info,
+            R.id.profile_members,
+            R.id.profile_notifications,
+            R.id.profile_privacy,
+            R.id.profile_about,
+        ).forEach { id ->
+            findViewById<View>(id).setOnClickListener {
+                Toast.makeText(this, R.string.hub_profile_feature_building, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun render(state: FamilyHubUiState) {
@@ -184,6 +206,7 @@ class FamilyHubActivity : ComponentActivity() {
                 renderHome(state)
                 renderTasks(state.visibleTasks)
                 renderGrowth(state.growthRecords)
+                renderProfile(state)
                 renderTaskDrawer(state)
             }
         }
@@ -422,6 +445,14 @@ class FamilyHubActivity : ComponentActivity() {
             if (records.isEmpty()) View.VISIBLE else View.GONE
         findViewById<View>(R.id.add_growth).visibility =
             if (records.isEmpty()) View.VISIBLE else View.GONE
+    }
+
+    private fun renderProfile(state: FamilyHubUiState.Content) {
+        findViewById<TextView>(R.id.profile_today_count).text =
+            getString(R.string.hub_progress_format, state.todayCompleted, state.todayTotal)
+        findViewById<TextView>(R.id.profile_task_count).text = state.tasks.size.toString()
+        findViewById<TextView>(R.id.profile_growth_count).text =
+            state.growthRecords.size.toString()
     }
 
     private fun taskRow(task: FamilyTask, compact: Boolean): View {
@@ -720,8 +751,10 @@ class FamilyHubActivity : ComponentActivity() {
         }
     }
 
-    private fun select(destination: HubDestination) =
+    private fun select(destination: HubDestination) {
+        exitPolicy.reset()
         viewModel.accept(FamilyHubIntent.SelectDestination(destination))
+    }
 
     private fun filter(filter: TaskFilter) =
         viewModel.accept(FamilyHubIntent.SelectTaskFilter(filter))
@@ -798,5 +831,6 @@ class FamilyHubActivity : ComponentActivity() {
         const val DRAWER_SETTLE_THRESHOLD = 0.4f
         const val DRAWER_SCRIM_MAX_ALPHA = 1f
         const val DRAWER_SETTLE_DURATION_MS = 180L
+        const val EXIT_REPEAT_WINDOW_MS = 2_000L
     }
 }
