@@ -1,0 +1,38 @@
+package com.lwangpan.liora.familyhub.contract
+
+import com.lwangpan.liora.familyhub.domain.FamilyTask
+import com.lwangpan.liora.familyhub.domain.GrowthRecord
+import com.lwangpan.liora.familyhub.domain.HubDestination
+import com.lwangpan.liora.familyhub.domain.TaskFilter
+
+sealed interface FamilyHubUiState {
+    data object Loading : FamilyHubUiState
+    data class Empty(val destination: HubDestination) : FamilyHubUiState
+    data class Content(
+        val destination: HubDestination,
+        val filter: TaskFilter,
+        val tasks: List<FamilyTask>,
+        val visibleTasks: List<FamilyTask>,
+        val homeTasks: List<FamilyTask>,
+        val growthRecords: List<GrowthRecord>,
+        val todayCompleted: Int,
+        val todayTotal: Int,
+    ) : FamilyHubUiState
+    data class Error(val message: String) : FamilyHubUiState
+}
+
+sealed interface FamilyHubIntent {
+    data class SelectDestination(val destination: HubDestination) : FamilyHubIntent
+    data class SelectTaskFilter(val filter: TaskFilter) : FamilyHubIntent
+    data class AddTask(val title: String) : FamilyHubIntent
+    data class EditTask(val id: String, val title: String) : FamilyHubIntent
+    data class ToggleTask(val id: String) : FamilyHubIntent
+    data class DeleteTask(val id: String) : FamilyHubIntent
+    data class AddGrowthRecord(val title: String) : FamilyHubIntent
+    data class EditGrowthRecord(val id: String, val title: String) : FamilyHubIntent
+    data class DeleteGrowthRecord(val id: String) : FamilyHubIntent
+}
+
+sealed interface FamilyHubEffect {
+    data class Message(val text: String) : FamilyHubEffect
+}

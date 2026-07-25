@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Liora"
 include(":app")
+include(":feature:family-hub")

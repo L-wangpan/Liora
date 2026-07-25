@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hub_app_name">Liora</string>
+    <string name="hub_home">首页</string>
+    <string name="hub_plan">计划</string>
+    <string name="hub_records">记录</string>
+    <string name="hub_profile">我的</string>
+</resources>

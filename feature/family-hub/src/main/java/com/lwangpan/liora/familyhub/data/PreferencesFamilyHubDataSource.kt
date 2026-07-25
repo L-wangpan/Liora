@@ -1,0 +1,95 @@
+package com.lwangpan.liora.familyhub.data
+
+import android.content.SharedPreferences
+import com.lwangpan.liora.familyhub.domain.FamilyHubSnapshot
+import com.lwangpan.liora.familyhub.domain.FamilyTask
+import com.lwangpan.liora.familyhub.domain.GrowthRecord
+import com.lwangpan.liora.familyhub.domain.GrowthRecordType
+import com.lwangpan.liora.familyhub.domain.TaskCategory
+import com.lwangpan.liora.familyhub.domain.TaskPriority
+import com.lwangpan.liora.familyhub.domain.TaskStatus
+import java.time.LocalDate
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+class PreferencesFamilyHubDataSource(
+    private val preferences: SharedPreferences,
+    private val ioDispatcher: CoroutineDispatcher,
+) : FamilyHubDataSource {
+    override suspend fun read(): FamilyHubSnapshot = withContext(ioDispatcher) {
+        val raw = preferences.getString(KEY_SNAPSHOT, null) ?: return@withContext FamilyHubSnapshot()
+        decode(JSONObject(raw))
+    }
+
+    override suspend fun write(snapshot: FamilyHubSnapshot) = withContext(ioDispatcher) {
+        check(preferences.edit().putString(KEY_SNAPSHOT, encode(snapshot).toString()).commit()) {
+            "无法保存家庭数据"
+        }
+    }
+
+    private fun encode(snapshot: FamilyHubSnapshot): JSONObject = JSONObject().apply {
+        put("tasks", JSONArray().apply {
+            snapshot.tasks.forEach { task ->
+                put(JSONObject().apply {
+                    put("id", task.id)
+                    put("title", task.title)
+                    put("category", task.category.name)
+                    put("priority", task.priority.name)
+                    put("status", task.status.name)
+                    put("dueDate", task.dueDate?.toString())
+                })
+            }
+        })
+        put("growthRecords", JSONArray().apply {
+            snapshot.growthRecords.forEach { record ->
+                put(JSONObject().apply {
+                    put("id", record.id)
+                    put("title", record.title)
+                    put("type", record.type.name)
+                    put("date", record.date.toString())
+                })
+            }
+        })
+    }
+
+    private fun decode(json: JSONObject): FamilyHubSnapshot {
+        val tasksJson = json.optJSONArray("tasks") ?: JSONArray()
+        val tasks = buildList {
+            for (index in 0 until tasksJson.length()) {
+                val item = tasksJson.getJSONObject(index)
+                add(
+                    FamilyTask(
+                        id = item.getString("id"),
+                        title = item.getString("title"),
+                        category = TaskCategory.valueOf(item.getString("category")),
+                        priority = TaskPriority.valueOf(item.getString("priority")),
+                        status = TaskStatus.valueOf(item.getString("status")),
+                        dueDate = item.optString("dueDate").takeIf { it.isNotBlank() && it != "null" }
+                            ?.let(LocalDate::parse),
+                    ),
+                )
+            }
+        }
+        val growthJson = json.optJSONArray("growthRecords") ?: JSONArray()
+        val growth = buildList {
+            for (index in 0 until growthJson.length()) {
+                val item = growthJson.getJSONObject(index)
+                add(
+                    GrowthRecord(
+                        id = item.getString("id"),
+                        title = item.getString("title"),
+                        type = GrowthRecordType.valueOf(item.getString("type")),
+                        date = LocalDate.parse(item.getString("date")),
+                    ),
+                )
+            }
+        }
+        return FamilyHubSnapshot(tasks, growth)
+    }
+
+    private companion object {
+        const val KEY_SNAPSHOT = "family_hub_snapshot"
+    }
+}

@@ -3,8 +3,8 @@
   "featureId": "family-hub-ui-v1",
   "displayName": "Family Hub UI v1",
   "revision": 1,
-  "status": "TEST_READY",
-  "previousStatus": "SPEC_READY",
+  "status": "RED_CONFIRMED",
+  "previousStatus": "TEST_READY",
   "currentRole": "implementation",
   "currentRoleDisplayName": "Implementation Agent",
   "artifacts": {
@@ -12,7 +12,7 @@
     "spec": "docs/harness/specs/family-hub-ui-v1.spec.md",
     "architecture": "docs/harness/architecture/family-hub-ui-v1.arch.md",
     "testPlan": "docs/harness/test-plans/family-hub-ui-v1.test.md",
-    "latestRun": null,
+    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-red.run.md",
     "latestReview": null
   },
   "provenance": {

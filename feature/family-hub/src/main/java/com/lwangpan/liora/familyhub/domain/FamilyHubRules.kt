@@ -1,0 +1,47 @@
+package com.lwangpan.liora.familyhub.domain
+
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.temporal.TemporalAdjusters
+
+object FamilyHubRules {
+    fun isValidTitle(title: String): Boolean = title.trim().isNotEmpty()
+
+    fun sortedTasks(tasks: List<FamilyTask>, today: LocalDate): List<FamilyTask> =
+        tasks.sortedWith(
+            compareBy<FamilyTask> { it.status == TaskStatus.DONE }
+                .thenBy { task ->
+                    !(task.status == TaskStatus.TODO && task.dueDate?.isBefore(today) == true)
+                }
+                .thenBy { it.priority.sortOrder }
+                .thenBy { it.dueDate == null }
+                .thenBy { it.dueDate }
+                .thenBy { it.id },
+        )
+
+    fun filterTasks(
+        tasks: List<FamilyTask>,
+        filter: TaskFilter,
+        today: LocalDate,
+    ): List<FamilyTask> {
+        val weekEnd = today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+        return when (filter) {
+            TaskFilter.TODAY -> tasks.filter { it.dueDate == today }
+            TaskFilter.WEEK -> tasks.filter {
+                it.dueDate != null && !it.dueDate.isBefore(today) && !it.dueDate.isAfter(weekEnd)
+            }
+            TaskFilter.ALL -> tasks
+        }
+            .let { sortedTasks(it, today) }
+    }
+
+    fun sortedGrowth(records: List<GrowthRecord>): List<GrowthRecord> =
+        records.sortedWith(compareByDescending<GrowthRecord> { it.date }.thenBy { it.id })
+
+    private val TaskPriority.sortOrder: Int
+        get() = when (this) {
+            TaskPriority.HIGH -> 0
+            TaskPriority.NORMAL -> 1
+            TaskPriority.LOW -> 2
+        }
+}
