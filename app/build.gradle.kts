@@ -30,6 +30,7 @@ android {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation(project(":feature:family-hub"))
+    debugImplementation("com.bytedance.tools.codelocator:codelocator-core:2.0.4")
 
     testImplementation("junit:junit:4.13.2")
 
