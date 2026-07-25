@@ -8,6 +8,8 @@ import com.lwangpan.liora.familyhub.domain.GrowthRecordType
 import com.lwangpan.liora.familyhub.domain.TaskCategory
 import com.lwangpan.liora.familyhub.domain.TaskPriority
 import com.lwangpan.liora.familyhub.domain.TaskStatus
+import com.lwangpan.liora.familyhub.domain.TaskAttachment
+import com.lwangpan.liora.familyhub.domain.TaskAttachmentType
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -39,6 +41,15 @@ class PreferencesFamilyHubDataSource(
                     put("priority", task.priority.name)
                     put("status", task.status.name)
                     put("dueDate", task.dueDate?.toString())
+                    put("details", task.details)
+                    put("attachments", JSONArray().apply {
+                        task.attachments.forEach { attachment ->
+                            put(JSONObject().apply {
+                                put("uri", attachment.uri)
+                                put("type", attachment.type.name)
+                            })
+                        }
+                    })
                 })
             }
         })
@@ -68,6 +79,20 @@ class PreferencesFamilyHubDataSource(
                         status = TaskStatus.valueOf(item.getString("status")),
                         dueDate = item.optString("dueDate").takeIf { it.isNotBlank() && it != "null" }
                             ?.let(LocalDate::parse),
+                        details = item.optString("details", ""),
+                        attachments = item.optJSONArray("attachments")?.let { attachmentsJson ->
+                            buildList {
+                                for (attachmentIndex in 0 until attachmentsJson.length()) {
+                                    val attachment = attachmentsJson.getJSONObject(attachmentIndex)
+                                    add(
+                                        TaskAttachment(
+                                            uri = attachment.getString("uri"),
+                                            type = TaskAttachmentType.valueOf(attachment.getString("type")),
+                                        ),
+                                    )
+                                }
+                            }
+                        }.orEmpty(),
                     ),
                 )
             }

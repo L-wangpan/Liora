@@ -4,6 +4,12 @@ import com.lwangpan.liora.familyhub.data.FamilyHubDataSource
 import com.lwangpan.liora.familyhub.data.FamilyHubRepository
 import com.lwangpan.liora.familyhub.domain.FamilyHubSnapshot
 import com.lwangpan.liora.familyhub.domain.FamilyTask
+import com.lwangpan.liora.familyhub.domain.TaskAttachment
+import com.lwangpan.liora.familyhub.domain.TaskAttachmentType
+import com.lwangpan.liora.familyhub.domain.TaskCategory
+import com.lwangpan.liora.familyhub.domain.TaskPriority
+import com.lwangpan.liora.familyhub.domain.TaskStatus
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -30,6 +36,31 @@ class FamilyHubRepositoryTest {
         repository.load()
 
         assertEquals(expected, repository.observe().first())
+    }
+
+    @Test
+    fun completeTaskFieldsAndMixedMediaSurviveRepositoryRoundTrip() = runTest {
+        val expectedTask = FamilyTask(
+            id = "detail-task",
+            title = "准备周末露营",
+            category = TaskCategory.CHILD,
+            priority = TaskPriority.HIGH,
+            status = TaskStatus.DONE,
+            dueDate = LocalDate.of(2026, 8, 2),
+            details = "带上帐篷、绘本和驱蚊用品",
+            attachments = listOf(
+                TaskAttachment("content://gallery/photo/1", TaskAttachmentType.IMAGE),
+                TaskAttachment("content://gallery/video/2", TaskAttachmentType.VIDEO),
+            ),
+        )
+        val source = FakeDataSource()
+        val repository = FamilyHubRepository(source)
+
+        repository.replace(FamilyHubSnapshot(tasks = listOf(expectedTask)))
+        val restoredRepository = FamilyHubRepository(source)
+        restoredRepository.load()
+
+        assertEquals(expectedTask, restoredRepository.observe().first().tasks.single())
     }
 
     private class FakeDataSource(

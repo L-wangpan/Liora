@@ -27,16 +27,26 @@ Test Strategy: Reducer/Store/Repository JVM 测试，Activity 启动设备测试
 7. UI 通过 `repeatOnLifecycle(STARTED)` 收集 State 和 Effect。
 8. 采用一个垂直切片是为了让首页、任务和成长的第一条本地闭环在一次提交中可验证，不代表
    长期把所有家庭业务放入同一模块。
+9. 任务详情和编辑器继续位于 `:feature:family-hub`，以复用当前任务 Single Source of Truth；
+   页面通过 MVI State/Intent 驱动，不直接访问 SharedPreferences。
+10. 图库接入使用 `ACTION_OPEN_DOCUMENT` 与可持久读取 URI 授权；领域层只保存 URI 字符串和
+    媒体类型，不依赖 Android `Uri`。
+11. 旧 JSON 使用可选字段解码实现无损兼容。本次数据规模仍适合 SharedPreferences；当附件
+    元数据需要排序、说明或同步时迁移到 Room。
 
 ## Extraction Triggers
 
-出现以下任一情况时，将 `familytask` 或 `growth` 提取为独立 Feature，并把跨 Feature 数据
+出现以下任一情况时，评估将 `familytask` 或 `growth` 提取为独立 Feature，并把跨 Feature 数据
 下沉到稳定 Service API：
 
 1. 业务拥有独立导航图或三个以上页面。
 2. 需要被其他 Feature 复用或独立发布测试。
 3. Repository 公共 API 被另一业务调用。
 4. 两个领域开始需要不同发布节奏或所有者。
+
+任务页面数量已达到拆分评估信号，但本次不立即拆分：详情、编辑器和列表共享同一个任务
+State Owner，且首页仍直接消费任务摘要；现在拆分会先引入不稳定的跨 Feature Service。
+退出条件保持为出现第二个消费者或任务领域需要独立发布时执行提取。
 
 ## MVI Contract
 

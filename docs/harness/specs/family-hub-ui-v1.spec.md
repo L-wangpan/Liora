@@ -16,6 +16,13 @@ docs/harness/requests/family-hub-ui-v1.md
 4. `priority: TaskPriority`
 5. `status: TaskStatus`
 6. `dueDate: LocalDate?`
+7. `details: String`
+8. `attachments: List<TaskAttachment>`
+
+### TaskAttachment
+
+1. `uri: String`
+2. `type: IMAGE | VIDEO`
 
 ### GrowthRecord
 
@@ -47,6 +54,14 @@ docs/harness/requests/family-hub-ui-v1.md
 14. `HUB-DRAWER-02`：抽屉展示今日、本周、全部及各任务分类的实时数量。
 15. `HUB-DRAWER-03`：选择时间范围或任务分类后关闭抽屉、进入计划页并只展示匹配任务。
 16. `HUB-DRAWER-04`：抽屉打开状态和分类选择属于完整 UI State，由 Intent 驱动更新。
+17. `HUB-TASK-DETAIL-01`：点击任一任务进入二级详情页，展示日期、标题、详情与全部附件。
+18. `HUB-TASK-EDITOR-01`：新建和编辑共用完整表单，标题必填，日期必填，详情可为空。
+19. `HUB-TASK-MEDIA-01`：表单可通过系统文档选择器多选图片和视频，并可在保存前移除附件。
+20. `HUB-TASK-MEDIA-02`：应用持久保存所选文档 URI 的读取授权；图片显示缩略图，视频显示
+    可辨识的视频卡片并可交给系统播放器打开。
+21. `HUB-TASK-UPDATE-01`：编辑任务时保留 ID、状态、分类和优先级，只更新表单字段。
+22. `HUB-TASK-COMPAT-01`：没有详情或附件字段的旧 JSON 任务按空详情、空附件读取。
+23. `HUB-TASK-NAV-01`：详情与编辑目的地属于可恢复 UI State，返回时回到来源任务列表。
 
 ## Boundary Cases
 
@@ -56,6 +71,10 @@ docs/harness/requests/family-hub-ui-v1.md
 4. 删除最后一条任务或成长记录。
 5. SharedPreferences 中存在损坏 JSON。
 6. 相同日期的多条成长记录。
+7. 用户取消系统图库选择。
+8. 同时选择图片和视频。
+9. 已授权媒体被用户从系统中删除或访问失效。
+10. 编辑或删除当前正在查看的任务。
 
 ## Android Integration
 
@@ -70,7 +89,7 @@ docs/harness/requests/family-hub-ui-v1.md
 ## Out Of Scope
 
 1. 多家庭、多孩子和成员权限。
-2. 编辑详情页、图片选择器和收藏。
+2. 相机拍摄、应用内视频剪辑、媒体文件复制和收藏。
 3. Room、网络与后台任务。
 
 ## Open Questions

@@ -1,0 +1,284 @@
+package com.lwangpan.liora.familyhub.presentation
+
+import android.app.DatePickerDialog
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.lwangpan.liora.familyhub.R
+import com.lwangpan.liora.familyhub.domain.FamilyTask
+import com.lwangpan.liora.familyhub.domain.TaskAttachment
+import com.lwangpan.liora.familyhub.domain.TaskAttachmentType
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+class TaskDetailActivity : ComponentActivity() {
+    private val attachments = mutableListOf<TaskAttachment>()
+    private var selectedDate = LocalDate.now()
+    private var editing = false
+    private var taskId: String? = null
+
+    private val mediaPicker = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        uris.forEach { uri ->
+            runCatching {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+            val type = if (contentResolver.getType(uri)?.startsWith("video/") == true) {
+                TaskAttachmentType.VIDEO
+            } else {
+                TaskAttachmentType.IMAGE
+            }
+            if (attachments.none { it.uri == uri.toString() }) {
+                attachments += TaskAttachment(uri.toString(), type)
+            }
+        }
+        renderAttachments()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                setShowWhenLocked(true)
+                setTurnScreenOn(true)
+            } else {
+                @Suppress("DEPRECATION")
+                window.addFlags(
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                        WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+                )
+            }
+        }
+        setContentView(R.layout.activity_task_detail)
+
+        taskId = intent.getStringExtra(EXTRA_TASK_ID)
+        editing = taskId == null || intent.getBooleanExtra(EXTRA_START_EDITING, false)
+        selectedDate = intent.getStringExtra(EXTRA_DUE_DATE)
+            ?.let(LocalDate::parse)
+            ?: LocalDate.now()
+        attachments += decodeAttachments(intent)
+
+        findViewById<EditText>(R.id.task_detail_title_input)
+            .setText(intent.getStringExtra(EXTRA_TITLE).orEmpty())
+        findViewById<EditText>(R.id.task_detail_details_input)
+            .setText(intent.getStringExtra(EXTRA_DETAILS).orEmpty())
+        findViewById<View>(R.id.task_detail_back).setOnClickListener { finish() }
+        findViewById<View>(R.id.task_detail_date_input).setOnClickListener {
+            if (editing) showDatePicker()
+        }
+        findViewById<View>(R.id.task_detail_add_media).setOnClickListener {
+            mediaPicker.launch(arrayOf("image/*", "video/*"))
+        }
+        findViewById<View>(R.id.task_detail_primary_action).setOnClickListener {
+            if (editing) save() else {
+                editing = true
+                renderMode()
+            }
+        }
+        renderDate()
+        renderMode()
+        renderAttachments()
+    }
+
+    private fun renderMode() {
+        val title = findViewById<EditText>(R.id.task_detail_title_input)
+        val details = findViewById<EditText>(R.id.task_detail_details_input)
+        title.isEnabled = editing
+        details.isEnabled = editing
+        findViewById<View>(R.id.task_detail_add_media).visibility =
+            if (editing) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.task_detail_page_title).setText(
+            when {
+                taskId == null -> R.string.hub_task_create_title
+                editing -> R.string.hub_task_edit_title
+                else -> R.string.hub_task_detail_title
+            },
+        )
+        findViewById<TextView>(R.id.task_detail_primary_action).setText(
+            if (editing) R.string.hub_task_save else R.string.hub_task_edit,
+        )
+        renderAttachments()
+    }
+
+    private fun renderDate() {
+        findViewById<TextView>(R.id.task_detail_date_input).text =
+            selectedDate.format(DATE_FORMATTER)
+    }
+
+    private fun showDatePicker() {
+        DatePickerDialog(
+            this,
+            { _, year, month, day ->
+                selectedDate = LocalDate.of(year, month + 1, day)
+                renderDate()
+            },
+            selectedDate.year,
+            selectedDate.monthValue - 1,
+            selectedDate.dayOfMonth,
+        ).show()
+    }
+
+    private fun renderAttachments() {
+        val list = findViewById<LinearLayout>(R.id.task_detail_media_list)
+        list.removeAllViews()
+        attachments.forEach { attachment ->
+            list.addView(mediaCard(attachment))
+        }
+        val hasMedia = attachments.isNotEmpty()
+        findViewById<TextView>(R.id.task_detail_media_empty).visibility =
+            if (hasMedia) View.GONE else View.VISIBLE
+        findViewById<HorizontalScrollView>(R.id.task_detail_media_scroll).visibility =
+            if (hasMedia) View.VISIBLE else View.GONE
+    }
+
+    private fun mediaCard(attachment: TaskAttachment): View =
+        FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(116), dp(116)).apply {
+                marginEnd = dp(10)
+            }
+            background = ContextCompat.getDrawable(this@TaskDetailActivity, R.drawable.hub_card)
+            addView(ImageView(this@TaskDetailActivity).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                if (attachment.type == TaskAttachmentType.IMAGE) {
+                    setImageURI(Uri.parse(attachment.uri))
+                } else {
+                    setImageResource(R.drawable.ic_hub_record)
+                    setPadding(dp(34), dp(34), dp(34), dp(34))
+                    setBackgroundColor(ContextCompat.getColor(this@TaskDetailActivity, R.color.hub_sage))
+                }
+                contentDescription = getString(
+                    if (attachment.type == TaskAttachmentType.IMAGE) {
+                        R.string.hub_task_image_attachment
+                    } else {
+                        R.string.hub_task_video_attachment
+                    },
+                )
+                setOnClickListener {
+                    if (!editing) openAttachment(attachment)
+                }
+            })
+            if (editing) {
+                addView(TextView(this@TaskDetailActivity).apply {
+                    text = getString(R.string.hub_close)
+                    textSize = 20f
+                    gravity = Gravity.CENTER
+                    setTextColor(ContextCompat.getColor(this@TaskDetailActivity, R.color.hub_white))
+                    setBackgroundColor(ContextCompat.getColor(this@TaskDetailActivity, R.color.hub_ink))
+                    setOnClickListener {
+                        attachments.remove(attachment)
+                        renderAttachments()
+                    }
+                }, FrameLayout.LayoutParams(dp(32), dp(32), Gravity.TOP or Gravity.END))
+            }
+        }
+
+    private fun openAttachment(attachment: TaskAttachment) {
+        val uri = Uri.parse(attachment.uri)
+        val type = if (attachment.type == TaskAttachmentType.VIDEO) "video/*" else "image/*"
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, type)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            })
+        }.onFailure {
+            Toast.makeText(this, R.string.hub_task_media_unavailable, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun save() {
+        val title = findViewById<EditText>(R.id.task_detail_title_input).text.toString().trim()
+        if (title.isEmpty()) {
+            findViewById<EditText>(R.id.task_detail_title_input).error =
+                getString(R.string.hub_task_title_required)
+            return
+        }
+        setResult(RESULT_OK, Intent().apply {
+            putExtra(EXTRA_TASK_ID, taskId)
+            putExtra(EXTRA_TITLE, title)
+            putExtra(EXTRA_DUE_DATE, selectedDate.toString())
+            putExtra(
+                EXTRA_DETAILS,
+                findViewById<EditText>(R.id.task_detail_details_input).text.toString().trim(),
+            )
+            putStringArrayListExtra(
+                EXTRA_ATTACHMENT_URIS,
+                ArrayList(attachments.map { it.uri }),
+            )
+            putStringArrayListExtra(
+                EXTRA_ATTACHMENT_TYPES,
+                ArrayList(attachments.map { it.type.name }),
+            )
+        })
+        finish()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        const val EXTRA_TASK_ID = "task.id"
+        const val EXTRA_TITLE = "task.title"
+        const val EXTRA_DUE_DATE = "task.due_date"
+        const val EXTRA_DETAILS = "task.details"
+        const val EXTRA_ATTACHMENT_URIS = "task.attachment_uris"
+        const val EXTRA_ATTACHMENT_TYPES = "task.attachment_types"
+        const val EXTRA_START_EDITING = "task.start_editing"
+
+        private val DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy年M月d日")
+
+        fun intent(context: Context, task: FamilyTask? = null, startEditing: Boolean = false): Intent =
+            Intent(context, TaskDetailActivity::class.java).apply {
+                task?.let {
+                    putExtra(EXTRA_TASK_ID, it.id)
+                    putExtra(EXTRA_TITLE, it.title)
+                    putExtra(EXTRA_DUE_DATE, it.dueDate?.toString())
+                    putExtra(EXTRA_DETAILS, it.details)
+                    putStringArrayListExtra(
+                        EXTRA_ATTACHMENT_URIS,
+                        ArrayList(it.attachments.map(TaskAttachment::uri)),
+                    )
+                    putStringArrayListExtra(
+                        EXTRA_ATTACHMENT_TYPES,
+                        ArrayList(it.attachments.map { attachment -> attachment.type.name }),
+                    )
+                }
+                putExtra(EXTRA_START_EDITING, startEditing)
+            }
+
+        fun decodeAttachments(intent: Intent): List<TaskAttachment> {
+            val uris = intent.getStringArrayListExtra(EXTRA_ATTACHMENT_URIS).orEmpty()
+            val types = intent.getStringArrayListExtra(EXTRA_ATTACHMENT_TYPES).orEmpty()
+            return uris.mapIndexedNotNull { index, uri ->
+                types.getOrNull(index)?.let {
+                    runCatching {
+                        TaskAttachment(uri, TaskAttachmentType.valueOf(it))
+                    }.getOrNull()
+                }
+            }
+        }
+    }
+}

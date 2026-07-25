@@ -5,6 +5,8 @@ import com.lwangpan.liora.familyhub.domain.GrowthRecord
 import com.lwangpan.liora.familyhub.domain.HubDestination
 import com.lwangpan.liora.familyhub.domain.TaskCategory
 import com.lwangpan.liora.familyhub.domain.TaskFilter
+import com.lwangpan.liora.familyhub.domain.TaskAttachment
+import java.time.LocalDate
 
 sealed interface FamilyHubUiState {
     data object Loading : FamilyHubUiState
@@ -30,8 +32,19 @@ sealed interface FamilyHubIntent {
     data class SelectTaskCategory(val category: TaskCategory?) : FamilyHubIntent
     data object OpenTaskDrawer : FamilyHubIntent
     data object CloseTaskDrawer : FamilyHubIntent
-    data class AddTask(val title: String) : FamilyHubIntent
-    data class EditTask(val id: String, val title: String) : FamilyHubIntent
+    data class AddTask(
+        val title: String,
+        val dueDate: LocalDate,
+        val details: String,
+        val attachments: List<TaskAttachment>,
+    ) : FamilyHubIntent
+    data class EditTask(
+        val id: String,
+        val title: String,
+        val dueDate: LocalDate,
+        val details: String,
+        val attachments: List<TaskAttachment>,
+    ) : FamilyHubIntent
     data class ToggleTask(val id: String) : FamilyHubIntent
     data class DeleteTask(val id: String) : FamilyHubIntent
     data class AddGrowthRecord(val title: String) : FamilyHubIntent

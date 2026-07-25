@@ -3,6 +3,7 @@ package com.lwangpan.liora.familyhub.presentation
 import android.app.AlertDialog
 import android.animation.ValueAnimator
 import android.content.pm.ApplicationInfo
+import android.app.Activity
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
@@ -22,6 +23,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -55,6 +57,26 @@ class FamilyHubActivity : ComponentActivity() {
     private var drawerDragging = false
     private var drawerDragProgress = 0f
     private var drawerAnimator: ValueAnimator? = null
+    private val taskEditor = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+        val data = result.data ?: return@registerForActivityResult
+        val title = data.getStringExtra(TaskDetailActivity.EXTRA_TITLE).orEmpty()
+        val dueDate = data.getStringExtra(TaskDetailActivity.EXTRA_DUE_DATE)
+            ?.let(LocalDate::parse)
+            ?: return@registerForActivityResult
+        val details = data.getStringExtra(TaskDetailActivity.EXTRA_DETAILS).orEmpty()
+        val attachments = TaskDetailActivity.decodeAttachments(data)
+        val taskId = data.getStringExtra(TaskDetailActivity.EXTRA_TASK_ID)
+        viewModel.accept(
+            if (taskId == null) {
+                FamilyHubIntent.AddTask(title, dueDate, details, attachments)
+            } else {
+                FamilyHubIntent.EditTask(taskId, title, dueDate, details, attachments)
+            },
+        )
+    }
     private val viewModel: FamilyHubViewModel by viewModels {
         val dataSource = if (isDebugPreview()) {
             PreviewFamilyHubDataSource(LocalDate.now())
@@ -139,10 +161,7 @@ class FamilyHubActivity : ComponentActivity() {
         findViewById<View>(R.id.filter_week).setOnClickListener { filter(TaskFilter.WEEK) }
         findViewById<View>(R.id.filter_all).setOnClickListener { filter(TaskFilter.ALL) }
         findViewById<View>(R.id.add_task).setOnClickListener {
-            showCreateDialog(
-                title = "添加家庭任务",
-                hint = "例如：准备周末采购清单",
-            ) { viewModel.accept(FamilyHubIntent.AddTask(it)) }
+            taskEditor.launch(TaskDetailActivity.intent(this, startEditing = true))
         }
         findViewById<View>(R.id.add_growth).setOnClickListener {
             showCreateDialog(
@@ -421,11 +440,7 @@ class FamilyHubActivity : ComponentActivity() {
             }
             contentDescription = "${task.title}，长按删除"
             setOnClickListener {
-                showCreateDialog(
-                    title = "编辑家庭任务",
-                    hint = task.title,
-                    initialValue = task.title,
-                ) { viewModel.accept(FamilyHubIntent.EditTask(task.id, it)) }
+                taskEditor.launch(TaskDetailActivity.intent(this@FamilyHubActivity, task))
             }
             setOnLongClickListener {
                 confirmDelete("删除“${task.title}”？") {

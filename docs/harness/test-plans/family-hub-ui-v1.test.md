@@ -28,7 +28,12 @@ com.lwangpan.liora.familyhub.FamilyHubRepositoryTest
 | `HUB-T09` | `HUB-ERROR-01` | 损坏数据映射为稳定失败 | JVM |
 | `HUB-T10` | `HUB-NAV-01` | 切换目的地保留业务集合 | JVM |
 | `HUB-T11` | `HUB-DRAWER-03` | 选择分类只改变可见任务，不改变业务集合 | JVM |
+| `HUB-T12` | `HUB-TASK-EDITOR-01` | 完整表单保存标题、日期、详情和附件 | JVM |
+| `HUB-T13` | `HUB-TASK-UPDATE-01` | 编辑完整任务保留 ID、状态、分类与优先级 | JVM |
+| `HUB-T14` | `HUB-TASK-COMPAT-01` | 旧 JSON 无详情和附件时可正常读取 | JVM |
+| `HUB-T15` | `HUB-TASK-MEDIA-01` | 多个图片和视频附件随快照持久化恢复 | JVM |
 | `HUB-A01` | Android Integration | Activity 可启动并显示首页 | 设备测试 |
+| `HUB-A02` | Android Integration | 任务详情和完整编辑表单可打开 | 设备测试 |
 
 ## Not Tested In This Version
 

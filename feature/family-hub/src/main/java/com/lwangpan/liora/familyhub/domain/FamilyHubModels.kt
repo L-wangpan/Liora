@@ -8,6 +8,13 @@ enum class TaskPriority { HIGH, NORMAL, LOW }
 
 enum class TaskStatus { TODO, DONE }
 
+enum class TaskAttachmentType { IMAGE, VIDEO }
+
+data class TaskAttachment(
+    val uri: String,
+    val type: TaskAttachmentType,
+)
+
 data class FamilyTask(
     val id: String,
     val title: String,
@@ -15,6 +22,8 @@ data class FamilyTask(
     val priority: TaskPriority = TaskPriority.NORMAL,
     val status: TaskStatus = TaskStatus.TODO,
     val dueDate: LocalDate? = null,
+    val details: String = "",
+    val attachments: List<TaskAttachment> = emptyList(),
 )
 
 enum class GrowthRecordType { MILESTONE, HABIT, LEARNING, FAMILY_ACTIVITY, REVIEW }

@@ -15,6 +15,7 @@ import com.lwangpan.liora.familyhub.domain.HubDestination
 import com.lwangpan.liora.familyhub.domain.TaskFilter
 import com.lwangpan.liora.familyhub.domain.TaskCategory
 import com.lwangpan.liora.familyhub.domain.TaskStatus
+import com.lwangpan.liora.familyhub.domain.TaskAttachment
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -87,8 +88,19 @@ class FamilyHubViewModel(
                 isTaskDrawerOpen = false
                 render()
             }
-            is FamilyHubIntent.AddTask -> addTask(intent.title)
-            is FamilyHubIntent.EditTask -> editTask(intent.id, intent.title)
+            is FamilyHubIntent.AddTask -> addTask(
+                intent.title,
+                intent.dueDate,
+                intent.details,
+                intent.attachments,
+            )
+            is FamilyHubIntent.EditTask -> editTask(
+                intent.id,
+                intent.title,
+                intent.dueDate,
+                intent.details,
+                intent.attachments,
+            )
             is FamilyHubIntent.ToggleTask -> updateSnapshot {
                 copy(tasks = tasks.map { task ->
                     if (task.id == intent.id) {
@@ -107,7 +119,12 @@ class FamilyHubViewModel(
         }
     }
 
-    private fun addTask(rawTitle: String) {
+    private fun addTask(
+        rawTitle: String,
+        dueDate: LocalDate,
+        details: String,
+        attachments: List<TaskAttachment>,
+    ) {
         val title = rawTitle.trim()
         if (!FamilyHubRules.isValidTitle(title)) {
             mutableEffects.tryEmit(FamilyHubEffect.Message("请输入任务标题"))
@@ -117,7 +134,9 @@ class FamilyHubViewModel(
             copy(tasks = tasks + FamilyTask(
                 id = UUID.randomUUID().toString(),
                 title = title,
-                dueDate = LocalDate.now(clock),
+                dueDate = dueDate,
+                details = details.trim(),
+                attachments = attachments.distinctBy { it.uri },
             ))
         }
     }
@@ -137,14 +156,31 @@ class FamilyHubViewModel(
         }
     }
 
-    private fun editTask(id: String, rawTitle: String) {
+    private fun editTask(
+        id: String,
+        rawTitle: String,
+        dueDate: LocalDate,
+        details: String,
+        attachments: List<TaskAttachment>,
+    ) {
         val title = rawTitle.trim()
         if (!FamilyHubRules.isValidTitle(title)) {
             mutableEffects.tryEmit(FamilyHubEffect.Message("请输入任务标题"))
             return
         }
         updateSnapshot("任务已更新") {
-            copy(tasks = tasks.map { if (it.id == id) it.copy(title = title) else it })
+            copy(tasks = tasks.map {
+                if (it.id == id) {
+                    it.copy(
+                        title = title,
+                        dueDate = dueDate,
+                        details = details.trim(),
+                        attachments = attachments.distinctBy { attachment -> attachment.uri },
+                    )
+                } else {
+                    it
+                }
+            })
         }
     }
 
