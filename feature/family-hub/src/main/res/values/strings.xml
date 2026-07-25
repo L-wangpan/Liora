@@ -5,8 +5,8 @@
     <string name="hub_plan">计划</string>
     <string name="hub_records">记录</string>
     <string name="hub_profile">我的</string>
-    <string name="hub_greeting_preview">早上好，林家</string>
-    <string name="hub_greeting_format">%1$s，林家</string>
+    <string name="hub_greeting_preview">早上好，欢迎回家</string>
+    <string name="hub_greeting_format">%1$s，欢迎回家</string>
     <string name="hub_subtitle">一起把今天过得更从容</string>
     <string name="hub_notifications">通知</string>
     <string name="hub_today_schedule">今日安排</string>
@@ -25,8 +25,8 @@
     <string name="hub_filter_all">全部</string>
     <string name="hub_task_empty">这里还没有任务\n从一件小事开始安排</string>
     <string name="hub_add_symbol" translatable="false">+</string>
-    <string name="hub_child_avatar">安安的成长头像</string>
-    <string name="hub_child_profile">安安 · 6岁</string>
+    <string name="hub_child_avatar">孩子的成长头像</string>
+    <string name="hub_child_profile">孩子 · 6岁</string>
     <string name="hub_growth_caption">每个小瞬间，都值得被记住</string>
     <string name="hub_growth_timeline">成长时间线</string>
     <string name="hub_growth_empty">从一个小瞬间开始记录</string>

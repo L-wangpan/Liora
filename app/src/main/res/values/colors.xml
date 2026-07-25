@@ -4,4 +4,5 @@
     <color name="liora_primary_dark">#174745</color>
     <color name="liora_accent">#D8A03D</color>
     <color name="liora_background">#F8FAF9</color>
+    <color name="liora_launcher_background">#E5F0EA</color>
 </resources>

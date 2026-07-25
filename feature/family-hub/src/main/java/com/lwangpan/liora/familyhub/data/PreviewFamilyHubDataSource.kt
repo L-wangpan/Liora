@@ -36,7 +36,7 @@ internal class PreviewFamilyHubDataSource(
             ),
             FamilyTask(
                 id = "preview-task-4",
-                title = "陪安安阅读 20 分钟",
+                title = "亲子阅读 20 分钟",
                 category = TaskCategory.CHILD,
                 status = TaskStatus.DONE,
                 dueDate = today,
