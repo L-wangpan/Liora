@@ -3,10 +3,10 @@
   "featureId": "harness-no-confirmation-v1",
   "displayName": "Harness No Confirmation v1",
   "revision": 1,
-  "status": "IMPLEMENTED",
-  "previousStatus": "CHANGES_REQUIRED",
-  "currentRole": "harness-runner",
-  "currentRoleDisplayName": "Harness Runner Agent",
+  "status": "DONE",
+  "previousStatus": "APPROVED",
+  "currentRole": "workflow-coordinator",
+  "currentRoleDisplayName": "Workflow Coordinator Agent",
   "workflowProfile": "FULL",
   "artifacts": {
     "request": "docs/harness/requests/harness-no-confirmation-v1.md",
@@ -15,12 +15,12 @@
     "testPlan": "docs/harness/test-plans/harness-no-confirmation-v1.test.md",
     "changeSpec": null,
     "changeRecord": null,
-    "latestRun": "docs/harness/runs/harness-no-confirmation-v1.20260725T-verified.run.md",
-    "latestReview": "docs/harness/reviews/harness-no-confirmation-v1.20260725T-independent.review.md"
+    "latestRun": "docs/harness/runs/harness-no-confirmation-v1.20260725T-adapter-verified.run.md",
+    "latestReview": "docs/harness/reviews/harness-no-confirmation-v1.20260725T-approved.review.md"
   },
   "provenance": {
     "baseCommit": "d282035e90c25c289139ed91615fd906998e043c",
-    "implementationCommit": null
+    "implementationCommit": "c841f9d832db74fe04f15e2884749de27fdb7300"
   },
   "verification": {
     "requiredHarnessTasks": [
