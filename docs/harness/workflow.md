@@ -17,7 +17,8 @@ Liora Harness v3 把 Feature Gate 状态机与可选的 Task Execution DAG 分�
 后代 Task 可以继承该批准，但不能扩大 Envelope。目标、Profile、文件范围、外部系统、
 破坏性动作或风险扩大时，必须暂停并重新取得明确批准。
 调度器机械检查 Task Scope/Action 是 Envelope 子集，并检查写 Scope 没有超过 Role 的
-最大写权限。
+最大写权限，也检查 Task 风险没有高于 Envelope。产物型 Role 绑定当前 Feature，
+Integration 写入绑定依赖 Worker Scope 并集。
 
 ## Workflow Profiles
 

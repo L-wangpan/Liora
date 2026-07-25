@@ -9,8 +9,9 @@ Role Permission ∩ Task Scope ∩ Human Approval Envelope
 同一个 Agent 可以先后承担多个角色，但最终 Review Agent 不得参与被审查实现。Task
 Role 不授予 Feature Gate 控制权。
 `scripts/harness_scheduler.py` 以 Stable Role ID 维护对应的最大写入 Scope；`protocol`
-校验 Role Catalog 与调度器一致。Role 允许读取仓库内容仍受 Task Scope 与 Approval
-Envelope 限制。
+校验 Role Catalog 与调度器一致。产物型 Role 的写路径绑定当前 Feature，Integration
+Role 的写范围绑定依赖 Worker 写 Scope 的并集；不存在跳过 Role 校验的无限写权限。
+Role 允许读取仓库内容仍受 Task Scope 与 Approval Envelope 限制。
 
 ## Workflow Coordinator Agent
 
@@ -157,7 +158,7 @@ Stable Role ID: `implementation`
 Stable Role ID: `integration`
 
 在多 Worker Feature 中接收结构化输出并形成唯一 Integration Commit。只允许写入所有已
-批准 Worker Scope 的并集和必要的无语义冲突修复；不能引入未批准功能。若合并需要扩大
+批准依赖 Worker 写 Scope 的并集；不能引入未批准功能。若合并需要扩大
 范围或改变设计，返回 Coordinator 重新批准。
 
 ## Harness Runner Agent

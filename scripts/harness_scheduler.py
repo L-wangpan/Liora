@@ -48,17 +48,17 @@ ROLE_IDS = {
     "review",
     "knowledge-curator",
 }
-ROLE_WRITE_SCOPES: dict[str, tuple[str, ...] | None] = {
-    "workflow-coordinator": ("docs/harness/features/**",),
-    "product-planner": ("docs/harness/requests/**",),
-    "architecture": ("docs/harness/specs/**", "docs/harness/architecture/**"),
-    "change-planner": ("docs/harness/changes/**",),
-    "change-executor": None,
+ROLE_WRITE_SCOPES: dict[str, tuple[str, ...]] = {
+    "workflow-coordinator": (),
+    "product-planner": (),
+    "architecture": (),
+    "change-planner": (),
+    "change-executor": ("app/**", "core/**", "feature/**"),
     "standards-curator": (
         "docs/harness/architecture/android-architecture.md",
         "docs/harness/review-checklist.md",
     ),
-    "test-designer": ("docs/harness/test-plans/**",),
+    "test-designer": (),
     "implementation": (
         "app/**",
         "core/**",
@@ -69,7 +69,7 @@ ROLE_WRITE_SCOPES: dict[str, tuple[str, ...] | None] = {
         "settings.gradle.kts",
         "gradle.properties",
     ),
-    "integration": None,
+    "integration": (),
     "harness-maintainer": (
         "HARNESS.md",
         "docs/harness/**",
@@ -77,9 +77,39 @@ ROLE_WRITE_SCOPES: dict[str, tuple[str, ...] | None] = {
         "scripts/harness_scheduler.py",
         "scripts/tests/**",
     ),
-    "harness-runner": ("docs/harness/runs/**",),
-    "review": ("docs/harness/reviews/**",),
+    "harness-runner": (),
+    "review": (),
     "knowledge-curator": ("docs/harness/decision-log.md",),
+}
+RISK_LEVELS = {"LOW": 0, "MEDIUM": 1, "HIGH": 2}
+EXECUTION_KEYS = {"revision", "strategy", "maxWorkers", "maxDepth", "approval", "tasks"}
+APPROVAL_KEYS = {
+    "mode",
+    "scopeRevision",
+    "inheritToDescendants",
+    "readScopes",
+    "writeScopes",
+    "externalActions",
+    "riskLevel",
+    "destructiveActionsAllowed",
+}
+TASK_KEYS = {
+    "id",
+    "kind",
+    "role",
+    "parentTask",
+    "dependsOn",
+    "readScopes",
+    "writeScopes",
+    "status",
+    "attempt",
+    "maxAttempts",
+    "required",
+    "approvalMode",
+    "riskLevel",
+    "externalActions",
+    "destructive",
+    "output",
 }
 PROFILE_REQUIRED_ARTIFACTS = {
     "FULL": ("request", "spec", "testPlan"),
@@ -156,6 +186,38 @@ def _scope_is_subset(child: str, parent: str) -> bool:
 
 def _scope_is_allowed(scope: str, allowed_scopes: list[str] | tuple[str, ...]) -> bool:
     return any(_scope_is_subset(scope, allowed) for allowed in allowed_scopes)
+
+
+def _feature_role_scope_allowed(role: str, scope: str, feature_id: str) -> bool:
+    exact_paths = {
+        "workflow-coordinator": {f"docs/harness/features/{feature_id}.json"},
+        "product-planner": {f"docs/harness/requests/{feature_id}.md"},
+        "architecture": {
+            f"docs/harness/specs/{feature_id}.spec.md",
+            f"docs/harness/architecture/{feature_id}.arch.md",
+        },
+        "change-planner": {f"docs/harness/changes/{feature_id}.change-spec.md"},
+        "test-designer": {f"docs/harness/test-plans/{feature_id}.test.md"},
+    }
+    if role in exact_paths:
+        return scope in exact_paths[role]
+    if role == "harness-runner":
+        return (
+            not scope.endswith("/**")
+            and scope.startswith(f"docs/harness/runs/{feature_id}.")
+            and scope.endswith(".run.md")
+        )
+    if role == "review":
+        return (
+            not scope.endswith("/**")
+            and scope.startswith(f"docs/harness/reviews/{feature_id}.")
+            and scope.endswith(".review.md")
+        )
+    if role == "change-executor" and scope == (
+        f"docs/harness/changes/{feature_id}.change-record.md"
+    ):
+        return True
+    return _scope_is_allowed(scope, ROLE_WRITE_SCOPES[role])
 
 
 def _find_cycle(nodes: list[str], edges: dict[str, list[str]]) -> list[str] | None:
@@ -238,6 +300,9 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
         return normalized
     if not isinstance(execution, dict):
         raise _error(path, "execution must be an object")
+    unknown_execution = sorted(set(execution).difference(EXECUTION_KEYS))
+    if unknown_execution:
+        raise _error(path, f"execution has unknown field '{unknown_execution[0]}'")
 
     strategy = execution.get("strategy", "parallel")
     if strategy not in STRATEGIES:
@@ -256,6 +321,9 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
     approval = execution.get("approval")
     if not isinstance(approval, dict):
         raise _error(path, "execution.approval must be an object")
+    unknown_approval = sorted(set(approval).difference(APPROVAL_KEYS))
+    if unknown_approval:
+        raise _error(path, f"approval has unknown field '{unknown_approval[0]}'")
     if approval.get("mode") != "INHERIT_FEATURE_PLAN":
         raise _error(path, "approval mode must be INHERIT_FEATURE_PLAN")
     if approval.get("scopeRevision") != manifest.get("revision"):
@@ -272,7 +340,7 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
         isinstance(action, str) and action for action in approval.get("externalActions", [])
     ):
         raise _error(path, "approval externalActions must be an array of non-empty strings")
-    if approval.get("riskLevel") not in {"LOW", "MEDIUM", "HIGH"}:
+    if approval.get("riskLevel") not in RISK_LEVELS:
         raise _error(path, "approval riskLevel must be LOW, MEDIUM or HIGH")
     if not isinstance(approval.get("destructiveActionsAllowed"), bool):
         raise _error(path, "approval destructiveActionsAllowed must be boolean")
@@ -284,6 +352,9 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
     for raw_task in tasks:
         if not isinstance(raw_task, dict):
             raise _error(path, "each task must be an object")
+        unknown_task = sorted(set(raw_task).difference(TASK_KEYS))
+        if unknown_task:
+            raise _error(path, f"task has unknown field '{unknown_task[0]}'")
         task_id = raw_task.get("id")
         if not isinstance(task_id, str) or not TASK_ID_PATTERN.fullmatch(task_id):
             raise _error(path, f"invalid task id {task_id!r}")
@@ -323,14 +394,11 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
                         path,
                         f"task '{task_id}' {scope_type} scope '{scope}' is outside approval envelope",
                     )
-        role_write_scopes = ROLE_WRITE_SCOPES[task_value["role"]]
-        if role_write_scopes is not None:
-            for scope in task_value["writeScopes"]:
-                if not _scope_is_allowed(scope, role_write_scopes):
-                    raise _error(
-                        path,
-                        f"task '{task_id}' writeScopes scope '{scope}' is outside role permission",
-                    )
+        risk_level = task_value.get("riskLevel")
+        if risk_level not in RISK_LEVELS:
+            raise _error(path, f"task '{task_id}' riskLevel must be LOW, MEDIUM or HIGH")
+        if RISK_LEVELS[risk_level] > RISK_LEVELS[approval["riskLevel"]]:
+            raise _error(path, f"task '{task_id}' riskLevel exceeds approval envelope")
         external_actions = task_value.setdefault("externalActions", [])
         if not isinstance(external_actions, list) or not all(
             isinstance(action, str) and action for action in external_actions
@@ -397,6 +465,35 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
     parent_cycle = _find_cycle(list(by_id), parents)
     if parent_cycle:
         raise _error(path, f"parent cycle: {' -> '.join(parent_cycle)}")
+
+    for task_id, task_value in by_id.items():
+        if task_value["role"] == "integration":
+            dependency_ids = {
+                candidate_id
+                for candidate_id in by_id
+                if _reachable(task_id, candidate_id, dependencies)
+            }
+            allowed_write_scopes = [
+                scope
+                for dependency_id in dependency_ids
+                for scope in by_id[dependency_id]["writeScopes"]
+            ]
+            for scope in task_value["writeScopes"]:
+                if not _scope_is_allowed(scope, allowed_write_scopes):
+                    raise _error(
+                        path,
+                        f"task '{task_id}' writeScopes scope '{scope}' is outside "
+                        "integration dependency scopes",
+                    )
+        else:
+            for scope in task_value["writeScopes"]:
+                if not _feature_role_scope_allowed(
+                    task_value["role"], scope, manifest["featureId"]
+                ):
+                    raise _error(
+                        path,
+                        f"task '{task_id}' writeScopes scope '{scope}' is outside role permission",
+                    )
 
     depths: dict[str, int] = {}
 

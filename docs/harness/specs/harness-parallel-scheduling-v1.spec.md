@@ -49,6 +49,7 @@ v2 Manifest 可声明 `execution`：
 - `attempt`、`maxAttempts`
 - `required`
 - `approvalMode=INHERIT|EXPLICIT_REQUIRED`
+- `riskLevel=LOW|MEDIUM|HIGH`
 - `externalActions`、`destructive`
 - `output`
 
@@ -82,6 +83,8 @@ v2 Manifest 可声明 `execution`：
 5. `approval.scopeRevision` 必须匹配 Feature `revision`，否则不能调度。
 6. Validator 必须机械校验每个 Task 的 Scope/Action 位于 Approval Envelope 内，写入
    Scope 还必须位于 Role 的最大写权限内。
+7. Task 风险不能高于 Approval Envelope；Feature 产物型 Role 只能写当前 Feature 的路径，
+   Integration Role 只能写依赖 Worker 写 Scope 的并集。
 
 ### HPS-007 — Scope Safety
 

@@ -19,7 +19,7 @@ def task(task_id, **overrides):
     value = {
         "id": task_id,
         "kind": "task",
-        "role": "integration",
+        "role": "harness-maintainer",
         "parentTask": None,
         "dependsOn": [],
         "readScopes": [],
@@ -29,6 +29,7 @@ def task(task_id, **overrides):
         "maxAttempts": 1,
         "required": True,
         "approvalMode": "INHERIT",
+        "riskLevel": "LOW",
         "output": None,
     }
     value.update(overrides)
@@ -184,8 +185,8 @@ class ValidationTest(unittest.TestCase):
         self.assert_invalid(
             manifest(
                 [
-                    task("a", writeScopes=["scripts/a.py"]),
-                    task("b", readScopes=["scripts/a.py"]),
+                    task("a", writeScopes=["scripts/harness_scheduler.py"]),
+                    task("b", readScopes=["scripts/harness_scheduler.py"]),
                 ]
             ),
             "conflicting scopes",
@@ -194,9 +195,9 @@ class ValidationTest(unittest.TestCase):
     def test_allows_overlap_with_transitive_dependency(self):
         value = manifest(
             [
-                task("a", writeScopes=["scripts/**"]),
-                task("b", dependsOn=["a"], readScopes=["scripts/a.py"]),
-                task("c", dependsOn=["b"], writeScopes=["scripts/c.py"]),
+                task("a", writeScopes=["scripts/tests/**"]),
+                task("b", dependsOn=["a"], readScopes=["scripts/tests/a.py"]),
+                task("c", dependsOn=["b"], writeScopes=["scripts/tests/c.py"]),
             ]
         )
         scheduler.validate_manifest(value)
@@ -235,6 +236,47 @@ class ValidationTest(unittest.TestCase):
         self.assert_invalid(outside_role, "outside role permission")
         external = manifest([task("x", externalActions=["github:push"])])
         self.assert_invalid(external, "externalActions are outside approval envelope")
+        feature_bound = manifest(
+            [
+                task(
+                    "x",
+                    role="review",
+                    writeScopes=["docs/harness/reviews/other-feature-v1.review.md"],
+                )
+            ]
+        )
+        self.assert_invalid(feature_bound, "outside role permission")
+        for role, scope in (
+            ("workflow-coordinator", "docs/harness/features/other-feature-v1.json"),
+            ("architecture", "docs/harness/architecture/android-architecture.md"),
+            ("harness-runner", "docs/harness/runs/other-feature-v1.run.md"),
+        ):
+            with self.subTest(role=role):
+                self.assert_invalid(
+                    manifest([task("x", role=role, writeScopes=[scope])]),
+                    "outside role permission",
+                )
+        risk = manifest([task("x", riskLevel="HIGH")])
+        self.assert_invalid(risk, "riskLevel exceeds approval envelope")
+        unknown = manifest([task("x", securityRisk="HIGH")])
+        self.assert_invalid(unknown, "unknown field 'securityRisk'")
+
+    def test_integration_write_scope_is_dependency_union(self):
+        valid = manifest(
+            [
+                task("worker", writeScopes=["scripts/tests/**"]),
+                task(
+                    "merge",
+                    role="integration",
+                    dependsOn=["worker"],
+                    writeScopes=["scripts/tests/merged.py"],
+                ),
+            ]
+        )
+        scheduler.validate_manifest(valid)
+        invalid = copy.deepcopy(valid)
+        invalid["execution"]["tasks"][1]["writeScopes"] = ["docs/merged.md"]
+        self.assert_invalid(invalid, "outside integration dependency scopes")
 
     def test_profile_artifact_requirements(self):
         self.assertEqual(

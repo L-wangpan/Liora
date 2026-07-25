@@ -101,11 +101,13 @@ Manifest v2 的每个 Task 至少包含：
 - `parentTask`、`dependsOn`
 - `readScopes`、`writeScopes`
 - `status`、`attempt`、`maxAttempts`
-- `required`、`approvalMode`、`externalActions`、`destructive`、`output`
+- `required`、`approvalMode`、`riskLevel`、`externalActions`、`destructive`、`output`
 
 持久状态只允许 `PENDING | RUNNING | SUCCEEDED | FAILED | BLOCKED | SKIPPED`；`READY`
 由调度器推导。终态 `output` 必须包含 `summary`、`changedPaths`、`evidence` 和
 `blockers`；`SKIPPED` 还必须记录原因。
+Execution、Approval 和 Task 的未知字段必须被拒绝，避免风险或授权字段拼写错误后被静默
+忽略。
 
 ### Dependency And Delegation
 
@@ -114,6 +116,8 @@ Manifest v2 的每个 Task 至少包含：
 3. 深度不能超过 `execution.maxDepth`；子 Scope 必须是父 Scope 的子集。
 4. Join 必须依赖所有直接子 Task，并等待全部依赖终止。
 5. Required 分支失败或阻塞时，Join 不得持久化为成功，也不得释放下游。
+6. Task 风险不能高于 Approval Envelope；Integration 写 Scope 不能超过依赖 Worker 写
+   Scope 的并集。
 
 ### Scope
 
