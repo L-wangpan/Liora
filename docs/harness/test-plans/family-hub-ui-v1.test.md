@@ -27,6 +27,7 @@ com.lwangpan.liora.familyhub.FamilyHubRepositoryTest
 | `HUB-T08` | `HUB-HOME-01` | 首页只展示前三条今日任务 | JVM |
 | `HUB-T09` | `HUB-ERROR-01` | 损坏数据映射为稳定失败 | JVM |
 | `HUB-T10` | `HUB-NAV-01` | 切换目的地保留业务集合 | JVM |
+| `HUB-T11` | `HUB-DRAWER-03` | 选择分类只改变可见任务，不改变业务集合 | JVM |
 | `HUB-A01` | Android Integration | Activity 可启动并显示首页 | 设备测试 |
 
 ## Not Tested In This Version

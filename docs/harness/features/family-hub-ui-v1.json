@@ -12,12 +12,12 @@
     "spec": "docs/harness/specs/family-hub-ui-v1.spec.md",
     "architecture": "docs/harness/architecture/family-hub-ui-v1.arch.md",
     "testPlan": "docs/harness/test-plans/family-hub-ui-v1.test.md",
-    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-generic-copy-launcher.run.md",
+    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-task-drawer.run.md",
     "latestReview": "docs/harness/reviews/family-hub-ui-v1.20260725T-visual-gap.review.md"
   },
   "provenance": {
     "baseCommit": "95c3f4e",
-    "implementationCommit": "37dcf1fe4ef778fdecca8a2b5c4b9961686c1198"
+    "implementationCommit": "4ad04d2c424301c11069439fcaa00c80f8f5f139"
   },
   "verification": {
     "requiredHarnessTasks": [
