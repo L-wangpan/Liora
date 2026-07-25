@@ -6,6 +6,7 @@ import com.lwangpan.liora.familyhub.domain.FamilyTask
 import com.lwangpan.liora.familyhub.domain.GrowthRecord
 import com.lwangpan.liora.familyhub.domain.HubDestination
 import com.lwangpan.liora.familyhub.domain.TaskFilter
+import com.lwangpan.liora.familyhub.domain.TaskCategory
 import com.lwangpan.liora.familyhub.domain.TaskPriority
 import com.lwangpan.liora.familyhub.domain.TaskStatus
 import com.lwangpan.liora.familyhub.presentation.FamilyHubReducer
@@ -84,6 +85,28 @@ class FamilyHubReducerTest {
             listOf("high-overdue", "low-overdue", "high-today", "done"),
             FamilyHubRules.sortedTasks(tasks, today).map { it.id },
         )
+    }
+
+    @Test
+    fun categorySelectionNarrowsVisibleTasksWithoutChangingSnapshot() {
+        val tasks = listOf(
+            FamilyTask("home", "家庭", category = TaskCategory.HOME, dueDate = today),
+            FamilyTask("child", "孩子", category = TaskCategory.CHILD, dueDate = today),
+        )
+
+        val state = FamilyHubReducer.content(
+            snapshot = FamilyHubSnapshot(tasks = tasks),
+            destination = HubDestination.PLAN,
+            filter = TaskFilter.ALL,
+            today = today,
+            selectedCategory = TaskCategory.CHILD,
+            isTaskDrawerOpen = true,
+        )
+
+        assertEquals(listOf("child"), state.visibleTasks.map { it.id })
+        assertEquals(tasks, state.tasks)
+        assertEquals(TaskCategory.CHILD, state.selectedCategory)
+        assertTrue(state.isTaskDrawerOpen)
     }
 
     private fun task(

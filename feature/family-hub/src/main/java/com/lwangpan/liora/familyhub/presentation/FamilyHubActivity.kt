@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
@@ -15,6 +16,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -28,8 +30,10 @@ import com.lwangpan.liora.familyhub.data.FamilyHubRepository
 import com.lwangpan.liora.familyhub.data.PreferencesFamilyHubDataSource
 import com.lwangpan.liora.familyhub.data.PreviewFamilyHubDataSource
 import com.lwangpan.liora.familyhub.domain.FamilyTask
+import com.lwangpan.liora.familyhub.domain.FamilyHubRules
 import com.lwangpan.liora.familyhub.domain.GrowthRecord
 import com.lwangpan.liora.familyhub.domain.HubDestination
+import com.lwangpan.liora.familyhub.domain.TaskCategory
 import com.lwangpan.liora.familyhub.domain.TaskFilter
 import com.lwangpan.liora.familyhub.domain.TaskPriority
 import com.lwangpan.liora.familyhub.domain.TaskStatus
@@ -41,6 +45,9 @@ import kotlinx.coroutines.launch
 
 class FamilyHubActivity : ComponentActivity() {
     private var renderedDestination: HubDestination? = null
+    private var drawerOpen = false
+    private var touchDownX = 0f
+    private var touchDownY = 0f
     private val viewModel: FamilyHubViewModel by viewModels {
         val dataSource = if (isDebugPreview()) {
             PreviewFamilyHubDataSource(LocalDate.now())
@@ -62,6 +69,20 @@ class FamilyHubActivity : ComponentActivity() {
             getString(R.string.hub_greeting_format, greeting())
         bindStaticActions()
         previewDestination()?.let { viewModel.accept(FamilyHubIntent.SelectDestination(it)) }
+        previewCategory()?.let { viewModel.accept(FamilyHubIntent.SelectTaskCategory(it)) }
+        if (isDebugPreview() && intent.getBooleanExtra(EXTRA_PREVIEW_DRAWER, false)) {
+            viewModel.accept(FamilyHubIntent.OpenTaskDrawer)
+        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (drawerOpen) {
+                    viewModel.accept(FamilyHubIntent.CloseTaskDrawer)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
+            }
+        })
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.state.collect(::render) }
@@ -84,6 +105,21 @@ class FamilyHubActivity : ComponentActivity() {
         findViewById<View>(R.id.nav_profile).setOnClickListener { select(HubDestination.PROFILE) }
         findViewById<View>(R.id.module_tasks).setOnClickListener { select(HubDestination.PLAN) }
         findViewById<View>(R.id.module_growth).setOnClickListener { select(HubDestination.RECORDS) }
+        listOf(
+            R.id.drawer_menu_home,
+            R.id.drawer_menu_tasks,
+            R.id.drawer_menu_growth,
+        ).forEach { id ->
+            findViewById<View>(id).setOnClickListener {
+                viewModel.accept(FamilyHubIntent.OpenTaskDrawer)
+            }
+        }
+        findViewById<View>(R.id.task_drawer_close).setOnClickListener {
+            viewModel.accept(FamilyHubIntent.CloseTaskDrawer)
+        }
+        findViewById<View>(R.id.task_drawer_scrim).setOnClickListener {
+            viewModel.accept(FamilyHubIntent.CloseTaskDrawer)
+        }
 
         listOf(R.id.module_work, R.id.module_tools, R.id.module_knowledge).forEach { id ->
             findViewById<View>(id).setOnClickListener {
@@ -121,8 +157,115 @@ class FamilyHubActivity : ComponentActivity() {
                 renderHome(state)
                 renderTasks(state.visibleTasks)
                 renderGrowth(state.growthRecords)
+                renderTaskDrawer(state)
             }
         }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touchDownX = event.x
+                touchDownY = event.y
+            }
+            MotionEvent.ACTION_UP -> {
+                val horizontalDistance = event.x - touchDownX
+                val verticalDistance = kotlin.math.abs(event.y - touchDownY)
+                if (!drawerOpen &&
+                    touchDownX <= dp(DRAWER_EDGE_WIDTH_DP) &&
+                    horizontalDistance >= dp(DRAWER_OPEN_DISTANCE_DP) &&
+                    horizontalDistance > verticalDistance
+                ) {
+                    viewModel.accept(FamilyHubIntent.OpenTaskDrawer)
+                } else if (
+                    drawerOpen &&
+                    horizontalDistance <= -dp(DRAWER_CLOSE_DISTANCE_DP) &&
+                    -horizontalDistance > verticalDistance
+                ) {
+                    viewModel.accept(FamilyHubIntent.CloseTaskDrawer)
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun renderTaskDrawer(state: FamilyHubUiState.Content) {
+        drawerOpen = state.isTaskDrawerOpen
+        findViewById<View>(R.id.task_drawer_scrim).visibility =
+            if (drawerOpen) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.task_drawer).visibility =
+            if (drawerOpen) View.VISIBLE else View.GONE
+
+        findViewById<TextView>(R.id.task_drawer_progress).text =
+            getString(R.string.hub_task_drawer_progress, state.todayCompleted, state.todayTotal)
+        findViewById<ProgressBar>(R.id.task_drawer_progress_bar).progress =
+            if (state.todayTotal == 0) 0 else state.todayCompleted * 100 / state.todayTotal
+
+        val today = LocalDate.now()
+        findViewById<TextView>(R.id.task_page_title).text = state.selectedCategory
+            ?.let { getString(categoryLabelResource(it)) }
+            ?: getString(R.string.hub_family_tasks)
+        val scheduleItems = findViewById<LinearLayout>(R.id.task_drawer_schedule_items)
+        scheduleItems.removeAllViews()
+        listOf(
+            Triple(TaskFilter.TODAY, R.string.hub_filter_today, state.tasks.count { it.dueDate == today }),
+            Triple(
+                TaskFilter.WEEK,
+                R.string.hub_filter_week,
+                FamilyHubRules.filterTasks(state.tasks, TaskFilter.WEEK, today).size,
+            ),
+            Triple(TaskFilter.ALL, R.string.hub_filter_all, state.tasks.size),
+        ).forEach { (item, label, count) ->
+            scheduleItems.addView(drawerRow(
+                label = getString(label),
+                count = count,
+                selected = state.selectedCategory == null && state.filter == item,
+            ) { viewModel.accept(FamilyHubIntent.SelectTaskFilter(item)) })
+        }
+
+        val categoryItems = findViewById<LinearLayout>(R.id.task_drawer_category_items)
+        categoryItems.removeAllViews()
+        listOf(
+            TaskCategory.HOME to R.string.hub_category_home,
+            TaskCategory.CHILD to R.string.hub_category_child,
+            TaskCategory.WORK to R.string.hub_category_work,
+            TaskCategory.KNOWLEDGE to R.string.hub_category_knowledge,
+            TaskCategory.TOOL to R.string.hub_category_tool,
+        ).forEach { (category, label) ->
+            categoryItems.addView(drawerRow(
+                label = getString(label),
+                count = state.tasks.count { it.category == category },
+                selected = state.selectedCategory == category,
+            ) { viewModel.accept(FamilyHubIntent.SelectTaskCategory(category)) })
+        }
+    }
+
+    private fun drawerRow(
+        label: String,
+        count: Int,
+        selected: Boolean,
+        onClick: () -> Unit,
+    ): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        isSelected = selected
+        background = ContextCompat.getDrawable(this@FamilyHubActivity, R.drawable.hub_drawer_row)
+        setPadding(dp(14), 0, dp(12), 0)
+        setOnClickListener { onClick() }
+        addView(TextView(this@FamilyHubActivity).apply {
+            text = label
+            textSize = 15f
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_ink))
+        }, LinearLayout.LayoutParams(0, dp(52), 1f).apply {
+            gravity = Gravity.CENTER_VERTICAL
+        })
+        addView(TextView(this@FamilyHubActivity).apply {
+            text = count.toString()
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_muted))
+        }, LinearLayout.LayoutParams(dp(36), dp(36)))
     }
 
     private fun renderHome(state: FamilyHubUiState.Content) {
@@ -470,6 +613,14 @@ class FamilyHubActivity : ComponentActivity() {
         com.lwangpan.liora.familyhub.domain.TaskCategory.TOOL -> "工具"
     }
 
+    private fun categoryLabelResource(category: TaskCategory): Int = when (category) {
+        TaskCategory.HOME -> R.string.hub_category_home
+        TaskCategory.CHILD -> R.string.hub_category_child
+        TaskCategory.WORK -> R.string.hub_category_work
+        TaskCategory.KNOWLEDGE -> R.string.hub_category_knowledge
+        TaskCategory.TOOL -> R.string.hub_category_tool
+    }
+
     private fun greeting(): String = when (LocalTime.now().hour) {
         in 5..11 -> getString(R.string.hub_greeting_morning)
         in 12..17 -> getString(R.string.hub_greeting_afternoon)
@@ -492,11 +643,33 @@ class FamilyHubActivity : ComponentActivity() {
         }
     }
 
+    private fun previewCategory(): TaskCategory? {
+        if (!isDebugPreview()) return null
+        return when (intent.getStringExtra(EXTRA_PREVIEW_CATEGORY)) {
+            PREVIEW_CATEGORY_HOME -> TaskCategory.HOME
+            PREVIEW_CATEGORY_CHILD -> TaskCategory.CHILD
+            PREVIEW_CATEGORY_WORK -> TaskCategory.WORK
+            PREVIEW_CATEGORY_KNOWLEDGE -> TaskCategory.KNOWLEDGE
+            PREVIEW_CATEGORY_TOOL -> TaskCategory.TOOL
+            else -> null
+        }
+    }
+
     private companion object {
         const val EXTRA_PREVIEW = "liora.preview"
         const val EXTRA_PREVIEW_DESTINATION = "liora.preview.destination"
+        const val EXTRA_PREVIEW_DRAWER = "liora.preview.drawer"
+        const val EXTRA_PREVIEW_CATEGORY = "liora.preview.category"
         const val PREVIEW_PLAN = "plan"
         const val PREVIEW_RECORDS = "records"
         const val PREVIEW_PROFILE = "profile"
+        const val PREVIEW_CATEGORY_HOME = "home"
+        const val PREVIEW_CATEGORY_CHILD = "child"
+        const val PREVIEW_CATEGORY_WORK = "work"
+        const val PREVIEW_CATEGORY_KNOWLEDGE = "knowledge"
+        const val PREVIEW_CATEGORY_TOOL = "tool"
+        const val DRAWER_EDGE_WIDTH_DP = 24
+        const val DRAWER_OPEN_DISTANCE_DP = 72
+        const val DRAWER_CLOSE_DISTANCE_DP = 56
     }
 }

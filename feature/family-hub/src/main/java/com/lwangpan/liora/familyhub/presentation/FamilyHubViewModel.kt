@@ -13,6 +13,7 @@ import com.lwangpan.liora.familyhub.domain.FamilyTask
 import com.lwangpan.liora.familyhub.domain.GrowthRecord
 import com.lwangpan.liora.familyhub.domain.HubDestination
 import com.lwangpan.liora.familyhub.domain.TaskFilter
+import com.lwangpan.liora.familyhub.domain.TaskCategory
 import com.lwangpan.liora.familyhub.domain.TaskStatus
 import java.time.Clock
 import java.time.LocalDate
@@ -38,6 +39,8 @@ class FamilyHubViewModel(
 
     private var destination = HubDestination.HOME
     private var filter = TaskFilter.TODAY
+    private var selectedCategory: TaskCategory? = null
+    private var isTaskDrawerOpen = false
     private var snapshot = FamilyHubSnapshot()
 
     init {
@@ -63,7 +66,25 @@ class FamilyHubViewModel(
                 render()
             }
             is FamilyHubIntent.SelectTaskFilter -> {
+                destination = HubDestination.PLAN
                 filter = intent.filter
+                selectedCategory = null
+                isTaskDrawerOpen = false
+                render()
+            }
+            is FamilyHubIntent.SelectTaskCategory -> {
+                destination = HubDestination.PLAN
+                filter = TaskFilter.ALL
+                selectedCategory = intent.category
+                isTaskDrawerOpen = false
+                render()
+            }
+            FamilyHubIntent.OpenTaskDrawer -> {
+                isTaskDrawerOpen = true
+                render()
+            }
+            FamilyHubIntent.CloseTaskDrawer -> {
+                isTaskDrawerOpen = false
                 render()
             }
             is FamilyHubIntent.AddTask -> addTask(intent.title)
@@ -161,6 +182,8 @@ class FamilyHubViewModel(
             destination = destination,
             filter = filter,
             today = LocalDate.now(clock),
+            selectedCategory = selectedCategory,
+            isTaskDrawerOpen = isTaskDrawerOpen,
         )
     }
 

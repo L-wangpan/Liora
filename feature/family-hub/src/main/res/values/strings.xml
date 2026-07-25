@@ -39,4 +39,19 @@
     <string name="hub_view_task">查看任务</string>
     <string name="hub_mark_important">标记重点</string>
     <string name="hub_growth_illustration">成长记录植物插画</string>
+    <string name="hub_menu" translatable="false">☰</string>
+    <string name="hub_close" translatable="false">×</string>
+    <string name="hub_open_task_drawer">打开任务清单</string>
+    <string name="hub_close_task_drawer">关闭任务清单</string>
+    <string name="hub_task_drawer_title">任务清单</string>
+    <string name="hub_task_drawer_schedule">按时间查看</string>
+    <string name="hub_task_drawer_categories">按归类查看</string>
+    <string name="hub_task_drawer_progress">今日完成 %1$d / %2$d</string>
+    <string name="hub_task_drawer_item">%1$s</string>
+    <string name="hub_task_drawer_count">%1$d</string>
+    <string name="hub_category_home">家庭事务</string>
+    <string name="hub_category_child">孩子成长</string>
+    <string name="hub_category_work">工作安排</string>
+    <string name="hub_category_knowledge">知识学习</string>
+    <string name="hub_category_tool">实用工具</string>
 </resources>

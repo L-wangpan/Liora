@@ -3,6 +3,7 @@ package com.lwangpan.liora.familyhub.contract
 import com.lwangpan.liora.familyhub.domain.FamilyTask
 import com.lwangpan.liora.familyhub.domain.GrowthRecord
 import com.lwangpan.liora.familyhub.domain.HubDestination
+import com.lwangpan.liora.familyhub.domain.TaskCategory
 import com.lwangpan.liora.familyhub.domain.TaskFilter
 
 sealed interface FamilyHubUiState {
@@ -17,6 +18,8 @@ sealed interface FamilyHubUiState {
         val growthRecords: List<GrowthRecord>,
         val todayCompleted: Int,
         val todayTotal: Int,
+        val selectedCategory: TaskCategory?,
+        val isTaskDrawerOpen: Boolean,
     ) : FamilyHubUiState
     data class Error(val message: String) : FamilyHubUiState
 }
@@ -24,6 +27,9 @@ sealed interface FamilyHubUiState {
 sealed interface FamilyHubIntent {
     data class SelectDestination(val destination: HubDestination) : FamilyHubIntent
     data class SelectTaskFilter(val filter: TaskFilter) : FamilyHubIntent
+    data class SelectTaskCategory(val category: TaskCategory?) : FamilyHubIntent
+    data object OpenTaskDrawer : FamilyHubIntent
+    data object CloseTaskDrawer : FamilyHubIntent
     data class AddTask(val title: String) : FamilyHubIntent
     data class EditTask(val id: String, val title: String) : FamilyHubIntent
     data class ToggleTask(val id: String) : FamilyHubIntent
