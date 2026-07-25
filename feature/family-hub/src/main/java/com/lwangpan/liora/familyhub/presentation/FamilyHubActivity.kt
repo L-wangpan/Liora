@@ -1,6 +1,7 @@
 package com.lwangpan.liora.familyhub.presentation
 
 import android.app.AlertDialog
+import android.animation.ValueAnimator
 import android.content.pm.ApplicationInfo
 import android.graphics.Rect
 import android.os.Build
@@ -10,6 +11,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
@@ -50,7 +52,9 @@ class FamilyHubActivity : ComponentActivity() {
     private var drawerOpen = false
     private var touchDownX = 0f
     private var touchDownY = 0f
-    private var drawerGestureHandled = false
+    private var drawerDragging = false
+    private var drawerDragProgress = 0f
+    private var drawerAnimator: ValueAnimator? = null
     private val viewModel: FamilyHubViewModel by viewModels {
         val dataSource = if (isDebugPreview()) {
             PreviewFamilyHubDataSource(LocalDate.now())
@@ -169,29 +173,41 @@ class FamilyHubActivity : ComponentActivity() {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                drawerAnimator?.cancel()
                 touchDownX = event.x
                 touchDownY = event.y
-                drawerGestureHandled = false
+                drawerDragging = false
             }
             MotionEvent.ACTION_MOVE -> {
                 val horizontalDistance = event.x - touchDownX
                 val verticalDistance = kotlin.math.abs(event.y - touchDownY)
-                if (!drawerGestureHandled &&
-                    !drawerOpen &&
-                    touchDownX <= dp(DRAWER_EDGE_WIDTH_DP) &&
-                    horizontalDistance >= dp(DRAWER_OPEN_DISTANCE_DP) &&
-                    horizontalDistance > verticalDistance
+                val canStartOpening = !drawerOpen && touchDownX <= dp(DRAWER_EDGE_WIDTH_DP)
+                val canStartClosing = drawerOpen
+                if (!drawerDragging &&
+                    (canStartOpening || canStartClosing) &&
+                    kotlin.math.abs(horizontalDistance) >= dp(DRAWER_DRAG_START_DP) &&
+                    kotlin.math.abs(horizontalDistance) > verticalDistance
                 ) {
-                    drawerGestureHandled = true
-                    viewModel.accept(FamilyHubIntent.OpenTaskDrawer)
-                } else if (!drawerGestureHandled &&
-                    drawerOpen &&
-                    horizontalDistance <= -dp(DRAWER_CLOSE_DISTANCE_DP) &&
-                    -horizontalDistance > verticalDistance
-                ) {
-                    drawerGestureHandled = true
-                    viewModel.accept(FamilyHubIntent.CloseTaskDrawer)
+                    drawerDragging = true
+                    val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    prepareDrawerForDrag()
                 }
+                if (drawerDragging) {
+                    val drawerWidth = drawerWidth().toFloat()
+                    val startOffset = if (drawerOpen) drawerWidth else 0f
+                    drawerDragProgress = ((startOffset + horizontalDistance) / drawerWidth)
+                        .coerceIn(0f, 1f)
+                    applyDrawerProgress(drawerDragProgress)
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (drawerDragging) {
+                val open = drawerDragProgress >= DRAWER_SETTLE_THRESHOLD
+                settleDrawer(open)
+                drawerDragging = false
+                return true
             }
         }
         return super.dispatchTouchEvent(event)
@@ -209,10 +225,17 @@ class FamilyHubActivity : ComponentActivity() {
 
     private fun renderTaskDrawer(state: FamilyHubUiState.Content) {
         drawerOpen = state.isTaskDrawerOpen
-        findViewById<View>(R.id.task_drawer_scrim).visibility =
-            if (drawerOpen) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.task_drawer).visibility =
-            if (drawerOpen) View.VISIBLE else View.GONE
+        val previewProgress = if (isDebugPreview()) {
+            intent.getFloatExtra(EXTRA_PREVIEW_DRAWER_PROGRESS, -1f)
+        } else {
+            -1f
+        }
+        if (!drawerDragging && drawerAnimator?.isRunning != true) {
+            applyDrawerProgress(
+                if (previewProgress >= 0f) previewProgress.coerceIn(0f, 1f)
+                else if (drawerOpen) 1f else 0f,
+            )
+        }
 
         findViewById<TextView>(R.id.task_drawer_progress).text =
             getString(R.string.hub_task_drawer_progress, state.todayCompleted, state.todayTotal)
@@ -257,6 +280,71 @@ class FamilyHubActivity : ComponentActivity() {
             ) { viewModel.accept(FamilyHubIntent.SelectTaskCategory(category)) })
         }
     }
+
+    private fun prepareDrawerForDrag() {
+        val drawer = findViewById<View>(R.id.task_drawer)
+        val scrim = findViewById<View>(R.id.task_drawer_scrim)
+        drawer.visibility = View.VISIBLE
+        scrim.visibility = View.VISIBLE
+        drawerDragProgress = if (drawerOpen) 1f else 0f
+        applyDrawerProgress(drawerDragProgress)
+    }
+
+    private fun applyDrawerProgress(progress: Float) {
+        val boundedProgress = progress.coerceIn(0f, 1f)
+        val drawer = findViewById<View>(R.id.task_drawer)
+        val scrim = findViewById<View>(R.id.task_drawer_scrim)
+        val content = findViewById<View>(R.id.hub_content)
+        val drawerWidth = drawerWidth().toFloat()
+        if (boundedProgress > 0f) {
+            drawer.visibility = View.VISIBLE
+            scrim.visibility = View.VISIBLE
+        }
+        drawer.translationX = -drawerWidth * (1f - boundedProgress)
+        content.translationX = dp(DRAWER_CONTENT_SHIFT_DP) * boundedProgress
+        scrim.alpha = DRAWER_SCRIM_MAX_ALPHA * boundedProgress
+        if (boundedProgress == 0f && !drawerDragging) {
+            drawer.visibility = View.GONE
+            scrim.visibility = View.GONE
+        }
+    }
+
+    private fun settleDrawer(open: Boolean) {
+        drawerAnimator?.cancel()
+        val target = if (open) 1f else 0f
+        drawerAnimator = ValueAnimator.ofFloat(drawerDragProgress, target).apply {
+            duration = DRAWER_SETTLE_DURATION_MS
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                drawerDragProgress = it.animatedValue as Float
+                applyDrawerProgress(drawerDragProgress)
+            }
+            doOnEnd {
+                drawerAnimator = null
+                drawerOpen = open
+                viewModel.accept(
+                    if (open) FamilyHubIntent.OpenTaskDrawer else FamilyHubIntent.CloseTaskDrawer,
+                )
+            }
+            start()
+        }
+    }
+
+    private fun ValueAnimator.doOnEnd(action: () -> Unit) {
+        addListener(object : android.animation.AnimatorListenerAdapter() {
+            private var cancelled = false
+
+            override fun onAnimationCancel(animation: android.animation.Animator) {
+                cancelled = true
+            }
+
+            override fun onAnimationEnd(animation: android.animation.Animator) {
+                if (!cancelled) action()
+            }
+        })
+    }
+
+    private fun drawerWidth(): Int = dp(DRAWER_WIDTH_DP)
 
     private fun drawerRow(
         label: String,
@@ -677,6 +765,7 @@ class FamilyHubActivity : ComponentActivity() {
         const val EXTRA_PREVIEW = "liora.preview"
         const val EXTRA_PREVIEW_DESTINATION = "liora.preview.destination"
         const val EXTRA_PREVIEW_DRAWER = "liora.preview.drawer"
+        const val EXTRA_PREVIEW_DRAWER_PROGRESS = "liora.preview.drawer.progress"
         const val EXTRA_PREVIEW_CATEGORY = "liora.preview.category"
         const val PREVIEW_PLAN = "plan"
         const val PREVIEW_RECORDS = "records"
@@ -688,7 +777,11 @@ class FamilyHubActivity : ComponentActivity() {
         const val PREVIEW_CATEGORY_TOOL = "tool"
         const val DRAWER_EDGE_WIDTH_DP = 72
         const val DRAWER_SYSTEM_GESTURE_EXCLUSION_DP = 32
-        const val DRAWER_OPEN_DISTANCE_DP = 56
-        const val DRAWER_CLOSE_DISTANCE_DP = 56
+        const val DRAWER_DRAG_START_DP = 10
+        const val DRAWER_WIDTH_DP = 316
+        const val DRAWER_CONTENT_SHIFT_DP = 18
+        const val DRAWER_SETTLE_THRESHOLD = 0.4f
+        const val DRAWER_SCRIM_MAX_ALPHA = 1f
+        const val DRAWER_SETTLE_DURATION_MS = 180L
     }
 }
