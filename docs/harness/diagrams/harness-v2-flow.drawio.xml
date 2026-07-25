@@ -1,0 +1,240 @@
+<mxfile host="app.diagrams.net" modified="2026-07-25T13:00:00.000Z" agent="Codex" version="24.7.17" type="device">
+  <diagram id="liora-harness-v2-clear" name="Liora Harness v2">
+    <mxGraphModel dx="1800" dy="2000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1800" pageHeight="2000" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+
+        <mxCell id="lane-control" value="1. CONTROL PLANE" style="swimlane;horizontal=1;startSize=34;fillColor=#E8F0FE;swimlaneFillColor=#F8FAFD;strokeColor=#5B7DB1;fontColor=#243B5A;fontStyle=1;rounded=0;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry x="20" y="20" width="1760" height="200" as="geometry"/>
+        </mxCell>
+        <mxCell id="lane-design" value="2. PRODUCT &amp; DESIGN" style="swimlane;horizontal=1;startSize=34;fillColor=#EAF5ED;swimlaneFillColor=#FAFCFA;strokeColor=#5F8C69;fontColor=#294D32;fontStyle=1;rounded=0;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry x="20" y="240" width="1760" height="440" as="geometry"/>
+        </mxCell>
+        <mxCell id="lane-delivery" value="3. DELIVERY &amp; GATES" style="swimlane;horizontal=1;startSize=34;fillColor=#FFF3D6;swimlaneFillColor=#FFFCF5;strokeColor=#B58A34;fontColor=#5F471C;fontStyle=1;rounded=0;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry x="20" y="700" width="1760" height="800" as="geometry"/>
+        </mxCell>
+        <mxCell id="lane-review" value="4. REVIEW &amp; COMPLETION" style="swimlane;horizontal=1;startSize=34;fillColor=#F2EAF8;swimlaneFillColor=#FCFAFD;strokeColor=#8566A3;fontColor=#49345D;fontStyle=1;rounded=0;collapsible=0;" vertex="1" parent="1">
+          <mxGeometry x="20" y="1520" width="1760" height="450" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="human" value="Human Intent&lt;br&gt;&lt;b&gt;人类提出需求&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#5B7DB1;fontColor=#1F2937;arcSize=8;" vertex="1" parent="1">
+          <mxGeometry x="720" y="85" width="240" height="68" as="geometry"/>
+        </mxCell>
+        <mxCell id="coordinator" value="Workflow Coordinator&lt;br&gt;&lt;b&gt;检查 Gate，推进状态&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCE8FA;strokeColor=#416A9E;fontColor=#1F3653;arcSize=8;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="110" y="80" width="250" height="78" as="geometry"/>
+        </mxCell>
+        <mxCell id="manifest" value="Feature Manifest&lt;br&gt;&lt;b&gt;唯一状态源&lt;/b&gt;&lt;br&gt;status · role · revision · commit" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#DCE8FA;strokeColor=#416A9E;fontColor=#1F3653;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1090" y="70" width="280" height="98" as="geometry"/>
+        </mxCell>
+        <mxCell id="protocol" value="HARNESS.md&lt;br&gt;Roles · Contracts · Workflow" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#FFFFFF;strokeColor=#5B7DB1;fontColor=#243B5A;" vertex="1" parent="1">
+          <mxGeometry x="1460" y="80" width="250" height="78" as="geometry"/>
+        </mxCell>
+        <mxCell id="control-note" value="Coordinator 读取阶段证据后更新 Manifest；内容 Agent 不自行宣布完成" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontColor=#243B5A;fontStyle=2;" vertex="1" parent="1">
+          <mxGeometry x="90" y="174" width="570" height="24" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="planner" value="Product Planner Agent&lt;br&gt;澄清场景与范围" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#5F8C69;fontColor=#294D32;arcSize=8;" vertex="1" parent="1">
+          <mxGeometry x="130" y="290" width="240" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="request" value="Product Request&lt;br&gt;&lt;b&gt;REQUEST_READY&lt;/b&gt;&lt;br&gt;MVP · Non-goals · Success Criteria" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#E5F3E8;strokeColor=#5F8C69;fontColor=#294D32;" vertex="1" parent="1">
+          <mxGeometry x="690" y="278" width="300" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="architect" value="Architecture Agent&lt;br&gt;定义规则与技术边界" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#5F8C69;fontColor=#294D32;arcSize=8;" vertex="1" parent="1">
+          <mxGeometry x="130" y="420" width="240" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="spec" value="Feature Spec + Architecture Note&lt;br&gt;&lt;b&gt;SPEC_READY&lt;/b&gt;&lt;br&gt;Rule ID · Domain · Android Constraints" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#E5F3E8;strokeColor=#5F8C69;fontColor=#294D32;" vertex="1" parent="1">
+          <mxGeometry x="690" y="408" width="300" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="designer" value="Test Designer Agent&lt;br&gt;设计规则验证矩阵" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#5F8C69;fontColor=#294D32;arcSize=8;" vertex="1" parent="1">
+          <mxGeometry x="130" y="550" width="240" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="test-plan" value="Test Plan&lt;br&gt;&lt;b&gt;TEST_READY&lt;/b&gt;&lt;br&gt;Rule ID ↔ Test ID · Required Test Class" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#E5F3E8;strokeColor=#5F8C69;fontColor=#294D32;" vertex="1" parent="1">
+          <mxGeometry x="690" y="538" width="300" height="88" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="impl-test-role" value="Implementation Agent&lt;br&gt;先写测试代码" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B58A34;fontColor=#5F471C;arcSize=8;" vertex="1" parent="1">
+          <mxGeometry x="130" y="750" width="240" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="test-code" value="Test-first Patch&lt;br&gt;只添加目标测试" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#FFF0C5;strokeColor=#B58A34;fontColor=#5F471C;" vertex="1" parent="1">
+          <mxGeometry x="690" y="738" width="300" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="red-runner-role" value="Harness Runner Agent&lt;br&gt;运行定向测试" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B58A34;fontColor=#5F471C;arcSize=8;" vertex="1" parent="1">
+          <mxGeometry x="130" y="875" width="240" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="red-run" value="RED Gate Run&lt;br&gt;记录失败命令与原因" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#FFF0C5;strokeColor=#B58A34;fontColor=#5F471C;" vertex="1" parent="1">
+          <mxGeometry x="690" y="863" width="300" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="red-decision" value="按预期失败？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFE2A8;strokeColor=#A86F12;fontColor=#5F3B08;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="760" y="990" width="160" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="red-evidence" value="RED_CONFIRMED&lt;br&gt;失败来自缺少目标行为" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FDE8E7;strokeColor=#B85450;fontColor=#6B2B28;arcSize=8;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="690" y="1120" width="300" height="72" as="geometry"/>
+        </mxCell>
+        <mxCell id="impl-role" value="Implementation Agent&lt;br&gt;编写最小业务实现" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B58A34;fontColor=#5F471C;arcSize=8;" vertex="1" parent="1">
+          <mxGeometry x="130" y="1245" width="240" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="commit" value="Implementation Commit&lt;br&gt;&lt;b&gt;IMPLEMENTED&lt;/b&gt;&lt;br&gt;不可变实现输入" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#FFF0C5;strokeColor=#B58A34;fontColor=#5F471C;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="690" y="1233" width="300" height="88" as="geometry"/>
+        </mxCell>
+        <mxCell id="verify-runner-role" value="Harness Runner Agent&lt;br&gt;执行 Feature Gate" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#B58A34;fontColor=#5F471C;arcSize=8;" vertex="1" parent="1">
+          <mxGeometry x="130" y="1370" width="240" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="verify-command" value="verify &lt;feature&gt;&lt;br&gt;状态 · Commit · 必要测试 · unit · build" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF0C5;strokeColor=#A86F12;fontColor=#5F3B08;arcSize=8;fontStyle=1;fontFamily=Courier New;" vertex="1" parent="1">
+          <mxGeometry x="515" y="1360" width="390" height="84" as="geometry"/>
+        </mxCell>
+        <mxCell id="verify-decision" value="全部通过？" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFE2A8;strokeColor=#A86F12;fontColor=#5F3B08;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1080" y="1352" width="160" height="100" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="run-report" value="Immutable Run Report&lt;br&gt;&lt;b&gt;VERIFIED&lt;/b&gt;&lt;br&gt;run-id · revision · commit · test evidence" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;fillColor=#E5F3E8;strokeColor=#5F8C69;fontColor=#294D32;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="690" y="1560" width="300" height="92" as="geometry"/>
+        </mxCell>
+        <mxCell id="reviewer" value="Review Agent&lt;br&gt;审查 Commit + Evidence" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#8566A3;fontColor=#49345D;arcSize=8;" vertex="1" parent="1">
+          <mxGeometry x="130" y="1690" width="240" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="review-decision" value="Review Verdict" style="rhombus;whiteSpace=wrap;html=1;fillColor=#E9DDF3;strokeColor=#8566A3;fontColor=#49345D;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="760" y="1672" width="160" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="changes" value="CHANGES_REQUIRED" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FDE8E7;strokeColor=#B85450;fontColor=#6B2B28;arcSize=8;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1090" y="1690" width="220" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="approved" value="APPROVED" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E5F3E8;strokeColor=#5F8C69;fontColor=#294D32;arcSize=8;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="730" y="1810" width="220" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="curator" value="Knowledge Curator&lt;br&gt;沉淀跨 Feature 决策" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#8566A3;fontColor=#49345D;arcSize=8;" vertex="1" parent="1">
+          <mxGeometry x="130" y="1810" width="240" height="64" as="geometry"/>
+        </mxCell>
+        <mxCell id="done" value="DONE&lt;br&gt;&lt;b&gt;Coordinator 关闭 Feature&lt;/b&gt;" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCE8FA;strokeColor=#416A9E;fontColor=#1F3653;arcSize=8;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="720" y="1900" width="240" height="64" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e-human-request" value="开始" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#416A9E;fontColor=#243B5A;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="human" target="request">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-coord-manifest" value="读写状态" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;startArrow=block;startFill=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#416A9E;fontColor=#243B5A;" edge="1" parent="1" source="coordinator" target="manifest">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="500" y="119"/>
+              <mxPoint x="500" y="50"/>
+              <mxPoint x="1030" y="50"/>
+              <mxPoint x="1030" y="119"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-protocol-manifest" value="协议约束" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=open;endFill=0;dashed=1;strokeColor=#5B7DB1;fontColor=#243B5A;" edge="1" parent="1" source="protocol" target="manifest">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e-planner-request" value="产出" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#5F8C69;fontColor=#294D32;" edge="1" parent="1" source="planner" target="request">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-request-spec" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#5F8C69;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="request" target="spec">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-architect-spec" value="产出" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#5F8C69;fontColor=#294D32;" edge="1" parent="1" source="architect" target="spec">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-spec-plan" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#5F8C69;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="spec" target="test-plan">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-designer-plan" value="产出" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#5F8C69;fontColor=#294D32;" edge="1" parent="1" source="designer" target="test-plan">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-plan-testcode" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#5F8C69;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="test-plan" target="test-code">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+
+        <mxCell id="e-impltest-testcode" value="产出" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B58A34;fontColor=#5F471C;" edge="1" parent="1" source="impl-test-role" target="test-code">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-testcode-redrun" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B58A34;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="test-code" target="red-run">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-runner-redrun" value="执行" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B58A34;fontColor=#5F471C;" edge="1" parent="1" source="red-runner-role" target="red-run">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-redrun-decision" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B58A34;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="red-run" target="red-decision">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-red-yes" value="是" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B85450;fontColor=#6B2B28;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="red-decision" target="red-evidence">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-red-no" value="否：测试设计有误" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;dashed=1;strokeWidth=2;strokeColor=#B85450;fontColor=#6B2B28;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="red-decision" target="test-plan">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1360" y="1040"/>
+              <mxPoint x="1360" y="582"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-red-commit" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B58A34;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="red-evidence" target="commit">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-impl-commit" value="产出" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B58A34;fontColor=#5F471C;" edge="1" parent="1" source="impl-role" target="commit">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-commit-verify" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B58A34;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="commit" target="verify-command">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-runner-verify" value="执行" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B58A34;fontColor=#5F471C;" edge="1" parent="1" source="verify-runner-role" target="verify-command">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-verify-decision" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B58A34;" edge="1" parent="1" source="verify-command" target="verify-decision">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-verify-pass" value="通过" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#5F8C69;fontColor=#294D32;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="verify-decision" target="run-report">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1160" y="1480"/>
+              <mxPoint x="840" y="1480"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-verify-fail" value="失败：修复实现" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;dashed=1;strokeWidth=2;strokeColor=#B85450;fontColor=#6B2B28;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" edge="1" parent="1" source="verify-decision" target="commit">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1470" y="1402"/>
+              <mxPoint x="1470" y="1277"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="e-run-review" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#8566A3;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="run-report" target="review-decision">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-reviewer-review" value="审查" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#8566A3;fontColor=#49345D;" edge="1" parent="1" source="reviewer" target="review-decision">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-review-approved" value="通过" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#5F8C69;fontColor=#294D32;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="review-decision" target="approved">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-review-changes" value="不通过" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#B85450;fontColor=#6B2B28;" edge="1" parent="1" source="review-decision" target="changes">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-changes-code" value="代码问题" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;dashed=1;strokeWidth=2;strokeColor=#B85450;fontColor=#6B2B28;exitX=1;exitY=0.35;entryX=1;entryY=0.5;" edge="1" parent="1" source="changes" target="commit">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1580" y="1712"/>
+              <mxPoint x="1580" y="1277"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-changes-spec" value="需求 / 架构问题" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;dashed=1;strokeWidth=2;strokeColor=#B85450;fontColor=#6B2B28;exitX=1;exitY=0.7;entryX=1;entryY=0.5;" edge="1" parent="1" source="changes" target="spec">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1690" y="1735"/>
+              <mxPoint x="1690" y="452"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e-curator-approved" value="沉淀决策" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#8566A3;fontColor=#49345D;" edge="1" parent="1" source="curator" target="approved">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+        <mxCell id="e-approved-done" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;html=1;endArrow=block;endFill=1;strokeWidth=2;strokeColor=#416A9E;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="approved" target="done">
+          <mxGeometry relative="1" as="geometry"/>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

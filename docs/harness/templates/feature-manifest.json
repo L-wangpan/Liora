@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "featureId": "<domain>-<feature>-v1",
+  "displayName": "<Feature Name>",
+  "revision": 1,
+  "status": "INTENT",
+  "previousStatus": null,
+  "currentRole": "product-planner",
+  "currentRoleDisplayName": "Product Planner Agent",
+  "artifacts": {
+    "request": null,
+    "spec": null,
+    "architecture": null,
+    "testPlan": null,
+    "latestRun": null,
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": null,
+    "implementationCommit": null
+  },
+  "verification": {
+    "requiredHarnessTasks": [
+      "unit",
+      "build"
+    ],
+    "requiredTestClasses": []
+  },
+  "blockers": []
+}

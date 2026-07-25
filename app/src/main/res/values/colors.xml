@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="liora_primary">#2B6F6C</color>
+    <color name="liora_primary_dark">#174745</color>
+    <color name="liora_accent">#D8A03D</color>
+    <color name="liora_background">#F8FAF9</color>
+</resources>
