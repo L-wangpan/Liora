@@ -53,7 +53,7 @@ ROLE_WRITE_SCOPES: dict[str, tuple[str, ...]] = {
     "product-planner": (),
     "architecture": (),
     "change-planner": (),
-    "change-executor": ("app/**", "core/**", "feature/**"),
+    "change-executor": (),
     "standards-curator": (
         "docs/harness/architecture/android-architecture.md",
         "docs/harness/review-checklist.md",
@@ -213,10 +213,27 @@ def _feature_role_scope_allowed(role: str, scope: str, feature_id: str) -> bool:
             and scope.startswith(f"docs/harness/reviews/{feature_id}.")
             and scope.endswith(".review.md")
         )
-    if role == "change-executor" and scope == (
-        f"docs/harness/changes/{feature_id}.change-record.md"
-    ):
-        return True
+    if role == "change-executor":
+        if scope == f"docs/harness/changes/{feature_id}.change-record.md":
+            return True
+        protected_names = {
+            "AndroidManifest.xml",
+            "build.gradle",
+            "build.gradle.kts",
+            "gradle.properties",
+            "libs.versions.toml",
+            "settings.gradle",
+            "settings.gradle.kts",
+        }
+        return (
+            not scope.endswith("/**")
+            and not scope.startswith("docs/harness/")
+            and not scope.startswith("build-logic/")
+            and not scope.startswith("gradle/")
+            and PurePosixPath(scope).name not in protected_names
+        )
+    if role == "harness-maintainer" and scope.startswith("docs/harness/features/"):
+        return False
     return _scope_is_allowed(scope, ROLE_WRITE_SCOPES[role])
 
 

@@ -29,6 +29,8 @@ Worker 可继承范围内批准。目标、Profile、读写 Scope、外部系统
 Task 必须为 `EXPLICIT_REQUIRED`，且在新批准前不得进入 Ready Wave。
 Validator 必须机械检查 Task Scope/Action 是 Envelope 子集，Task 写入 Scope 还是 Role
 最大写权限的子集；只声明合法路径但没有获批不能进入 Ready Wave。
+Feature Manifest 路径只允许 Workflow Coordinator 写入；Harness Maintainer 不能因
+`docs/harness/**` 的治理权限绕过控制面单写者。
 
 ## Profile Contract
 

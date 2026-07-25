@@ -278,6 +278,55 @@ class ValidationTest(unittest.TestCase):
         invalid["execution"]["tasks"][1]["writeScopes"] = ["docs/merged.md"]
         self.assert_invalid(invalid, "outside integration dependency scopes")
 
+    def test_control_plane_is_single_writer_and_fast_uses_exact_safe_scope(self):
+        manifest_path = "docs/harness/features/scheduler-test-v1.json"
+        self.assert_invalid(
+            manifest(
+                [
+                    task(
+                        "maintainer",
+                        role="harness-maintainer",
+                        writeScopes=[manifest_path],
+                    )
+                ]
+            ),
+            "outside role permission",
+        )
+        fast = manifest(
+            [
+                task(
+                    "fast",
+                    role="change-executor",
+                    writeScopes=["docs/README.md"],
+                )
+            ]
+        )
+        scheduler.validate_manifest(fast)
+        self.assert_invalid(
+            manifest(
+                [
+                    task(
+                        "fast",
+                        role="change-executor",
+                        writeScopes=["docs/harness/workflow.md"],
+                    )
+                ]
+            ),
+            "outside role permission",
+        )
+        self.assert_invalid(
+            manifest(
+                [
+                    task(
+                        "fast",
+                        role="change-executor",
+                        writeScopes=["app/build.gradle.kts"],
+                    )
+                ]
+            ),
+            "outside role permission",
+        )
+
     def test_profile_artifact_requirements(self):
         self.assertEqual(
             ("request", "spec", "testPlan"),

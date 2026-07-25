@@ -85,6 +85,9 @@ v2 Manifest 可声明 `execution`：
    Scope 还必须位于 Role 的最大写权限内。
 7. Task 风险不能高于 Approval Envelope；Feature 产物型 Role 只能写当前 Feature 的路径，
    Integration Role 只能写依赖 Worker 写 Scope 的并集。
+8. Workflow Coordinator 是 Feature Manifest 唯一写者。FAST Change Executor 可写
+   Approval Envelope 内的精确安全文件，但目录级 Scope、Harness 治理、Gradle/版本、
+   Build Logic 和 Android Manifest 必须升级 Profile。
 
 ### HPS-007 — Scope Safety
 

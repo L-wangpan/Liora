@@ -86,6 +86,8 @@ docs/harness/changes/<feature>.change-record.md
 
 必须先证明 FAST 资格，记录机械验证和回滚方式。不能用 FAST 修改产品行为、依赖或版本、
 权限或安全、持久数据、协议或治理规则。
+调度器只允许 Approval Envelope 内的精确文件，不允许目录级 Scope，并硬拒绝 Harness
+协议、Gradle/Version Catalog、Build Logic 和 Android Manifest 等升级触发目标。
 
 ## Harness Maintainer Agent
 
@@ -103,7 +105,8 @@ scripts/tests/**
 
 实际写入仍必须收敛到 Task Scope 和 Human Approval Envelope。Harness 治理变化必须使用
 `FULL`，先有 Feature Spec、Architecture Note、Test Plan 和 RED 证据；不得顺带修改
-Android 产品源码，也不得修改 Feature Manifest 控制字段。
+Android 产品源码。即使 Envelope 包含相应路径，也不得写入 `docs/harness/features/**`；
+Feature Manifest 控制面始终由 Workflow Coordinator 单写。
 
 ## Standards Curator Agent
 

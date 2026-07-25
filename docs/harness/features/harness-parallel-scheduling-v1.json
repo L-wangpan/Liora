@@ -15,8 +15,8 @@
     "testPlan": "docs/harness/test-plans/harness-parallel-scheduling-v1.test.md",
     "changeSpec": null,
     "changeRecord": null,
-    "latestRun": "docs/harness/runs/harness-parallel-scheduling-v1.20260725T-fixes-verified.run.md",
-    "latestReview": "docs/harness/reviews/harness-parallel-scheduling-v1.20260725T-fixes-independent.review.md"
+    "latestRun": "docs/harness/runs/harness-parallel-scheduling-v1.20260725T-role-risk-verified.run.md",
+    "latestReview": "docs/harness/reviews/harness-parallel-scheduling-v1.20260725T-final-independent.review.md"
   },
   "provenance": {
     "baseCommit": "1ad9fa9b2959290e26c8278415c7c5413acf3d48",
