@@ -19,7 +19,7 @@ def task(task_id, **overrides):
     value = {
         "id": task_id,
         "kind": "task",
-        "role": "architecture",
+        "role": "integration",
         "parentTask": None,
         "dependsOn": [],
         "readScopes": [],
@@ -35,6 +35,17 @@ def task(task_id, **overrides):
     return value
 
 
+def output(summary="done", **overrides):
+    value = {
+        "summary": summary,
+        "changedPaths": [],
+        "evidence": [],
+        "blockers": [],
+    }
+    value.update(overrides)
+    return value
+
+
 def manifest(tasks=None, **execution_overrides):
     execution = {
         "revision": 1,
@@ -45,6 +56,11 @@ def manifest(tasks=None, **execution_overrides):
             "mode": "INHERIT_FEATURE_PLAN",
             "scopeRevision": 1,
             "inheritToDescendants": True,
+            "readScopes": ["docs/**", "scripts/**", "app/**"],
+            "writeScopes": ["docs/**", "scripts/**", "app/**"],
+            "externalActions": [],
+            "riskLevel": "MEDIUM",
+            "destructiveActionsAllowed": False,
         },
         "tasks": tasks or [],
     }
@@ -197,14 +213,28 @@ class ValidationTest(unittest.TestCase):
     def test_terminal_task_requires_output_and_skip_reason(self):
         self.assert_invalid(manifest([task("x", status="SUCCEEDED")]), "has no output")
         self.assert_invalid(
-            manifest([task("x", status="SKIPPED", output={"summary": "n/a"})]),
+            manifest([task("x", status="SKIPPED", output=output("n/a"))]),
             "skip reason",
+        )
+        self.assert_invalid(
+            manifest([task("x", status="SUCCEEDED", output={"summary": "done"})]),
+            "output.changedPaths",
         )
 
     def test_approval_revision_must_match(self):
         value = manifest([])
         value["execution"]["approval"]["scopeRevision"] = 2
         self.assert_invalid(value, "scopeRevision")
+
+    def test_approval_and_role_scope_are_enforced(self):
+        outside_approval = manifest([task("x", writeScopes=["feature/**"])])
+        self.assert_invalid(outside_approval, "outside approval envelope")
+        outside_role = manifest(
+            [task("x", role="review", writeScopes=["scripts/a.py"])]
+        )
+        self.assert_invalid(outside_role, "outside role permission")
+        external = manifest([task("x", externalActions=["github:push"])])
+        self.assert_invalid(external, "externalActions are outside approval envelope")
 
     def test_profile_artifact_requirements(self):
         self.assertEqual(
@@ -261,8 +291,8 @@ class SchedulingTest(unittest.TestCase):
     def test_retry_is_local_and_exhausted_branch_blocks_only_downstream(self):
         retrying = manifest(
             [
-                task("ok", status="SUCCEEDED", output={"summary": "done"}),
-                task("failed", status="FAILED", attempt=1, maxAttempts=2, output={"summary": "bad"}),
+                task("ok", status="SUCCEEDED", output=output()),
+                task("failed", status="FAILED", attempt=1, maxAttempts=2, output=output("bad")),
             ]
         )
         wave = scheduler.schedule_manifest(retrying)["wave"]
@@ -270,7 +300,7 @@ class SchedulingTest(unittest.TestCase):
 
         exhausted = manifest(
             [
-                task("failed", status="FAILED", attempt=1, maxAttempts=1, output={"summary": "bad"}),
+                task("failed", status="FAILED", attempt=1, maxAttempts=1, output=output("bad")),
                 task("downstream", dependsOn=["failed"]),
                 task("independent"),
             ]
@@ -283,23 +313,65 @@ class SchedulingTest(unittest.TestCase):
         value = manifest(
             [
                 task("join", kind="join", dependsOn=["a", "b"]),
-                task("a", parentTask="join", status="SUCCEEDED", output={"summary": "ok"}),
+                task("a", parentTask="join", status="SUCCEEDED", output=output("ok")),
                 task("b", parentTask="join"),
             ]
         )
         self.assertEqual(["b"], [item["taskId"] for item in scheduler.schedule_manifest(value)["wave"]])
         value["execution"]["tasks"][2].update(
-            status="FAILED", attempt=1, maxAttempts=1, output={"summary": "bad"}
+            status="FAILED", attempt=1, maxAttempts=1, output=output("bad")
         )
         join_wave = scheduler.schedule_manifest(value)["wave"]
         self.assertEqual("join", join_wave[0]["taskId"])
         self.assertEqual("BLOCKED", join_wave[0]["outcomeHint"])
 
+    def test_succeeded_join_cannot_hide_failed_required_child(self):
+        value = manifest(
+            [
+                task(
+                    "join",
+                    kind="join",
+                    dependsOn=["child"],
+                    status="SUCCEEDED",
+                    output=output("incorrect"),
+                ),
+                task(
+                    "child",
+                    parentTask="join",
+                    status="FAILED",
+                    attempt=1,
+                    maxAttempts=1,
+                    output=output("failed"),
+                ),
+                task("downstream", dependsOn=["join"]),
+            ]
+        )
+        with self.assertRaisesRegex(
+            scheduler.HarnessError, "failed required dependency"
+        ):
+            scheduler.schedule_manifest(value)
+
+    def test_optional_exhausted_failure_can_complete(self):
+        value = manifest(
+            [
+                task("required", status="SUCCEEDED", output=output()),
+                task(
+                    "optional",
+                    required=False,
+                    status="FAILED",
+                    attempt=1,
+                    maxAttempts=1,
+                    output=output("optional failed"),
+                ),
+            ]
+        )
+        self.assertEqual("COMPLETE", scheduler.schedule_manifest(value)["outcome"])
+
     def test_complete(self):
         value = manifest(
             [
-                task("a", status="SUCCEEDED", output={"summary": "ok"}),
-                task("b", status="SKIPPED", output={"summary": "n/a", "reason": "not needed"}),
+                task("a", status="SUCCEEDED", output=output("ok")),
+                task("b", status="SKIPPED", output=output("n/a", reason="not needed")),
             ]
         )
         self.assertEqual("COMPLETE", scheduler.schedule_manifest(value)["outcome"])

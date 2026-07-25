@@ -72,7 +72,12 @@ v2 `execution` 包含：
   "approval": {
     "mode": "INHERIT_FEATURE_PLAN",
     "scopeRevision": 1,
-    "inheritToDescendants": true
+    "inheritToDescendants": true,
+    "readScopes": ["docs/harness/**"],
+    "writeScopes": ["docs/harness/**"],
+    "externalActions": [],
+    "riskLevel": "MEDIUM",
+    "destructiveActionsAllowed": false
   },
   "tasks": []
 }
@@ -94,12 +99,16 @@ v2 `execution` 包含：
   "maxAttempts": 2,
   "required": true,
   "approvalMode": "INHERIT",
+  "externalActions": [],
+  "destructive": false,
   "output": null
 }
 ```
 
 终态 `output` 是结构化对象，至少应包含 `summary`、`changedPaths`、`evidence` 和
 `blockers`；`SKIPPED` 还包含 `reason`。中间 Agent 输出由父级 fan-in，不另建 Markdown。
+Validator 会检查 Task Scope/Action 是否位于 Approval Envelope，并检查写入 Scope 是否
+位于 Role 的最大写权限内。
 
 ## Gate Evidence
 

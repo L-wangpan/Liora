@@ -8,6 +8,9 @@ Role Permission ∩ Task Scope ∩ Human Approval Envelope
 
 同一个 Agent 可以先后承担多个角色，但最终 Review Agent 不得参与被审查实现。Task
 Role 不授予 Feature Gate 控制权。
+`scripts/harness_scheduler.py` 以 Stable Role ID 维护对应的最大写入 Scope；`protocol`
+校验 Role Catalog 与调度器一致。Role 允许读取仓库内容仍受 Task Scope 与 Approval
+Envelope 限制。
 
 ## Workflow Coordinator Agent
 

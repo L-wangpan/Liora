@@ -35,8 +35,9 @@ v2 Manifest 可声明 `execution`：
 - `strategy`: `serial | parallel`
 - `maxWorkers`: `1..3`，表示 Root Coordinator 之外全树共享的 Worker 数
 - `maxDepth`: `0..2`
-- `approval`: 包含 `mode=INHERIT_FEATURE_PLAN`、`scopeRevision` 和
-  `inheritToDescendants`
+- `approval`: 包含 `mode=INHERIT_FEATURE_PLAN`、`scopeRevision`、
+  `inheritToDescendants`、获批 `readScopes/writeScopes`、`externalActions`、
+  `riskLevel` 和 `destructiveActionsAllowed`
 - `tasks`: Task 数组
 
 每个 Task 至少包含：
@@ -48,6 +49,7 @@ v2 Manifest 可声明 `execution`：
 - `attempt`、`maxAttempts`
 - `required`
 - `approvalMode=INHERIT|EXPLICIT_REQUIRED`
+- `externalActions`、`destructive`
 - `output`
 
 `parentTask` 只表示递归委派层级，不产生隐式执行依赖；执行顺序只由 `dependsOn` 决定。
@@ -78,6 +80,8 @@ v2 Manifest 可声明 `execution`：
 4. 扩大文件范围、外部系统、破坏性动作、目标、风险或 Profile 时，Task 必须变为
    `EXPLICIT_REQUIRED` 并暂停。
 5. `approval.scopeRevision` 必须匹配 Feature `revision`，否则不能调度。
+6. Validator 必须机械校验每个 Task 的 Scope/Action 位于 Approval Envelope 内，写入
+   Scope 还必须位于 Role 的最大写权限内。
 
 ### HPS-007 — Scope Safety
 
@@ -115,4 +119,3 @@ v2 Manifest 可声明 `execution`：
 3. `scripts/harness.sh schedule harness-parallel-scheduling-v1` 输出 JSON Ready Wave。
 4. `verify` 能按 Profile 选择必要产物并支持 scheduler test task。
 5. 文档明确 Profile、授权继承、递归拆分、Gate Evidence 和独立 Review 规则。
-

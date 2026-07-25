@@ -22,9 +22,13 @@ Manifest v2 的 `execution.approval` 使用：
 - `mode: INHERIT_FEATURE_PLAN`
 - `scopeRevision`: 必须等于 Feature `revision`
 - `inheritToDescendants: true|false`
+- `readScopes`、`writeScopes`
+- `externalActions`、`riskLevel`、`destructiveActionsAllowed`
 
 Worker 可继承范围内批准。目标、Profile、读写 Scope、外部系统、破坏性动作或风险扩大时，
 Task 必须为 `EXPLICIT_REQUIRED`，且在新批准前不得进入 Ready Wave。
+Validator 必须机械检查 Task Scope/Action 是 Envelope 子集，Task 写入 Scope 还是 Role
+最大写权限的子集；只声明合法路径但没有获批不能进入 Ready Wave。
 
 ## Profile Contract
 
@@ -97,10 +101,11 @@ Manifest v2 的每个 Task 至少包含：
 - `parentTask`、`dependsOn`
 - `readScopes`、`writeScopes`
 - `status`、`attempt`、`maxAttempts`
-- `required`、`approvalMode`、`output`
+- `required`、`approvalMode`、`externalActions`、`destructive`、`output`
 
 持久状态只允许 `PENDING | RUNNING | SUCCEEDED | FAILED | BLOCKED | SKIPPED`；`READY`
-由调度器推导。终态必须有结构化 `output`，`SKIPPED` 还必须记录原因。
+由调度器推导。终态 `output` 必须包含 `summary`、`changedPaths`、`evidence` 和
+`blockers`；`SKIPPED` 还必须记录原因。
 
 ### Dependency And Delegation
 
@@ -108,7 +113,7 @@ Manifest v2 的每个 Task 至少包含：
 2. `parentTask` 只表示递归委派层级，不产生执行依赖。
 3. 深度不能超过 `execution.maxDepth`；子 Scope 必须是父 Scope 的子集。
 4. Join 必须依赖所有直接子 Task，并等待全部依赖终止。
-5. Required 分支失败或阻塞时，Join 不得成功。
+5. Required 分支失败或阻塞时，Join 不得持久化为成功，也不得释放下游。
 
 ### Scope
 
@@ -122,7 +127,8 @@ Scope 只允许仓库相对 POSIX 文件路径或末尾带 `/**` 的目录路径
 effective workers 减去 `RUNNING` Task 数；`serial` 最多选择一个 Task。
 
 `FAILED` 且 `attempt < maxAttempts` 只重试失败分支；耗尽后阻塞其下游，但不阻塞独立
-分支。Coordinator 必须保持已成功结果，不得进行全树重跑。
+分支。`required=false` 的失败分支进入终态后不阻塞 Join 或 DAG Completion，但其失败证据
+必须保留。Coordinator 必须保持已成功结果，不得进行全树重跑。
 
 ## Implementation And Integration Gate
 

@@ -42,4 +42,3 @@
 ## Open Questions
 
 - None.
-

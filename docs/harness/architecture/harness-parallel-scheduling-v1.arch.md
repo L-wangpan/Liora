@@ -73,4 +73,3 @@ Feature Manifest v1/v2
 
 本 Feature 不修改 Android 产品实现，Android Baseline 不适用。上述 bootstrap 权限是唯一例外，
 退出条件为本 Feature `DONE`。
-

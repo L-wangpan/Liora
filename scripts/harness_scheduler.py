@@ -48,6 +48,39 @@ ROLE_IDS = {
     "review",
     "knowledge-curator",
 }
+ROLE_WRITE_SCOPES: dict[str, tuple[str, ...] | None] = {
+    "workflow-coordinator": ("docs/harness/features/**",),
+    "product-planner": ("docs/harness/requests/**",),
+    "architecture": ("docs/harness/specs/**", "docs/harness/architecture/**"),
+    "change-planner": ("docs/harness/changes/**",),
+    "change-executor": None,
+    "standards-curator": (
+        "docs/harness/architecture/android-architecture.md",
+        "docs/harness/review-checklist.md",
+    ),
+    "test-designer": ("docs/harness/test-plans/**",),
+    "implementation": (
+        "app/**",
+        "core/**",
+        "feature/**",
+        "build-logic/**",
+        "gradle/**",
+        "build.gradle.kts",
+        "settings.gradle.kts",
+        "gradle.properties",
+    ),
+    "integration": None,
+    "harness-maintainer": (
+        "HARNESS.md",
+        "docs/harness/**",
+        "scripts/harness.sh",
+        "scripts/harness_scheduler.py",
+        "scripts/tests/**",
+    ),
+    "harness-runner": ("docs/harness/runs/**",),
+    "review": ("docs/harness/reviews/**",),
+    "knowledge-curator": ("docs/harness/decision-log.md",),
+}
 PROFILE_REQUIRED_ARTIFACTS = {
     "FULL": ("request", "spec", "testPlan"),
     "LIGHTWEIGHT": ("changeSpec",),
@@ -119,6 +152,10 @@ def _scope_is_subset(child: str, parent: str) -> bool:
     if parent_dir:
         return child_parts[: len(parent_parts)] == parent_parts
     return not child_dir and child_parts == parent_parts
+
+
+def _scope_is_allowed(scope: str, allowed_scopes: list[str] | tuple[str, ...]) -> bool:
+    return any(_scope_is_subset(scope, allowed) for allowed in allowed_scopes)
 
 
 def _find_cycle(nodes: list[str], edges: dict[str, list[str]]) -> list[str] | None:
@@ -225,6 +262,20 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
         raise _error(path, "approval scopeRevision must match Feature revision")
     if approval.get("inheritToDescendants") is not True:
         raise _error(path, "approval inheritToDescendants must be true")
+    for key in ("readScopes", "writeScopes"):
+        if not isinstance(approval.get(key), list):
+            raise _error(path, f"approval {key} must be an array")
+        approval[key] = [
+            _validate_scope(scope, "approval", path) for scope in approval[key]
+        ]
+    if not isinstance(approval.get("externalActions"), list) or not all(
+        isinstance(action, str) and action for action in approval.get("externalActions", [])
+    ):
+        raise _error(path, "approval externalActions must be an array of non-empty strings")
+    if approval.get("riskLevel") not in {"LOW", "MEDIUM", "HIGH"}:
+        raise _error(path, "approval riskLevel must be LOW, MEDIUM or HIGH")
+    if not isinstance(approval.get("destructiveActionsAllowed"), bool):
+        raise _error(path, "approval destructiveActionsAllowed must be boolean")
 
     tasks = execution.get("tasks")
     if not isinstance(tasks, list):
@@ -265,10 +316,58 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
         task_value["writeScopes"] = [
             _validate_scope(scope, task_id, path) for scope in task_value["writeScopes"]
         ]
+        for scope_type in ("readScopes", "writeScopes"):
+            for scope in task_value[scope_type]:
+                if not _scope_is_allowed(scope, approval[scope_type]):
+                    raise _error(
+                        path,
+                        f"task '{task_id}' {scope_type} scope '{scope}' is outside approval envelope",
+                    )
+        role_write_scopes = ROLE_WRITE_SCOPES[task_value["role"]]
+        if role_write_scopes is not None:
+            for scope in task_value["writeScopes"]:
+                if not _scope_is_allowed(scope, role_write_scopes):
+                    raise _error(
+                        path,
+                        f"task '{task_id}' writeScopes scope '{scope}' is outside role permission",
+                    )
+        external_actions = task_value.setdefault("externalActions", [])
+        if not isinstance(external_actions, list) or not all(
+            isinstance(action, str) and action for action in external_actions
+        ):
+            raise _error(path, f"task '{task_id}' externalActions must contain strings")
+        if not set(external_actions).issubset(approval["externalActions"]):
+            raise _error(path, f"task '{task_id}' externalActions are outside approval envelope")
+        destructive = task_value.setdefault("destructive", False)
+        if not isinstance(destructive, bool):
+            raise _error(path, f"task '{task_id}' destructive must be boolean")
+        if destructive and not approval["destructiveActionsAllowed"]:
+            raise _error(path, f"task '{task_id}' destructive action is not approved")
         if status in TERMINAL:
             output = task_value.get("output")
             if not isinstance(output, dict) or not output:
                 raise _error(path, f"completed task '{task_id}' has no output")
+            required_output = {
+                "summary": str,
+                "changedPaths": list,
+                "evidence": list,
+                "blockers": list,
+            }
+            for output_key, expected_type in required_output.items():
+                if not isinstance(output.get(output_key), expected_type):
+                    raise _error(
+                        path,
+                        f"task '{task_id}' output.{output_key} must be "
+                        f"{expected_type.__name__}",
+                    )
+            if not output["summary"]:
+                raise _error(path, f"task '{task_id}' output.summary must not be empty")
+            if not all(isinstance(item, str) for item in output["changedPaths"]):
+                raise _error(path, f"task '{task_id}' output.changedPaths must contain strings")
+            if not all(isinstance(item, str) for item in output["evidence"]):
+                raise _error(path, f"task '{task_id}' output.evidence must contain strings")
+            if not all(isinstance(item, str) for item in output["blockers"]):
+                raise _error(path, f"task '{task_id}' output.blockers must contain strings")
             if status == "SKIPPED" and not output.get("reason"):
                 raise _error(path, f"task '{task_id}' has no skip reason")
         by_id[task_id] = task_value
@@ -337,6 +436,21 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
                 raise _error(
                     path,
                     f"join '{task_id}' does not depend on child '{missing_children[0]}'",
+                )
+        if task_value["status"] in TERMINAL and task_value["dependsOn"]:
+            dependency_tasks = [by_id[dependency] for dependency in task_value["dependsOn"]]
+            if not all(dependency["status"] in TERMINAL for dependency in dependency_tasks):
+                raise _error(
+                    path,
+                    f"terminal task '{task_id}' has non-terminal dependency",
+                )
+            if task_value["status"] == "SUCCEEDED" and any(
+                dependency["required"] and dependency["status"] not in SUCCESSFUL
+                for dependency in dependency_tasks
+            ):
+                raise _error(
+                    path,
+                    f"succeeded task '{task_id}' has failed required dependency",
                 )
 
     task_ids = sorted(by_id)
@@ -437,7 +551,12 @@ def schedule_manifest(
                 )
             else:
                 waiting.append({"taskId": task_id, "reason": "WAITING_FOR_TERMINAL_CHILDREN"})
-        elif all(dependency["status"] in SUCCESSFUL for dependency in dependencies):
+        elif all(
+            dependency["status"] in SUCCESSFUL
+            if dependency["required"]
+            else dependency["status"] in TERMINAL
+            for dependency in dependencies
+        ):
             candidates.append((task_value, "START", "RUN"))
         else:
             waiting.append({"taskId": task_id, "reason": "WAITING_FOR_DEPENDENCIES"})
@@ -468,7 +587,10 @@ def schedule_manifest(
         for task_value, action, outcome_hint in selected
     ]
     complete = bool(tasks) and all(
-        task_value["status"] in SUCCESSFUL for task_value in tasks.values()
+        task_value["status"] in TERMINAL for task_value in tasks.values()
+    ) and all(
+        not task_value["required"] or task_value["status"] in SUCCESSFUL
+        for task_value in tasks.values()
     )
     if complete:
         outcome = "COMPLETE"

@@ -11,10 +11,13 @@ Liora Harness v3 把 Feature Gate 状态机与可选的 Task Execution DAG 分�
 - 目标、Profile 和风险级别；
 - 允许的仓库读写 Scope；
 - 允许接触的外部系统和动作；
+- 是否允许破坏性动作；
 - 当前 Feature `revision`。
 
 后代 Task 可以继承该批准，但不能扩大 Envelope。目标、Profile、文件范围、外部系统、
 破坏性动作或风险扩大时，必须暂停并重新取得明确批准。
+调度器机械检查 Task Scope/Action 是 Envelope 子集，并检查写 Scope 没有超过 Role 的
+最大写权限。
 
 ## Workflow Profiles
 
@@ -133,7 +136,8 @@ Task 发生 write/write 或 write/read 冲突。
 ### Fan-in And Retry
 
 Join 必须显式依赖其所有直接子 Task，只在依赖全部终止后 Ready。Required 分支失败或
-阻塞时，Join 只能汇总为阻塞，不能包装成成功。
+阻塞时，Join 只能汇总为阻塞，不能包装成成功或释放下游。Optional 分支终态失败保留
+证据但不阻塞 Join 或最终 Completion。
 
 `FAILED` 且 `attempt < maxAttempts` 的分支以 `RETRY` 局部重跑；已成功的独立分支不重跑。
 重试耗尽会阻塞依赖链，但不阻塞其他独立 Ready 分支。叶子结果由父级或 Coordinator
