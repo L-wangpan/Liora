@@ -3,8 +3,8 @@
   "featureId": "architecture-coding-standards-v1",
   "displayName": "Android Kotlin MVI Coding Standards",
   "revision": 1,
-  "status": "APPROVED",
-  "previousStatus": "VERIFIED",
+  "status": "DONE",
+  "previousStatus": "APPROVED",
   "currentRole": "workflow-coordinator",
   "currentRoleDisplayName": "Workflow Coordinator Agent",
   "artifacts": {

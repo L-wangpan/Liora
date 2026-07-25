@@ -49,3 +49,24 @@ Consequence：
 
 新增插件、第三方 Library 或 Android SDK 版本时先更新 Catalog，再在 Module 中引用。
 应用发布版本、Java 工具链和 Gradle Wrapper 继续保留在各自专用配置位置。
+
+## 2026-07-25：项目级 Android、Kotlin 与 MVI 编码规范
+
+Decision：
+
+Liora 使用带稳定 Rule ID 的 Architecture Baseline 和统一 Review Checklist 约束后续
+Feature。用户可见文本进入 Android String Resource；稳定业务值按最小职责边界命名或
+强类型化，不建立无边界全局 `Constants`。MVI 采用 Android 官方 UDF/SSOT 与 State-first：
+ViewModel 默认处理事件并更新 UI State，Channel/SharedFlow Effect 只作为具有完整
+Architecture Note 的例外。
+
+Why：
+
+统一规则能让不同开发者和 Agent 使用同一套可验证标准，并支持本地化、不可变状态、
+结构化并发和稳定 Module 边界。State-first 可以减少配置变化或未订阅期间的一次性事件丢失，
+也避免把业务状态隐藏在不可恢复的 Effect 中。
+
+Consequence：
+
+Implementation Agent 提交前按 Checklist 自检；独立 Review 必须覆盖所有适用类别并引用
+Rule ID。Effect 例外必须记录理由、范围、投递风险、验证证据和退出方案。
