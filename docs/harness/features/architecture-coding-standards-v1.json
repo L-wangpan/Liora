@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "featureId": "architecture-coding-standards-v1",
+  "displayName": "Android Kotlin MVI Coding Standards",
+  "revision": 1,
+  "status": "RED_CONFIRMED",
+  "previousStatus": "BLOCKED",
+  "currentRole": "standards-curator",
+  "currentRoleDisplayName": "Standards Curator Agent",
+  "artifacts": {
+    "request": "docs/harness/requests/architecture-coding-standards-v1.md",
+    "spec": "docs/harness/specs/architecture-coding-standards-v1.spec.md",
+    "architecture": "docs/harness/architecture/architecture-coding-standards-v1.arch.md",
+    "testPlan": "docs/harness/test-plans/architecture-coding-standards-v1.test.md",
+    "latestRun": "docs/harness/runs/architecture-coding-standards-v1.20260725T053723Z-red.run.md",
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": "8bd224e5e32923e846e48661db3e3ebcbe08ed1b",
+    "implementationCommit": null
+  },
+  "verification": {
+    "requiredHarnessTasks": [
+      "protocol"
+    ],
+    "requiredTestClasses": []
+  },
+  "blockers": []
+}

@@ -4,6 +4,24 @@
 Feature Architecture Note 可以补充或收紧本规范，但不能静默绕开本规范；确需例外时，
 必须记录原因、影响范围和退出方案。
 
+## Rule Levels And Sources
+
+本规范使用稳定 Rule ID。`Required` 是 Liora 的合并门禁；`Recommended` 默认遵守，
+偏离时必须在 Feature Architecture Note 中记录理由、范围、风险和退出方案。官方文档中的
+“recommendation”只有在本规范明确标记为 `Required` 后，才成为 Liora 的阻塞规则。
+
+规则依据优先使用 Android Developers、Kotlin 官方文档和 Jetpack API 文档。项目对官方
+建议的取舍属于 Liora Decision，不能表述成官方原文。主要来源：
+
+1. [Guide to app architecture](https://developer.android.com/topic/architecture)
+2. [Recommendations for Android architecture](https://developer.android.com/topic/architecture/recommendations)
+3. [UI layer and Unidirectional Data Flow](https://developer.android.com/topic/architecture/ui-layer)
+4. [Localize your app](https://developer.android.com/guide/topics/resources/localization)
+5. [String resources](https://developer.android.com/guide/topics/resources/string-resource)
+6. [Best practices for coroutines in Android](https://developer.android.com/kotlin/coroutines/coroutines-best-practices)
+7. [Testing Kotlin coroutines on Android](https://developer.android.com/kotlin/coroutines/test)
+8. [Kotlin coding conventions](https://kotlinlang.org/docs/coding-conventions.html)
+
 ## Architecture Goals
 
 1. 使用 MVI、Kotlin Flow 和 Coroutines 建立响应式、数据驱动的 UI。
@@ -11,6 +29,18 @@ Feature Architecture Note 可以补充或收紧本规范，但不能静默绕开
 3. 按业务边界拆分 Gradle Module，避免形成超级大模块。
 4. 通过组件化和服务化控制跨业务协作，保持依赖关系简单、稳定。
 5. 让下层能力可以独立测试，让上层只负责组合和呈现。
+
+## Android Component Rules
+
+1. `ANDROID-001`（Required）：Activity、Fragment、Service 和 BroadcastReceiver 是系统
+   入口或 UI Host，不作为应用数据的 Single Source of Truth，不承载可下沉的业务规则。
+2. `ANDROID-002`（Required）：Domain、Service 和 Data 层不得无必要依赖 `Context`、
+   `View`、`Fragment`、`Activity` 或其他 Android UI 类型。确需平台能力时，通过最小接口
+   或 Foundation Component 隔离。
+3. `ANDROID-003`（Required）：UI 必须能应对配置变化和进程重建；需要恢复的用户状态进入
+   `SavedStateHandle`、持久化数据源或其他明确的 State Owner，不能依赖 View 实例存活。
+4. `ANDROID-004`（Recommended）：优先使用 Jetpack 提供的生命周期、状态保存和后台任务
+   能力，不重新实现等价基础设施。
 
 ## Layer Model
 
@@ -119,6 +149,65 @@ Service API 根据语义选择：
 3. 立即完成的纯计算使用普通 function。
 4. 跨模块模型保持最小、稳定，不暴露 Entity、DTO 或框架类型。
 
+## Resources And Localization
+
+1. `RES-001`（Required）：所有用户可见文本必须定义为 Android String Resource。范围包括
+   XML/Compose 页面、按钮、标题、菜单、通知、Toast/Snackbar、对话框、错误提示和
+   accessibility content description。XML 使用 `@string/...`；Kotlin View 使用
+   `getString`；Compose 使用 `stringResource` 或等价资源 API。
+2. `RES-002`（Required）：每个被引用的文本在默认 `res/values/strings.xml` 中必须存在。
+   Locale 目录可以只覆盖已翻译内容，但不能成为某个 Resource 的唯一来源。
+3. `RES-003`（Required）：带变量的句子使用带位置参数的 String Resource；数量相关文本
+   使用 `plurals`。禁止在代码中拼接可翻译句子，也不以多个 Fragment String 模拟语序。
+4. `RES-004`（Required）：品牌名、协议 Token、产品内部专名等确认不可翻译的资源使用
+   `translatable="false"`；格式占位符不得被译文破坏。对按钮长度、上下文或占位符含义不明显
+   的文本添加 Translator Comment。
+5. `RES-005`（Required）：Resource Name 使用小写 `snake_case`，表达 Feature、位置或语义，
+   例如 `family_task_empty_title`，不使用 `text1`、`label`、`message` 等脱离上下文的名称。
+6. `RES-006`（Required）：日志、埋点事件、协议字段、数据库列名和内部调试文本不放入
+   `strings.xml`。它们不是 UI 文本，但仍受常量、隐私和协议兼容性规则约束。
+7. `RES-007`（Recommended）：新增或修改用户可见文本时，至少验证默认 Locale 和一种长度
+   明显不同或未支持 Locale 下的回退；关键格式化和复数规则应有测试。
+
+## Constants And Literal Values
+
+1. `CONST-001`（Required）：重试次数、超时、分页大小、阈值、状态码、Intent/Bundle Key、
+   协议字段、数据库键等具有稳定语义的 String 或 Number 不得以无名字面量散落在实现中。
+2. `CONST-002`（Required）：常量放在拥有该语义的最小边界。仅单文件使用时优先使用文件级
+   `private const val` 或类内 `private companion object`；同一 Contract 多处使用时放在该
+   Contract 或职责明确的命名对象旁。禁止建立跨领域、无边界的 `Constants`、
+   `CommonConstants` 或 `AppConstants` 杂物类。
+3. `CONST-003`（Required）：Kotlin 编译期常量使用 `const val` 并按官方约定采用
+   `UPPER_SNAKE_CASE`。不是编译期常量、具有行为或可变状态的对象不得伪装成常量。
+4. `CONST-004`（Required）：有限状态优先使用 `enum class` 或 `sealed interface`；有单位、
+   校验或领域不变量的 String/Number 优先使用 Value Object 或 `value class`；可按环境变化的
+   值使用配置或依赖注入，不使用编译期常量。
+5. `CONST-005`（Required）：用户可见文本使用 String Resource，颜色、尺寸和样式使用对应
+   Android Resource 或 Design System Token，不能为了“统一常量”转移到 Kotlin 常量类。
+6. `CONST-006`（Recommended）：局部且语义显然的值可以保留字面量，例如空集合判断中的
+   `0`、单次递增的 `1` 或测试 Arrange 数据。若值重复、影响行为或需要解释，必须命名。
+7. `CONST-007`（Required）：常量名称描述业务含义和单位，例如
+   `SYNC_TIMEOUT_MILLIS`，不能只描述值或类型，例如 `NUMBER_30`、`DEFAULT_STRING`。
+
+## Kotlin Coding Rules
+
+1. `KOTLIN-001`（Required）：包名使用小写；Class、Interface、Object 使用 UpperCamelCase；
+   Function、Property 和局部变量使用 lowerCamelCase；Constant 使用 `UPPER_SNAKE_CASE`。
+2. `KOTLIN-002`（Required）：文件名描述主要声明或紧密相关的一组声明，不使用无语义的
+   `Utils.kt`、`Helpers.kt`、`Common.kt`；不建立只为容纳所有 Extension 的全局文件。
+3. `KOTLIN-003`（Required）：默认使用最小可见性。跨 Module API 明确声明可见性、返回类型
+   和稳定 Contract；不得因省略修饰符意外扩大公共 API。
+4. `KOTLIN-004`（Required）：优先使用 `val`、只读集合和不可变数据结构；可变状态必须由
+   单一 Owner 封装，不向调用方暴露可变集合或 `MutableFlow`。
+5. `KOTLIN-005`（Recommended）：优先使用 Kotlin 惯用表达而非 Java 风格样板，但不以嵌套
+   Scope Function、过度 Operator 或隐晦 Extension 牺牲可读性。
+6. `KOTLIN-006`（Required）：生产代码不得使用 `!!` 掩盖可空性设计。只有已由同一局部控制流
+   明确证明非空且无法用类型表达时才允许，并应在 Review 中说明。
+7. `KOTLIN-007`（Required）：Function 和 Class 保持单一职责；名称表达业务意图。出现
+   `Manager`、`Helper`、`Processor` 等泛化名称时，必须能明确说明其边界。
+8. `KOTLIN-008`（Required）：公共 Kotlin API 不泄漏平台类型、可变实现类型、DTO、Entity
+   或不属于该层的框架类型。
+
 ## MVI Contract
 
 每个含 UI 的 Feature 维护独立 MVI 闭环：
@@ -139,6 +228,11 @@ UI
 `Intent` 表达用户意图或 UI 可观察到的外部事件。名称描述“要做什么”，不描述具体控件。
 Intent 是不可变值，不携带 View、Context 或可变对象。
 
+1. `MVI-001`（Required）：Intent/Event 是 UI 向 State Holder 的唯一业务入口；UI 不直接
+   调 Repository、DataSource 或修改 State。
+2. `MVI-002`（Required）：Intent 名称表达用户或系统意图，例如 `RetryRequested`，不使用
+   `ButtonClicked` 等控件实现名，除非点击本身就是领域语义。
+
 ### State
 
 `State` 是页面在某一时刻渲染所需的完整、不可变快照：
@@ -148,6 +242,12 @@ Intent 是不可变值，不携带 View、Context 或可变对象。
 3. 通过 `StateFlow<State>` 对 UI 暴露。
 4. UI 只根据 State 渲染，不在 View 内维护第二份业务状态。
 5. Loading、Empty、Content 和 Error 必须被显式建模，不能依靠多个互相矛盾的 Boolean。
+6. `MVI-003`（Required）：公开 UI State 是不可变完整快照，并具有唯一 Owner；State Holder
+   仅暴露只读 `StateFlow<State>`。
+7. `MVI-004`（Required）：进度、空态、内容、可恢复错误与不可恢复错误不得形成不可表示或
+   互相矛盾的 Boolean 组合；优先使用 `sealed interface` 或结构化子状态。
+8. `MVI-005`（Required）：State 只保存渲染与交互决策需要的数据，不保存 `View`、`Context`、
+   `Drawable`、可变集合或 Data Layer 实现类型。
 
 ### Effect
 
@@ -157,6 +257,11 @@ Intent 是不可变值，不携带 View、Context 或可变对象。
 Effect 默认通过受控的 `SharedFlow<Effect>` 或 Channel 暴露。Feature 必须明确
 buffer、订阅时机和未订阅时的语义，避免事件丢失或重复消费。能够由 State 表达的行为
 优先放入 State。
+
+1. `MVI-006`（Required）：Effect 只承载无法由持久 State 合理表达的一次性外部动作。业务
+   数据、Loading 和错误恢复状态不得放入 Effect。
+2. `MVI-007`（Required）：每个 Effect Channel/SharedFlow 必须声明 buffer、重放、未订阅、
+   配置变化和重复消费语义；无法接受丢失的动作应建模为 State 或持久队列。
 
 ### Reducer
 
@@ -169,25 +274,45 @@ newState = reduce(oldState, result)
 Reducer 应是纯函数或等价的无副作用逻辑。I/O、时间读取和随机数生成在 Reducer 外完成，
 并以 Result 输入，确保状态转换可以使用 JVM Unit Test 验证。
 
+1. `MVI-008`（Required）：相同旧 State 与 Result 必须产生相同新 State。Reducer 中禁止 I/O、
+   启动 Coroutine、读取系统时间或生成随机值。
+2. `MVI-009`（Required）：每个重要 Intent 至少覆盖成功、失败、边界和重复触发中的适用
+   State Transition；Reducer 优先使用 JVM Unit Test。
+
 ## Flow Rules
 
-1. UI State 使用 `StateFlow`，Repository 和 Service 使用 `Flow` 暴露持续数据。
-2. UI 收集必须绑定 Lifecycle；View 页面使用 `repeatOnLifecycle`。
-3. 不在 UI 层直接修改 `MutableStateFlow`；可变 Flow 只保留在拥有者内部。
-4. 使用 `stateIn`、`shareIn` 时必须明确 Scope、`SharingStarted` 和初始值。
-5. 不用 `catch` 吞掉 `CancellationException`，也不把异常静默转换为空数据。
-6. Backpressure、去重、合并和最新值语义应通过合适的 Flow Operator 显式表达。
-7. 数据源之间的组合发生在 Repository、UseCase 或 ViewModel 中，UI 不负责拼装业务数据。
+1. `FLOW-001`（Required）：UI State 使用 `StateFlow`，Repository 和 Service 使用 `Flow`
+   暴露持续数据；一次性异步结果使用 `suspend`，不为单值强行创建 Flow。
+2. `FLOW-002`（Required）：UI 收集必须绑定 Lifecycle；View 页面使用
+   `repeatOnLifecycle`，Compose 使用生命周期感知的 State 收集 API。
+3. `FLOW-003`（Required）：不在 UI 层直接修改 `MutableStateFlow`；可变 Flow 只保留在
+   拥有者内部。
+4. `FLOW-004`（Required）：使用 `stateIn`、`shareIn` 时必须明确 Scope、
+   `SharingStarted`、replay 和初始值，并说明无订阅者时的上游行为。
+5. `FLOW-005`（Required）：不用 `catch` 吞掉 `CancellationException`，也不把异常静默
+   转换为空数据。Error 必须在合适边界转换为稳定 Contract。
+6. `FLOW-006`（Required）：Backpressure、去重、合并和最新值语义通过合适的 Operator
+   显式表达；`collectLatest`、`flatMapLatest` 等取消语义必须符合业务要求。
+7. `FLOW-007`（Required）：数据源组合发生在 Repository、UseCase 或 ViewModel 中，UI 不
+   负责拼装业务数据。
 
 ## Coroutines Rules
 
-1. 遵守 Structured Concurrency，禁止使用 `GlobalScope`。
-2. ViewModel 发起的 UI 工作使用 `viewModelScope`。
-3. Repository 和 DataSource 不创建脱离调用方生命周期的任意 `CoroutineScope`。
-4. `Dispatcher` 由构造参数或统一 Provider 注入，测试不得依赖真实 `Dispatchers.IO`。
-5. 主线程安全由提供 suspend API 的组件负责，调用方不需要猜测线程要求。
-6. 并行任务使用明确的父 Scope；一个子任务失败是否取消同组任务必须由业务语义决定。
-7. 所有异常都必须在合适边界转换为稳定 Error Contract，不能把框架异常泄漏到 UI。
+1. `COROUTINE-001`（Required）：遵守 Structured Concurrency，禁止使用 `GlobalScope`
+   或无 Owner 的长期 `CoroutineScope`。
+2. `COROUTINE-002`（Required）：ViewModel 发起的 UI 工作使用 `viewModelScope`。Repository
+   和 DataSource 默认遵循调用方生命周期；需要长于页面的工作必须由 Application Scope、
+   WorkManager 或其他明确 Owner 管理。
+3. `COROUTINE-003`（Required）：`Dispatcher` 由构造参数或统一 Provider 注入，生产逻辑和
+   测试不得硬编码后无法替换的 `Dispatchers.IO`、`Default` 或 `Main`。
+4. `COROUTINE-004`（Required）：提供 `suspend` API 的组件负责自身主线程安全；调用方不
+   需要猜测或重复切换线程。
+5. `COROUTINE-005`（Required）：并行任务使用明确父 Scope；使用 `coroutineScope` 或
+   `supervisorScope` 由失败传播语义决定，不能为避免取消而无差别使用 Supervisor。
+6. `COROUTINE-006`（Required）：不得吞掉 `CancellationException`。异常在合适边界转换为
+   稳定 Error Contract，不能把网络、数据库或框架异常直接泄漏到 UI。
+7. `COROUTINE-007`（Required）：Coroutine 测试使用 `runTest` 和共享 Test Scheduler；
+   不依赖真实延时、真实 Main Dispatcher 或不可控后台 Scope。
 
 ## Data Ownership
 
@@ -224,6 +349,9 @@ Architecture Agent 在 Feature Spec 和 Architecture Note 中确认：
 5. Flow 的拥有者、生命周期和错误语义。
 6. Coroutine Scope、Dispatcher 和取消策略。
 7. 是否存在反向依赖、横向 Feature 依赖、循环依赖或框架类型泄漏。
+8. 用户可见文本的 Resource、本地化和格式化策略。
+9. 稳定常量、状态类型、单位和配置值的归属。
+10. Kotlin 公共 API、不可变性和可见性是否符合本规范。
 
 Implementation Agent 必须遵守本规范。Review Agent 必须检查架构边界和依赖变化；
 发现违规时输出 `CHANGES_REQUIRED`。如果实现需要偏离本规范，必须先更新 Architecture

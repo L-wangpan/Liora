@@ -36,6 +36,29 @@
 5. UI Feature 的 MVI、Flow 和 Coroutine 边界已明确。
 6. 未决问题不会阻塞下一阶段。
 
+## Standards Gate
+
+本 Gate 适用于项目级 Architecture Baseline 或 Review Checklist 的新增和修改，不替代
+Feature 状态机中的 Specification Gate。
+
+输入：Human Intent、现有 Architecture Baseline、官方一手资料。
+
+输出：
+
+```text
+docs/harness/architecture/android-architecture.md
+docs/harness/review-checklist.md
+```
+
+退出条件：
+
+1. 新增规则具有稳定 Rule ID，并能映射到 Review Checklist。
+2. 官方建议、Liora 强制规则和允许例外的建议项被明确区分。
+3. 外部依据使用可访问的官方一手来源；项目推导不得伪装成官方原文。
+4. 规则说明适用范围、例外方式和最低验证证据。
+5. Baseline、Review Checklist、Role 和 Gate 之间没有职责冲突。
+6. 规范变更不顺带修改产品实现或 Feature 行为。
+
 ## Test Design Gate
 
 输入：Feature Manifest 指向的 Feature Spec
@@ -69,6 +92,7 @@
 1. 实现范围没有超出规格。
 2. 功能清单记录非空的 `implementationCommit`。
 3. 当前 Git HEAD 与该 Commit 一致。
+4. 实现已对 `docs/harness/review-checklist.md` 的适用项完成自检。
 
 ## Verification Gate
 
@@ -98,6 +122,8 @@ scripts/harness.sh verify <feature>
 2. 审查结论为 `APPROVED` 或 `CHANGES_REQUIRED`。
 3. Review Report 绑定 Feature Revision 和被审查 Commit。
 4. Module 依赖、Service Contract、MVI State 和 Coroutine 生命周期符合 Architecture Baseline。
+5. Review Report 覆盖 `docs/harness/review-checklist.md` 的所有适用类别；不适用项说明原因。
+6. 用户可见文本、常量与魔法值、Kotlin 约定的违规项指向对应 Rule ID。
 
 ## Completion Gate
 

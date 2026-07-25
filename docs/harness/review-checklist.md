@@ -1,0 +1,94 @@
+# Liora Android Code Review Checklist
+
+本清单是 `docs/harness/architecture/android-architecture.md` 的审查视图。Architecture
+Baseline 是规则事实源；本文件不重新定义规则。Review Report 必须覆盖所有适用类别，
+每个问题引用 Rule ID 和精确代码位置；不适用类别记录 `N/A` 及一句理由。
+
+## Review Result Rules
+
+1. 违反 `Required` 规则且无已批准的 Feature Architecture Note 例外：
+   `CHANGES_REQUIRED`。
+2. 违反 `Recommended` 规则：记录建议；只有造成明确正确性、安全性、可维护性或架构风险时
+   才阻塞。
+3. 例外必须同时包含理由、影响范围、风险和退出方案；聊天说明不能替代仓库证据。
+4. Review 不要求修复未被本次 Diff 触达的全部历史问题，但本次新增违规必须阻塞。
+
+## Scope And Architecture
+
+- [ ] `ANDROID-001`：Android Component 只承担入口或 UI Host 职责，不拥有应用数据。
+- [ ] `ANDROID-002`：下层没有泄漏不必要的 Android UI/Context 类型。
+- [ ] `ANDROID-003`：配置变化、进程重建和状态恢复语义明确。
+- [ ] `ANDROID-004`：没有无理由重复实现 Jetpack 已提供的生命周期、状态保存或后台任务能力。
+- [ ] Module 依赖符合 Dependency Matrix，无 Feature 横向依赖、反向依赖或环。
+- [ ] Service API 最小稳定，不泄漏 Entity、DTO 或实现框架类型。
+- [ ] 新增 Module 已声明 Responsibility、Public API、依赖、Owner 和测试策略。
+
+## Resources And Localization
+
+- [ ] `RES-001`：新增用户可见文本全部通过 String Resource 获取。
+- [ ] `RES-002`：默认 `values/strings.xml` 完整，不只在 Locale 目录声明必需文本。
+- [ ] `RES-003`：格式化文本使用 Placeholder，数量文本使用 `plurals`，没有拼接可翻译句子。
+- [ ] `RES-004`：不可翻译内容和 Translator Context 标注合理。
+- [ ] `RES-005`：Resource Name 表达 Feature 与语义，没有 `text1`、`message` 等模糊名称。
+- [ ] `RES-006`：日志、协议键和数据库键没有误放进 String Resource。
+- [ ] `RES-007`：新增本地化行为具有默认 Locale、回退、格式化或复数的适当验证。
+
+## Constants And Literal Values
+
+- [ ] `CONST-001`：没有散落的业务阈值、超时、重试数、状态码、协议键或持久化键。
+- [ ] `CONST-002`：常量位于拥有语义的最小边界，没有全局杂物式 `Constants` 类。
+- [ ] `CONST-003`：真正的 Kotlin Constant 使用 `const val` 与 `UPPER_SNAKE_CASE`。
+- [ ] `CONST-004`：有限状态、带单位数值和有不变量的字符串使用合适的强类型。
+- [ ] `CONST-005`：文本、颜色、尺寸和样式仍由 Android Resource 或 Design System 管理。
+- [ ] `CONST-006`：保留的局部字面量语义显然，不影响可配置业务行为。
+- [ ] `CONST-007`：名称说明业务含义和单位，而不是复述字面值或类型。
+
+## Kotlin
+
+- [ ] `KOTLIN-001`：Package、类型、Function、Property 与 Constant 命名符合官方约定。
+- [ ] `KOTLIN-002`：文件名表达职责，没有无边界的 Utils/Helpers/Common 文件。
+- [ ] `KOTLIN-003`：使用最小可见性，跨 Module API 明确且稳定。
+- [ ] `KOTLIN-004`：优先不可变数据；Mutable Collection/Flow 没有越过 Owner 边界。
+- [ ] `KOTLIN-005`：Scope Function、Extension 和 Operator 使用保持可读。
+- [ ] `KOTLIN-006`：生产代码没有未经局部证明与说明的 `!!`。
+- [ ] `KOTLIN-007`：Class 和 Function 职责单一，泛化命名具有清晰边界。
+- [ ] `KOTLIN-008`：公共 API 不泄漏平台类型、可变实现类型或其他层的类型。
+
+## MVI And UI State
+
+- [ ] `MVI-001`：UI 只发送 Intent/Event，不直接修改 State 或调用 DataSource。
+- [ ] `MVI-002`：Intent 名称表达用户或系统意图，不耦合具体控件。
+- [ ] `MVI-003`：UI State 是不可变完整快照，具有唯一 Owner 和只读 `StateFlow`。
+- [ ] `MVI-004`：Loading/Empty/Content/Error 没有不可表示或矛盾的 Boolean 组合。
+- [ ] `MVI-005`：State 不持有 View、Context、可变集合或 Data Layer 实现类型。
+- [ ] `MVI-006`：Effect 仅用于无法由持久 State 表达的一次性外部动作。
+- [ ] `MVI-007`：Effect 的 buffer、replay、丢失和重复消费语义明确。
+- [ ] `MVI-008`：Reducer 是确定性的纯状态转换，没有 I/O、时间、随机数或 Coroutine。
+- [ ] `MVI-009`：关键 State Transition 覆盖成功、失败、边界和适用的重复触发测试。
+
+## Flow And Coroutines
+
+- [ ] `FLOW-001`：持续数据、UI State 和单次异步结果选择了正确 API。
+- [ ] `FLOW-002`：UI 收集绑定 Lifecycle。
+- [ ] `FLOW-003`：Mutable Flow 被 Owner 封装。
+- [ ] `FLOW-004`：共享 Flow 的 Scope、启动、Replay、初始值和无订阅者语义明确。
+- [ ] `FLOW-005`：错误没有静默转空，`CancellationException` 没有被吞。
+- [ ] `FLOW-006`：Latest、合并、去重和 Backpressure Operator 的取消语义符合业务。
+- [ ] `FLOW-007`：数据组合位于 Repository、UseCase 或 ViewModel，不在 UI。
+- [ ] `COROUTINE-001`：没有 `GlobalScope` 或无 Owner Scope。
+- [ ] `COROUTINE-002`：工作 Scope 与 UI、Application 或持久任务生命周期匹配。
+- [ ] `COROUTINE-003`：Dispatcher 可注入、可替换。
+- [ ] `COROUTINE-004`：Suspend API 自身主线程安全。
+- [ ] `COROUTINE-005`：父 Scope、并行失败传播与 Supervisor 选择有明确语义。
+- [ ] `COROUTINE-006`：取消正常传播，框架异常不会泄漏到 UI。
+- [ ] `COROUTINE-007`：Coroutine 测试使用受控 Test Dispatcher 与 Test Scheduler。
+
+## Review Report Minimum Evidence
+
+Review Report 至少记录：
+
+1. 被审查 Feature Revision、Commit 和 Diff 范围。
+2. 上述六个类别的 `PASS`、`FINDING` 或 `N/A`。
+3. 每个 Finding 的 Severity、Rule ID、文件与行号、影响和最小修复方向。
+4. 已批准例外所引用的 Feature Architecture Note。
+5. 最终结论 `APPROVED` 或 `CHANGES_REQUIRED`。

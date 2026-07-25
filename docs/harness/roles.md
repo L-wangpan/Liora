@@ -42,6 +42,25 @@ docs/harness/architecture/<feature>.arch.md
 的依赖。所有设计必须遵守 `docs/harness/architecture/android-architecture.md`；需要偏离时，
 必须在 Architecture Note 中记录原因、影响范围和退出方案。
 
+## Standards Curator Agent
+
+职责：
+
+1. 将 Android、Kotlin 和 Jetpack 官方一手规范转化为项目级、可执行的工程规则。
+2. 维护 Architecture Baseline 与 Review Checklist 之间的规则映射。
+3. 明确区分外部官方建议、Liora 强制规则和允许记录例外的建议项。
+4. 删除或修正规则时记录理由、影响范围和迁移要求。
+
+允许写入：
+
+```text
+docs/harness/architecture/android-architecture.md
+docs/harness/review-checklist.md
+```
+
+不修改产品需求、Feature Spec、业务代码、测试代码、工作流状态、角色定义或门禁契约。
+不引入特定框架或工具来代替架构判断。外部资料优先使用官方一手来源，并保留可访问链接。
+
 ## Test Designer Agent
 
 输出：
@@ -65,7 +84,8 @@ docs/harness/test-plans/<feature>.test.md
 
 先写测试，再写最小实现。不得修改需求或规格来迁就实现，也不得自行推进功能状态到
 `VERIFIED`。实现必须遵守项目级 Architecture Baseline 和 Feature Architecture Note，
-不能引入反向依赖、Feature 横向依赖或未声明的公共 API。
+不能引入反向依赖、Feature 横向依赖或未声明的公共 API。提交实现前必须按
+`docs/harness/review-checklist.md` 对适用项完成自检；自检不能代替独立 Review。
 
 ## Harness Runner Agent
 
@@ -86,7 +106,8 @@ docs/harness/reviews/<feature>.<review-id>.review.md
 ```
 
 只审查功能清单指向的 Commit 和产物。问题按严重程度排序，不直接重写实现。审查必须
-包含 MVI Contract、Flow/Coroutine 生命周期、Module 边界和依赖方向。
+使用 `docs/harness/review-checklist.md`，并包含资源与本地化、常量与魔法值、Kotlin
+约定、MVI Contract、Flow/Coroutine 生命周期、Module 边界和依赖方向。
 
 ## Knowledge Curator Agent
 
