@@ -81,6 +81,111 @@ PY
   echo "Harness protocol checks passed."
 }
 
+run_verify() {
+  local feature_id="${1:-}"
+  if [[ -z "$feature_id" ]]; then
+    echo "Usage: scripts/harness.sh verify <feature>" >&2
+    return 1
+  fi
+  if [[ ! "$feature_id" =~ ^[a-z0-9]+([a-z0-9-]*[a-z0-9])?$ ]]; then
+    echo "Invalid Feature ID: $feature_id" >&2
+    return 1
+  fi
+
+  local manifest_path="docs/harness/features/$feature_id.json"
+  if [[ ! -f "$manifest_path" ]]; then
+    echo "Feature Manifest not found: $manifest_path" >&2
+    return 1
+  fi
+
+  local manifest_data
+  manifest_data="$(
+    python3 - "$manifest_path" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+manifest = json.loads(path.read_text(encoding="utf-8"))
+
+if manifest.get("featureId") != path.stem:
+    raise SystemExit(
+        f"Feature ID mismatch: expected {path.stem}, found {manifest.get('featureId')}"
+    )
+if manifest.get("status") != "IMPLEMENTED":
+    raise SystemExit(
+        f"Feature {path.stem} must be IMPLEMENTED, found {manifest.get('status')}"
+    )
+
+implementation_commit = manifest.get("provenance", {}).get("implementationCommit")
+if not implementation_commit:
+    raise SystemExit(f"Feature {path.stem} has no implementationCommit")
+
+for artifact_name in ("request", "spec", "testPlan"):
+    artifact_path = manifest.get("artifacts", {}).get(artifact_name)
+    if not artifact_path or not Path(artifact_path).is_file():
+        raise SystemExit(
+            f"Feature {path.stem} has missing {artifact_name} artifact: {artifact_path}"
+        )
+
+print(f"COMMIT\t{implementation_commit}")
+for task in manifest.get("verification", {}).get("requiredHarnessTasks", []):
+    print(f"TASK\t{task}")
+for test_class in manifest.get("verification", {}).get("requiredTestClasses", []):
+    print(f"TEST\t{test_class}")
+PY
+  )"
+
+  local implementation_commit
+  implementation_commit="$(printf '%s\n' "$manifest_data" | awk -F '\t' '$1 == "COMMIT" { print $2 }')"
+  local current_commit
+  current_commit="$(git rev-parse HEAD)"
+  if [[ "$current_commit" != "$implementation_commit" ]]; then
+    echo "Current HEAD $current_commit does not match implementationCommit $implementation_commit" >&2
+    return 1
+  fi
+
+  local test_class
+  while IFS= read -r test_class; do
+    [[ -z "$test_class" ]] && continue
+    local relative_test_path="${test_class//.//}.kt"
+    if ! find . \
+      \( -path "*/src/test/java/$relative_test_path" -o \
+         -path "*/src/test/kotlin/$relative_test_path" -o \
+         -path "*/src/androidTest/java/$relative_test_path" -o \
+         -path "*/src/androidTest/kotlin/$relative_test_path" \) \
+      -print -quit | grep -q .; then
+      echo "Required test class source not found: $test_class" >&2
+      return 1
+    fi
+  done < <(printf '%s\n' "$manifest_data" | awk -F '\t' '$1 == "TEST" { print $2 }')
+
+  local required_task
+  while IFS= read -r required_task; do
+    [[ -z "$required_task" ]] && continue
+    case "$required_task" in
+      protocol|unit|build|android)
+        "$0" "$required_task"
+        ;;
+      *)
+        echo "Unsupported required Harness task: $required_task" >&2
+        return 1
+        ;;
+    esac
+  done < <(printf '%s\n' "$manifest_data" | awk -F '\t' '$1 == "TASK" { print $2 }')
+
+  while IFS= read -r test_class; do
+    [[ -z "$test_class" ]] && continue
+    if ! find . -path "*/build/test-results/*/TEST-*.xml" -type f -print0 \
+      | xargs -0 grep -Fq "classname=\"$test_class\""; then
+      echo "Required test class has no execution evidence: $test_class" >&2
+      return 1
+    fi
+  done < <(printf '%s\n' "$manifest_data" | awk -F '\t' '$1 == "TEST" { print $2 }')
+
+  echo "Feature verification passed: $feature_id @ $implementation_commit"
+}
+
 case "$TASK" in
   protocol)
     run_protocol
@@ -97,8 +202,11 @@ case "$TASK" in
   all)
     ./gradlew testDebugUnitTest assembleDebug connectedDebugAndroidTest
     ;;
+  verify)
+    run_verify "${2:-}"
+    ;;
   *)
-    echo "Usage: scripts/harness.sh [protocol|unit|android|build|all]"
+    echo "Usage: scripts/harness.sh [protocol|unit|android|build|all|verify <feature>]"
     exit 1
     ;;
 esac
