@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "featureId": "build-dependency-catalog-v1",
+  "displayName": "Centralized Gradle Dependency Catalog",
+  "revision": 2,
+  "status": "RED_CONFIRMED",
+  "previousStatus": "TEST_READY",
+  "currentRole": "implementation",
+  "currentRoleDisplayName": "Implementation Agent",
+  "artifacts": {
+    "request": "docs/harness/requests/build-dependency-catalog-v1.md",
+    "spec": "docs/harness/specs/build-dependency-catalog-v1.spec.md",
+    "architecture": "docs/harness/architecture/build-dependency-catalog-v1.arch.md",
+    "testPlan": "docs/harness/test-plans/build-dependency-catalog-v1.test.md",
+    "latestRun": "docs/harness/runs/build-dependency-catalog-v1.20260725T052821Z-red.run.md",
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": "8bd224e5e32923e846e48661db3e3ebcbe08ed1b",
+    "implementationCommit": null
+  },
+  "verification": {
+    "requiredHarnessTasks": [
+      "unit",
+      "build"
+    ],
+    "requiredTestClasses": [
+      "com.lwangpan.liora.build.DependencyCatalogStructureTest"
+    ]
+  },
+  "blockers": []
+}

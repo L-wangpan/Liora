@@ -1,6 +1,8 @@
 .gradle/
-build/
-*/build/
+/build/
+**/build/
+!app/src/test/java/com/lwangpan/liora/build/
+!app/src/test/java/com/lwangpan/liora/build/**
 local.properties
 
 .idea/
