@@ -1,6 +1,7 @@
 package com.lwangpan.liora.familyhub.presentation
 
 import android.app.AlertDialog
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -25,6 +26,7 @@ import com.lwangpan.liora.familyhub.contract.FamilyHubIntent
 import com.lwangpan.liora.familyhub.contract.FamilyHubUiState
 import com.lwangpan.liora.familyhub.data.FamilyHubRepository
 import com.lwangpan.liora.familyhub.data.PreferencesFamilyHubDataSource
+import com.lwangpan.liora.familyhub.data.PreviewFamilyHubDataSource
 import com.lwangpan.liora.familyhub.domain.FamilyTask
 import com.lwangpan.liora.familyhub.domain.GrowthRecord
 import com.lwangpan.liora.familyhub.domain.HubDestination
@@ -32,6 +34,7 @@ import com.lwangpan.liora.familyhub.domain.TaskFilter
 import com.lwangpan.liora.familyhub.domain.TaskPriority
 import com.lwangpan.liora.familyhub.domain.TaskStatus
 import java.time.LocalTime
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -39,13 +42,16 @@ import kotlinx.coroutines.launch
 class FamilyHubActivity : ComponentActivity() {
     private var renderedDestination: HubDestination? = null
     private val viewModel: FamilyHubViewModel by viewModels {
+        val dataSource = if (isDebugPreview()) {
+            PreviewFamilyHubDataSource(LocalDate.now())
+        } else {
+            PreferencesFamilyHubDataSource(
+                getSharedPreferences("liora_family_hub", MODE_PRIVATE),
+                Dispatchers.IO,
+            )
+        }
         FamilyHubViewModel.Factory(
-            FamilyHubRepository(
-                PreferencesFamilyHubDataSource(
-                    getSharedPreferences("liora_family_hub", MODE_PRIVATE),
-                    Dispatchers.IO,
-                ),
-            ),
+            FamilyHubRepository(dataSource),
         )
     }
 
@@ -55,6 +61,7 @@ class FamilyHubActivity : ComponentActivity() {
         findViewById<TextView>(R.id.home_greeting).text =
             getString(R.string.hub_greeting_format, greeting())
         bindStaticActions()
+        previewDestination()?.let { viewModel.accept(FamilyHubIntent.SelectDestination(it)) }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { viewModel.state.collect(::render) }
@@ -145,6 +152,8 @@ class FamilyHubActivity : ComponentActivity() {
         records.forEach { container.addView(growthCard(it)) }
         findViewById<View>(R.id.growth_empty).visibility =
             if (records.isEmpty()) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.add_growth).visibility =
+            if (records.isEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun taskRow(task: FamilyTask, compact: Boolean): View {
@@ -219,14 +228,43 @@ class FamilyHubActivity : ComponentActivity() {
         }
         row.addView(checkbox)
         row.addView(textColumn)
-        row.addView(ImageView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-            setPadding(dp(9), dp(9), dp(9), dp(9))
-            contentDescription = getString(
-                if (compact) R.string.hub_view_task else R.string.hub_mark_important,
-            )
-            setImageResource(if (compact) R.drawable.ic_hub_chevron else R.drawable.ic_hub_star_outline)
-        })
+        if (compact) {
+            row.addView(ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+                setPadding(dp(9), dp(9), dp(9), dp(9))
+                contentDescription = getString(R.string.hub_view_task)
+                setImageResource(R.drawable.ic_hub_chevron)
+            })
+        } else {
+            row.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.END
+                layoutParams = LinearLayout.LayoutParams(dp(104), ViewGroup.LayoutParams.MATCH_PARENT)
+                addView(ImageView(this@FamilyHubActivity).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+                        gravity = Gravity.END
+                    }
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    contentDescription = getString(R.string.hub_mark_important)
+                    setImageResource(R.drawable.ic_hub_star_outline)
+                })
+                task.dueDate?.let { dueDate ->
+                    addView(TextView(this@FamilyHubActivity).apply {
+                        text = dueDate.format(DateTimeFormatter.ofPattern("M月d日"))
+                        textSize = 12f
+                        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                        setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_muted))
+                        setCompoundDrawablesRelativeWithIntrinsicBounds(
+                            R.drawable.ic_hub_calendar,
+                            0,
+                            0,
+                            0,
+                        )
+                        compoundDrawablePadding = dp(5)
+                    })
+                }
+            })
+        }
         return row
     }
 
@@ -439,4 +477,26 @@ class FamilyHubActivity : ComponentActivity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun isDebugPreview(): Boolean =
+        applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+            intent.getBooleanExtra(EXTRA_PREVIEW, false)
+
+    private fun previewDestination(): HubDestination? {
+        if (!isDebugPreview()) return null
+        return when (intent.getStringExtra(EXTRA_PREVIEW_DESTINATION)) {
+            PREVIEW_PLAN -> HubDestination.PLAN
+            PREVIEW_RECORDS -> HubDestination.RECORDS
+            PREVIEW_PROFILE -> HubDestination.PROFILE
+            else -> HubDestination.HOME
+        }
+    }
+
+    private companion object {
+        const val EXTRA_PREVIEW = "liora.preview"
+        const val EXTRA_PREVIEW_DESTINATION = "liora.preview.destination"
+        const val PREVIEW_PLAN = "plan"
+        const val PREVIEW_RECORDS = "records"
+        const val PREVIEW_PROFILE = "profile"
+    }
 }
