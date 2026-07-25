@@ -216,6 +216,11 @@ def _feature_role_scope_allowed(role: str, scope: str, feature_id: str) -> bool:
     if role == "change-executor":
         if scope == f"docs/harness/changes/{feature_id}.change-record.md":
             return True
+        protected_harness_paths = {
+            "HARNESS.md",
+            "scripts/harness.sh",
+            "scripts/harness_scheduler.py",
+        }
         protected_names = {
             "AndroidManifest.xml",
             "build.gradle",
@@ -227,7 +232,9 @@ def _feature_role_scope_allowed(role: str, scope: str, feature_id: str) -> bool:
         }
         return (
             not scope.endswith("/**")
+            and scope not in protected_harness_paths
             and not scope.startswith("docs/harness/")
+            and not scope.startswith("scripts/tests/")
             and not scope.startswith("build-logic/")
             and not scope.startswith("gradle/")
             and PurePosixPath(scope).name not in protected_names

@@ -58,7 +58,7 @@ def manifest(tasks=None, **execution_overrides):
             "scopeRevision": 1,
             "inheritToDescendants": True,
             "readScopes": ["docs/**", "scripts/**", "app/**"],
-            "writeScopes": ["docs/**", "scripts/**", "app/**"],
+            "writeScopes": ["HARNESS.md", "docs/**", "scripts/**", "app/**"],
             "externalActions": [],
             "riskLevel": "MEDIUM",
             "destructiveActionsAllowed": False,
@@ -292,6 +292,25 @@ class ValidationTest(unittest.TestCase):
             ),
             "outside role permission",
         )
+        for protected_harness_path in (
+            "HARNESS.md",
+            "scripts/harness.sh",
+            "scripts/harness_scheduler.py",
+            "scripts/tests/test_harness_scheduler.py",
+        ):
+            with self.subTest(protected_harness_path=protected_harness_path):
+                self.assert_invalid(
+                    manifest(
+                        [
+                            task(
+                                "fast",
+                                role="change-executor",
+                                writeScopes=[protected_harness_path],
+                            )
+                        ]
+                    ),
+                    "outside role permission",
+                )
         fast = manifest(
             [
                 task(
