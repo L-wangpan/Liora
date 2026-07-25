@@ -29,6 +29,8 @@ Test Strategy: 规则映射检查、链接检查、Harness protocol
    的机械规则。
 6. MVI 不绑定第三方框架，以 Android 官方 UDF、SSOT、State Holder 和 Lifecycle 指南
    作为最低语义基础。
+7. UI 事件默认由 ViewModel/State Holder 处理并归约为 UI State。只有无法由持久 State
+   合理表达的外部动作才允许使用 Effect；Channel 或 SharedFlow 不是默认架构。
 
 ## MVI And Data Flow
 
@@ -66,5 +68,14 @@ Architecture Rule ID -> Review Checklist Item -> Review Finding / N/A Evidence
 ## Baseline Exceptions
 
 本 Feature 经用户明确批准执行一次协议引导，新增 Standards Curator Role 与 Standards Gate。
-该一次性授权只覆盖 `roles.md`、`contracts.md` 中与规范治理直接相关的条目；新增角色本身
+首次一次性授权覆盖 `roles.md`、`contracts.md` 中与规范治理直接相关的条目；新增角色本身
 无权在未来修改 Role 或 Contract。
+
+在实现过程中发现 `HARNESS.md` 已声明、但 `scripts/harness.sh` 未实现 `protocol` 命令。
+用户随后明确批准一次范围扩展，允许本 Feature 只为补齐非写入型 `protocol` 校验修改
+`scripts/harness.sh`。该例外不授权 Standards Curator 长期维护 Harness Script，也不覆盖
+产品构建、发布或其他脚本行为；后续脚本变更必须由独立 Feature 和获批 Role 承担。
+
+MVI Effect 不构成对 Android 官方事件建议的默认偏离：Liora 采用 State-first。若 Feature
+确有无法用持久 State 表达的外部动作并选择 Channel/SharedFlow，必须在 Feature Architecture
+Note 中记录理由、范围、投递/丢失/重放风险、验证证据和退出方案。

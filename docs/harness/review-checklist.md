@@ -61,8 +61,10 @@ Baseline 是规则事实源；本文件不重新定义规则。Review Report 必
 - [ ] `MVI-003`：UI State 是不可变完整快照，具有唯一 Owner 和只读 `StateFlow`。
 - [ ] `MVI-004`：Loading/Empty/Content/Error 没有不可表示或矛盾的 Boolean 组合。
 - [ ] `MVI-005`：State 不持有 View、Context、可变集合或 Data Layer 实现类型。
-- [ ] `MVI-006`：Effect 仅用于无法由持久 State 表达的一次性外部动作。
-- [ ] `MVI-007`：Effect 的 buffer、replay、丢失和重复消费语义明确。
+- [ ] `MVI-006`：ViewModel 默认处理事件并更新可恢复、可确认的 State；Effect 仅用于无法
+  由持久 State 表达的外部动作。
+- [ ] `MVI-007`：Effect 例外具有 Architecture Note，完整记录范围、投递风险、验证证据和
+  退出方案；Channel/SharedFlow 没有被当作默认架构。
 - [ ] `MVI-008`：Reducer 是确定性的纯状态转换，没有 I/O、时间、随机数或 Coroutine。
 - [ ] `MVI-009`：关键 State Transition 覆盖成功、失败、边界和适用的重复触发测试。
 

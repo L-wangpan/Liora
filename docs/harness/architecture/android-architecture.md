@@ -251,17 +251,21 @@ Intent 是不可变值，不携带 View、Context 或可变对象。
 
 ### Effect
 
-`Effect` 只表示不能由持久 State 合理表达的一次性行为，例如外部 Navigation 或短暂
-消息。Effect 不得用于承载业务数据，也不能替代 State。
+Android 官方 Architecture Recommendations 强烈建议 ViewModel 处理事件并更新 UI State，
+而不是向 UI 发送一次性事件。Liora 采用该 State-first 原则：用户消息、错误恢复、操作完成
+和需要消费确认的导航请求，默认建模为可确认、可恢复的 State。
 
-Effect 默认通过受控的 `SharedFlow<Effect>` 或 Channel 暴露。Feature 必须明确
-buffer、订阅时机和未订阅时的语义，避免事件丢失或重复消费。能够由 State 表达的行为
-优先放入 State。
+`Effect` 只表示无法由持久 State 合理表达的外部动作，例如移交给系统组件且不需要恢复的
+即时调用。Effect 不得承载业务数据、Loading、错误恢复或操作完成状态，也不能作为简化
+State 设计的捷径。Channel 或 `SharedFlow<Effect>` 只是获批例外的可选传输机制，不是默认
+架构。
 
-1. `MVI-006`（Required）：Effect 只承载无法由持久 State 合理表达的一次性外部动作。业务
-   数据、Loading 和错误恢复状态不得放入 Effect。
-2. `MVI-007`（Required）：每个 Effect Channel/SharedFlow 必须声明 buffer、重放、未订阅、
-   配置变化和重复消费语义；无法接受丢失的动作应建模为 State 或持久队列。
+1. `MVI-006`（Required）：ViewModel/State Holder 默认处理事件并更新可恢复、可确认的 UI
+   State。只有无法由持久 State 合理表达的外部动作才允许 Effect；业务数据、Loading、错误
+   恢复和操作完成不得放入 Effect。
+2. `MVI-007`（Required）：使用 Effect 及 Channel/SharedFlow 前，Feature Architecture Note
+   必须记录理由、范围、buffer、重放、未订阅、配置变化、丢失、重复消费、验证证据和退出
+   方案。无法接受丢失或需要恢复的动作必须建模为 State 或持久队列。
 
 ### Reducer
 
