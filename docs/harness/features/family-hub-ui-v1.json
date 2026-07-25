@@ -12,12 +12,12 @@
     "spec": "docs/harness/specs/family-hub-ui-v1.spec.md",
     "architecture": "docs/harness/architecture/family-hub-ui-v1.arch.md",
     "testPlan": "docs/harness/test-plans/family-hub-ui-v1.test.md",
-    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-drawer-gesture-fix.run.md",
+    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-follow-drawer.run.md",
     "latestReview": "docs/harness/reviews/family-hub-ui-v1.20260725T-visual-gap.review.md"
   },
   "provenance": {
     "baseCommit": "95c3f4e",
-    "implementationCommit": "2f743a0ebab159950503f5a6c9179a2fa617184f"
+    "implementationCommit": "87398f0cb2cbb2b7f6b7b5a8f651914e162b1059"
   },
   "verification": {
     "requiredHarnessTasks": [
