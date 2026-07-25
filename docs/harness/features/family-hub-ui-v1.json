@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "featureId": "family-hub-ui-v1",
   "displayName": "Family Hub UI v1",
-  "revision": 1,
+  "revision": 2,
   "status": "VERIFIED",
   "previousStatus": "IMPLEMENTED",
   "currentRole": "review",
@@ -12,12 +12,12 @@
     "spec": "docs/harness/specs/family-hub-ui-v1.spec.md",
     "architecture": "docs/harness/architecture/family-hub-ui-v1.arch.md",
     "testPlan": "docs/harness/test-plans/family-hub-ui-v1.test.md",
-    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-follow-drawer.run.md",
-    "latestReview": "docs/harness/reviews/family-hub-ui-v1.20260725T-visual-gap.review.md"
+    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260725T-task-details.run.md",
+    "latestReview": null
   },
   "provenance": {
     "baseCommit": "95c3f4e",
-    "implementationCommit": "87398f0cb2cbb2b7f6b7b5a8f651914e162b1059"
+    "implementationCommit": "101b6e293a257f0c2a67618b3aef58299868209a"
   },
   "verification": {
     "requiredHarnessTasks": [
