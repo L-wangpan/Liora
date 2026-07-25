@@ -294,6 +294,7 @@ class ValidationTest(unittest.TestCase):
             "outside role permission",
         )
         for protected_harness_path in (
+            "AGENTS.md",
             "HARNESS.md",
             "scripts/harness.sh",
             "scripts/harness_scheduler.py",

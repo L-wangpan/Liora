@@ -207,6 +207,7 @@ def _feature_role_scope_allowed(role: str, scope: str, feature_id: str) -> bool:
         if scope == f"docs/harness/changes/{feature_id}.change-record.md":
             return True
         protected_harness_paths = {
+            "AGENTS.md",
             "HARNESS.md",
             "scripts/harness.sh",
             "scripts/harness_scheduler.py",

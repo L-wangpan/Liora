@@ -96,6 +96,7 @@ Stable Role ID: `harness-maintainer`
 用于 Harness 协议、模板、校验器和运行脚本变更。允许写入：
 
 ```text
+AGENTS.md
 HARNESS.md
 docs/harness/**
 scripts/harness.sh
