@@ -149,23 +149,23 @@
                     android:columnCount="3"
                     android:useDefaultMargins="false">
 
-                    <TextView
+                    <LinearLayout
                         android:id="@+id/module_tasks"
-                        style="@style/HubModule"
                         android:layout_width="0dp"
                         android:layout_height="96dp"
                         android:layout_columnWeight="1"
                         android:layout_marginEnd="5dp"
                         android:layout_marginBottom="10dp"
                         android:background="@drawable/hub_module_sage"
-                        android:drawableTop="@drawable/hub_badge_task"
                         android:gravity="center"
-                        android:text="@string/hub_family_tasks"
-                        android:textStyle="bold" />
+                        android:orientation="vertical">
+                        <ImageView style="@style/HubModuleIcon" android:src="@drawable/hub_badge_task" />
+                        <TextView style="@style/HubModuleLabel" android:text="@string/hub_family_tasks"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
-                    <TextView
+                    <LinearLayout
                         android:id="@+id/module_growth"
-                        style="@style/HubModule"
                         android:layout_width="0dp"
                         android:layout_height="96dp"
                         android:layout_columnWeight="1"
@@ -173,48 +173,53 @@
                         android:layout_marginEnd="5dp"
                         android:layout_marginBottom="10dp"
                         android:background="@drawable/hub_card"
-                        android:drawableTop="@drawable/hub_badge_growth"
                         android:gravity="center"
-                        android:text="@string/hub_child_growth"
-                        android:textStyle="bold" />
+                        android:orientation="vertical">
+                        <ImageView style="@style/HubModuleIcon" android:src="@drawable/hub_badge_growth" />
+                        <TextView style="@style/HubModuleLabel" android:text="@string/hub_child_growth"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
-                    <TextView
+                    <LinearLayout
                         android:id="@+id/module_work"
-                        style="@style/HubModule"
                         android:layout_width="0dp"
                         android:layout_height="96dp"
                         android:layout_columnWeight="1"
                         android:layout_marginStart="5dp"
                         android:layout_marginBottom="10dp"
                         android:background="@drawable/hub_card"
-                        android:drawableTop="@drawable/hub_badge_work"
                         android:gravity="center"
-                        android:text="@string/hub_work_records" />
+                        android:orientation="vertical">
+                        <ImageView style="@style/HubModuleIcon" android:src="@drawable/hub_badge_work" />
+                        <TextView style="@style/HubModuleLabel" android:text="@string/hub_work_records" />
+                    </LinearLayout>
 
-                    <TextView
+                    <LinearLayout
                         android:id="@+id/module_tools"
-                        style="@style/HubModule"
                         android:layout_width="0dp"
                         android:layout_height="96dp"
                         android:layout_columnWeight="1"
                         android:layout_marginEnd="5dp"
                         android:background="@drawable/hub_card"
-                        android:drawableTop="@drawable/hub_badge_tools"
                         android:gravity="center"
-                        android:text="@string/hub_tools" />
+                        android:orientation="vertical">
+                        <ImageView style="@style/HubModuleIcon" android:src="@drawable/hub_badge_tools" />
+                        <TextView style="@style/HubModuleLabel" android:text="@string/hub_tools" />
+                    </LinearLayout>
 
-                    <TextView
+                    <LinearLayout
                         android:id="@+id/module_knowledge"
-                        style="@style/HubModule"
                         android:layout_width="0dp"
                         android:layout_height="96dp"
                         android:layout_columnWeight="1"
                         android:layout_marginStart="5dp"
                         android:layout_marginEnd="5dp"
                         android:background="@drawable/hub_card"
-                        android:drawableTop="@drawable/hub_badge_knowledge"
                         android:gravity="center"
-                        android:text="@string/hub_knowledge" />
+                        android:orientation="vertical">
+                        <ImageView style="@style/HubModuleIcon" android:src="@drawable/hub_badge_knowledge" />
+                        <TextView style="@style/HubModuleLabel" android:text="@string/hub_knowledge" />
+                    </LinearLayout>
                 </GridLayout>
             </LinearLayout>
 
@@ -380,17 +385,21 @@
         android:orientation="horizontal"
         android:paddingStart="8dp"
         android:paddingEnd="8dp">
-        <TextView android:id="@+id/nav_home" style="@style/HubNavigation"
-            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:drawableTop="@drawable/ic_hub_home" android:gravity="center" android:text="@string/hub_home" />
-        <TextView android:id="@+id/nav_plan" style="@style/HubNavigation"
-            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:drawableTop="@drawable/ic_hub_plan" android:gravity="center" android:text="@string/hub_plan" />
-        <TextView android:id="@+id/nav_records" style="@style/HubNavigation"
-            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:drawableTop="@drawable/ic_hub_record" android:gravity="center" android:text="@string/hub_records" />
-        <TextView android:id="@+id/nav_profile" style="@style/HubNavigation"
-            android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:drawableTop="@drawable/ic_hub_profile" android:gravity="center" android:text="@string/hub_profile" />
+        <LinearLayout android:id="@+id/nav_home" style="@style/HubNavigationItem">
+            <ImageView style="@style/HubNavigationIcon" android:src="@drawable/ic_hub_home" />
+            <TextView style="@style/HubNavigationLabel" android:text="@string/hub_home" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/nav_plan" style="@style/HubNavigationItem">
+            <ImageView style="@style/HubNavigationIcon" android:src="@drawable/ic_hub_plan" />
+            <TextView style="@style/HubNavigationLabel" android:text="@string/hub_plan" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/nav_records" style="@style/HubNavigationItem">
+            <ImageView style="@style/HubNavigationIcon" android:src="@drawable/ic_hub_record" />
+            <TextView style="@style/HubNavigationLabel" android:text="@string/hub_records" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/nav_profile" style="@style/HubNavigationItem">
+            <ImageView style="@style/HubNavigationIcon" android:src="@drawable/ic_hub_profile" />
+            <TextView style="@style/HubNavigationLabel" android:text="@string/hub_profile" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

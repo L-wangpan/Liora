@@ -33,19 +33,44 @@
         <item name="android:textSize">12sp</item>
     </style>
 
-    <style name="HubModule">
+    <style name="HubModuleIcon">
+        <item name="android:layout_width">38dp</item>
+        <item name="android:layout_height">38dp</item>
+        <item name="android:contentDescription">@null</item>
+    </style>
+
+    <style name="HubModuleLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">7dp</item>
         <item name="android:textColor">@color/hub_ink</item>
         <item name="android:textSize">13sp</item>
         <item name="android:gravity">center</item>
-        <item name="android:drawablePadding">8dp</item>
-        <item name="android:paddingTop">8dp</item>
     </style>
 
-    <style name="HubNavigation">
+    <style name="HubNavigationItem">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="HubNavigationIcon">
+        <item name="android:layout_width">22dp</item>
+        <item name="android:layout_height">22dp</item>
+        <item name="android:contentDescription">@null</item>
+        <item name="android:duplicateParentState">true</item>
+        <item name="android:tint">@color/hub_nav_color</item>
+    </style>
+
+    <style name="HubNavigationLabel">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">3dp</item>
+        <item name="android:duplicateParentState">true</item>
         <item name="android:textColor">@color/hub_nav_color</item>
         <item name="android:textSize">11sp</item>
         <item name="android:gravity">center</item>
-        <item name="android:drawableTint">@color/hub_nav_color</item>
-        <item name="android:drawablePadding">3dp</item>
     </style>
 </resources>

@@ -432,7 +432,7 @@ class FamilyHubActivity : ComponentActivity() {
             HubDestination.PROFILE to R.id.nav_profile,
         )
         views.forEach { (item, id) ->
-            findViewById<TextView>(id).isSelected = item == destination
+            findViewById<View>(id).isSelected = item == destination
         }
     }
 
