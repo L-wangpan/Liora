@@ -2,6 +2,8 @@ package com.lwangpan.liora.familyhub.presentation
 
 import android.app.AlertDialog
 import android.content.pm.ApplicationInfo
+import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -48,6 +50,7 @@ class FamilyHubActivity : ComponentActivity() {
     private var drawerOpen = false
     private var touchDownX = 0f
     private var touchDownY = 0f
+    private var drawerGestureHandled = false
     private val viewModel: FamilyHubViewModel by viewModels {
         val dataSource = if (isDebugPreview()) {
             PreviewFamilyHubDataSource(LocalDate.now())
@@ -65,6 +68,7 @@ class FamilyHubActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_family_hub)
+        configureDrawerGestureExclusion()
         findViewById<TextView>(R.id.home_greeting).text =
             getString(R.string.hub_greeting_format, greeting())
         bindStaticActions()
@@ -167,26 +171,40 @@ class FamilyHubActivity : ComponentActivity() {
             MotionEvent.ACTION_DOWN -> {
                 touchDownX = event.x
                 touchDownY = event.y
+                drawerGestureHandled = false
             }
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_MOVE -> {
                 val horizontalDistance = event.x - touchDownX
                 val verticalDistance = kotlin.math.abs(event.y - touchDownY)
-                if (!drawerOpen &&
+                if (!drawerGestureHandled &&
+                    !drawerOpen &&
                     touchDownX <= dp(DRAWER_EDGE_WIDTH_DP) &&
                     horizontalDistance >= dp(DRAWER_OPEN_DISTANCE_DP) &&
                     horizontalDistance > verticalDistance
                 ) {
+                    drawerGestureHandled = true
                     viewModel.accept(FamilyHubIntent.OpenTaskDrawer)
-                } else if (
+                } else if (!drawerGestureHandled &&
                     drawerOpen &&
                     horizontalDistance <= -dp(DRAWER_CLOSE_DISTANCE_DP) &&
                     -horizontalDistance > verticalDistance
                 ) {
+                    drawerGestureHandled = true
                     viewModel.accept(FamilyHubIntent.CloseTaskDrawer)
                 }
             }
         }
         return super.dispatchTouchEvent(event)
+    }
+
+    private fun configureDrawerGestureExclusion() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        findViewById<View>(R.id.hub_root).post {
+            val root = findViewById<View>(R.id.hub_root)
+            root.systemGestureExclusionRects = listOf(
+                Rect(0, 0, dp(DRAWER_SYSTEM_GESTURE_EXCLUSION_DP), root.height),
+            )
+        }
     }
 
     private fun renderTaskDrawer(state: FamilyHubUiState.Content) {
@@ -668,8 +686,9 @@ class FamilyHubActivity : ComponentActivity() {
         const val PREVIEW_CATEGORY_WORK = "work"
         const val PREVIEW_CATEGORY_KNOWLEDGE = "knowledge"
         const val PREVIEW_CATEGORY_TOOL = "tool"
-        const val DRAWER_EDGE_WIDTH_DP = 24
-        const val DRAWER_OPEN_DISTANCE_DP = 72
+        const val DRAWER_EDGE_WIDTH_DP = 72
+        const val DRAWER_SYSTEM_GESTURE_EXCLUSION_DP = 32
+        const val DRAWER_OPEN_DISTANCE_DP = 56
         const val DRAWER_CLOSE_DISTANCE_DP = 56
     }
 }

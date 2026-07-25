@@ -5,8 +5,8 @@
     <string name="hub_plan">计划</string>
     <string name="hub_records">记录</string>
     <string name="hub_profile">我的</string>
-    <string name="hub_greeting_preview">早上好，欢迎回家</string>
-    <string name="hub_greeting_format">%1$s，欢迎回家</string>
+    <string name="hub_greeting_preview">早上好，回家啦</string>
+    <string name="hub_greeting_format">%1$s，回家啦</string>
     <string name="hub_subtitle">一起把今天过得更从容</string>
     <string name="hub_notifications">通知</string>
     <string name="hub_today_schedule">今日安排</string>
