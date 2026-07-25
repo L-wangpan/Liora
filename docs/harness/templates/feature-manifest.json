@@ -1,8 +1,9 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "featureId": "<domain>-<feature>-v1",
   "displayName": "<Feature Name>",
   "revision": 1,
+  "workflowProfile": "FULL",
   "status": "INTENT",
   "previousStatus": null,
   "currentRole": "product-planner",
@@ -12,6 +13,8 @@
     "spec": null,
     "architecture": null,
     "testPlan": null,
+    "changeSpec": null,
+    "changeRecord": null,
     "latestRun": null,
     "latestReview": null
   },
@@ -26,5 +29,6 @@
     ],
     "requiredTestClasses": []
   },
+  "execution": null,
   "blockers": []
 }

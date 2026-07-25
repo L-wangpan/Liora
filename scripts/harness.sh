@@ -26,38 +26,7 @@ run_protocol() {
     fi
   done
 
-  python3 - <<'PY'
-import json
-from pathlib import Path
-
-required_keys = {
-    "schemaVersion",
-    "featureId",
-    "revision",
-    "status",
-    "previousStatus",
-    "currentRole",
-    "artifacts",
-    "provenance",
-    "verification",
-    "blockers",
-}
-feature_paths = sorted(Path("docs/harness/features").glob("*.json"))
-if not feature_paths:
-    raise SystemExit("No Feature Manifest found")
-
-for path in feature_paths:
-    try:
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        raise SystemExit(f"Invalid Feature Manifest {path}: {error}")
-
-    missing = sorted(required_keys.difference(manifest))
-    if missing:
-        raise SystemExit(
-            f"Feature Manifest {path} is missing required keys: {', '.join(missing)}"
-        )
-PY
+  python3 scripts/harness_scheduler.py validate-all docs/harness/features
 
   local baseline="docs/harness/architecture/android-architecture.md"
   local checklist="docs/harness/review-checklist.md"
@@ -104,6 +73,7 @@ run_verify() {
 import json
 import sys
 from pathlib import Path
+from scripts.harness_scheduler import required_artifacts_for_profile
 
 path = Path(sys.argv[1])
 manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -121,7 +91,13 @@ implementation_commit = manifest.get("provenance", {}).get("implementationCommit
 if not implementation_commit:
     raise SystemExit(f"Feature {path.stem} has no implementationCommit")
 
-for artifact_name in ("request", "spec", "testPlan"):
+profile = manifest.get("workflowProfile", "FULL")
+try:
+    required_artifacts = required_artifacts_for_profile(profile)
+except ValueError as error:
+    raise SystemExit(f"Feature {path.stem} has invalid workflowProfile: {profile}") from error
+
+for artifact_name in required_artifacts:
     artifact_path = manifest.get("artifacts", {}).get(artifact_name)
     if not artifact_path or not Path(artifact_path).is_file():
         raise SystemExit(
@@ -164,7 +140,7 @@ PY
   while IFS= read -r required_task; do
     [[ -z "$required_task" ]] && continue
     case "$required_task" in
-      protocol|unit|build|android)
+      protocol|unit|build|android|scheduler-test)
         "$0" "$required_task"
         ;;
       *)
@@ -205,8 +181,28 @@ case "$TASK" in
   verify)
     run_verify "${2:-}"
     ;;
+  scheduler-test)
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.tests.test_harness_scheduler
+    ;;
+  schedule)
+    feature_id="${2:-}"
+    if [[ -z "$feature_id" ]]; then
+      echo "Usage: scripts/harness.sh schedule <feature>" >&2
+      exit 1
+    fi
+    if [[ ! "$feature_id" =~ ^[a-z0-9]+([a-z0-9-]*[a-z0-9])?$ ]]; then
+      echo "Invalid Feature ID: $feature_id" >&2
+      exit 1
+    fi
+    manifest_path="docs/harness/features/$feature_id.json"
+    if [[ ! -f "$manifest_path" ]]; then
+      echo "Feature Manifest not found: $manifest_path" >&2
+      exit 1
+    fi
+    python3 scripts/harness_scheduler.py schedule "$manifest_path"
+    ;;
   *)
-    echo "Usage: scripts/harness.sh [protocol|unit|android|build|all|verify <feature>]"
+    echo "Usage: scripts/harness.sh [protocol|unit|android|build|all|scheduler-test|schedule <feature>|verify <feature>]"
     exit 1
     ;;
 esac

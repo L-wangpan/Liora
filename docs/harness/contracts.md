@@ -1,98 +1,141 @@
 # Contracts
 
 门禁契约定义输入、允许写入、证据和退出条件。所有 Agent 都必须先阅读
-`HARNESS.md` 和目标功能清单。
+`HARNESS.md`、目标 Feature Manifest 和当前 Profile 的规划产物。
 
 ## Universal Contract
 
 1. 不依赖聊天上下文作为唯一交接方式。
-2. 只修改当前角色允许写入的文件。
-3. 假设、失败和未解决问题必须进入工程产物。
-4. 不覆盖历史运行报告和审查报告；每次执行使用新的 ID。
+2. 实际写入权限是 Role、Task Scope 与 Human Approval Envelope 的交集。
+3. 假设、失败和未解决问题进入当前 Gate 的聚合产物。
+4. Run/Review Report 不覆盖；每次执行使用新 ID。
 5. 不修改上游产物来掩盖下游失败。
-6. 内容作者不能审批自己的产物。
+6. 内容作者不能审批自己的产物；实现参与者不能裁决最终 Review。
 7. Android 实现遵守 `docs/harness/architecture/android-architecture.md`。
+8. 一个 Gate 保留一份聚合证据，不要求每个中间 Agent 创建文件。
 
-## Request Gate
+## Approval Contract
 
-输入：Human Intent、`docs/product-positioning.md`
+执行前必须获得覆盖目标、Profile、风险、读写 Scope、外部系统和动作的明确人类批准。
+Manifest v2 的 `execution.approval` 使用：
 
-输出：Product Request
+- `mode: INHERIT_FEATURE_PLAN`
+- `scopeRevision`: 必须等于 Feature `revision`
+- `inheritToDescendants: true|false`
+
+Worker 可继承范围内批准。目标、Profile、读写 Scope、外部系统、破坏性动作或风险扩大时，
+Task 必须为 `EXPLICIT_REQUIRED`，且在新批准前不得进入 Ready Wave。
+
+## Profile Contract
+
+### FULL
+
+必需规划产物：Product Request、Feature Spec、Test Plan；重要取舍还需 Architecture Note。
+默认要求 RED、Verification 和独立 Review。
+
+### LIGHTWEIGHT
+
+必需规划产物：Change Spec。必须 Verification 和独立 Review。出现 FULL 触发条件时停止，
+升级 Profile、增加 `revision`，并使旧的下游证据失效。
+
+### FAST
+
+必需规划产物：Change Record。只允许无产品或架构行为变化、低风险、可逆且可机械验证的
+操作。Change Record 必须给出 `reviewRequired` 判定及理由；风险不确定时取 `true`。
+
+历史 `schemaVersion: 1` 只接受旧字段并按 FULL 串行执行。v2 缺少 `workflowProfile` 时默认
+FULL，缺少 `execution` 时按 Profile 串行执行。
+
+## FULL Planning Gates
+
+### Request Gate
+
+输入：Human Intent、产品定位。输出：Product Request。
 
 退出条件：用户场景、MVP、非目标、假设和可验证成功标准完整。
 
-## Specification Gate
+### Specification Gate
 
-输入：Feature Manifest 指向的 Product Request
-
-输出：Feature Spec；必要时输出 Architecture Note
+输入：Product Request。输出：Feature Spec；必要时 Architecture Note。
 
 退出条件：
 
-1. 每条业务规则有稳定 ID。
-2. 领域模型、边界条件和 Android 接入点明确。
-3. `minSdk`、日期时间、存储等平台约束已经检查。
-4. Module 所属 Layer、允许依赖和跨模块 Contract 已明确。
-5. UI Feature 的 MVI、Flow 和 Coroutine 边界已明确。
-6. 未决问题不会阻塞下一阶段。
+1. 每条规则有稳定 ID，边界条件和接入点明确。
+2. Module、平台、生命周期和跨模块 Contract 约束已检查。
+3. 未决问题不会阻塞下一阶段。
 
-## Standards Gate
+### Test Design Gate
 
-本 Gate 适用于项目级 Architecture Baseline 或 Review Checklist 的新增和修改，不替代
-Feature 状态机中的 Specification Gate。
-
-输入：Human Intent、现有 Architecture Baseline、官方一手资料。
-
-输出：
-
-```text
-docs/harness/architecture/android-architecture.md
-docs/harness/review-checklist.md
-```
-
-退出条件：
-
-1. 新增规则具有稳定 Rule ID，并能映射到 Review Checklist。
-2. 官方建议、Liora 强制规则和允许例外的建议项被明确区分。
-3. 外部依据使用可访问的官方一手来源；项目推导不得伪装成官方原文。
-4. 规则说明适用范围、例外方式和最低验证证据。
-5. Baseline、Review Checklist、Role 和 Gate 之间没有职责冲突。
-6. 规范变更不顺带修改产品实现或 Feature 行为。
-
-## Test Design Gate
-
-输入：Feature Manifest 指向的 Feature Spec
-
-输出：Test Plan
+输入：Feature Spec。输出：Test Plan。
 
 退出条件：
 
 1. 每条核心规则至少映射一个测试 ID。
-2. 包含规则组合、边界和失败路径。
-3. 标明 JVM 测试、设备测试，或明确不测试的原因。
-4. 测试类名与执行选择器已写入功能清单。
+2. 包含组合、边界、失败路径和明确的执行选择器。
+3. 无法自动化的验证具有理由和可复核证据。
+
+## Consolidated Planning Gate
+
+`LIGHTWEIGHT` 的 Change Spec 或 `FAST` 的 Change Record 退出前必须包含当前 Profile 模板
+要求的全部字段、Approval Envelope 和可机械验证标准。缺失设计或风险信息不能以下游
+聊天补充。
 
 ## Red Gate
 
-输入：测试代码、Test Plan
+输入：适用的规划产物和测试代码。
 
-证据：定向测试失败，并且失败原因是缺少预期行为，而不是编译、环境或依赖错误。
+证据：定向测试失败，且原因是缺少预期行为，不是编译、环境或依赖错误。
 
-退出条件：Harness Runner Agent 归档 RED Run Report，Workflow Coordinator Agent 推进到
-`RED_CONFIRMED`。
+`FULL` 默认必须满足；其他 Profile 只在规划产物声明新增行为测试时适用。失败证据合并为
+一份不可覆盖的 RED Run Report。
 
-## Implementation Gate
+## Task Execution Contract
 
-输入：Feature Spec、Test Plan、已确认失败的测试
+Manifest v2 的每个 Task 至少包含：
 
-输出：源码差异、测试差异、实现 Commit
+- `id`、`kind: task|join`、`role`
+- `parentTask`、`dependsOn`
+- `readScopes`、`writeScopes`
+- `status`、`attempt`、`maxAttempts`
+- `required`、`approvalMode`、`output`
+
+持久状态只允许 `PENDING | RUNNING | SUCCEEDED | FAILED | BLOCKED | SKIPPED`；`READY`
+由调度器推导。终态必须有结构化 `output`，`SKIPPED` 还必须记录原因。
+
+### Dependency And Delegation
+
+1. ID 唯一；依赖和 parent 必须存在，且两个图都无环。
+2. `parentTask` 只表示递归委派层级，不产生执行依赖。
+3. 深度不能超过 `execution.maxDepth`；子 Scope 必须是父 Scope 的子集。
+4. Join 必须依赖所有直接子 Task，并等待全部依赖终止。
+5. Required 分支失败或阻塞时，Join 不得成功。
+
+### Scope
+
+Scope 只允许仓库相对 POSIX 文件路径或末尾带 `/**` 的目录路径。绝对路径、`..`、空路径和
+其他 Glob 非法。没有依赖可达关系的 Task 若存在 write/write 或 write/read 重叠，协议校验
+失败；有明确传递依赖的重叠 Scope 可串行执行。
+
+### Capacity And Retry
+
+`maxWorkers` 是 Root Coordinator 之外整棵 Agent 树共享的 Worker 数。Ready 槽位等于
+effective workers 减去 `RUNNING` Task 数；`serial` 最多选择一个 Task。
+
+`FAILED` 且 `attempt < maxAttempts` 只重试失败分支；耗尽后阻塞其下游，但不阻塞独立
+分支。Coordinator 必须保持已成功结果，不得进行全树重跑。
+
+## Implementation And Integration Gate
+
+输入：当前 Profile 规划产物、适用的 RED 证据。
+
+输出：Worker 结构化结果、源码/测试差异、唯一 Integration Commit。
 
 退出条件：
 
-1. 实现范围没有超出规格。
-2. 功能清单记录非空的 `implementationCommit`。
-3. 当前 Git HEAD 与该 Commit 一致。
-4. 实现已对 `docs/harness/review-checklist.md` 的适用项完成自检。
+1. 每个 Worker 只修改被授权 Scope，结果符合 Task `output` Contract。
+2. Fan-in 后没有丢失 Required 分支失败或未解决冲突。
+3. Manifest 记录非空 `implementationCommit`，当前 HEAD 与之相符。
+4. 实现已对 Review Checklist 适用项自检。
 
 ## Verification Gate
 
@@ -104,28 +147,27 @@ scripts/harness.sh verify <feature>
 
 退出条件：
 
-1. Feature Manifest 状态为 `IMPLEMENTED`。
-2. 实现 Commit 与当前 HEAD 一致。
-3. Feature Manifest 声明的必要测试类确实执行并通过。
-4. 必要 Harness Task 全部通过。
-5. Run Report 绑定 Commit、Feature Revision 和唯一 Run ID。
+1. Feature 状态为 `IMPLEMENTED`，Integration Commit 与 HEAD 一致。
+2. 当前 Profile 的必要规划产物存在。
+3. 必要 Harness Task 与测试类全部执行并通过。
+4. 一份 Run Report 绑定 Commit、Feature Revision、唯一 Run ID 和聚合证据。
 
 ## Review Gate
 
-输入：Feature Manifest、Feature Spec、Test Plan、Run Report、实现 Commit Diff
-
-输出：Review Report
+输入：Manifest、当前 Profile 规划产物、Run Report、Integration Commit Diff。
 
 退出条件：
 
-1. 问题按严重程度排序，并指向文件、规则 ID 或测试 ID。
-2. 审查结论为 `APPROVED` 或 `CHANGES_REQUIRED`。
-3. Review Report 绑定 Feature Revision 和被审查 Commit。
-4. Module 依赖、Service Contract、MVI State 和 Coroutine 生命周期符合 Architecture Baseline。
-5. Review Report 覆盖 `docs/harness/review-checklist.md` 的所有适用类别；不适用项说明原因。
-6. 用户可见文本、常量与魔法值、Kotlin 约定的违规项指向对应 Rule ID。
+1. Review Agent 未参与被审查实现。
+2. Report 绑定 Feature Revision 与 Integration Commit，覆盖所有适用检查类别。
+3. Finding 指向文件、规则或测试 ID，并按严重程度排序。
+4. Verdict 为 `APPROVED` 或 `CHANGES_REQUIRED`。
+5. 多 Reviewer 汇总不遗漏或降级 P1/P2。
+
+`FULL` 和 `LIGHTWEIGHT` 强制 Review。`FAST` 依据 Change Record 的 `reviewRequired`；
+风险不确定或实际 Diff 超过 Record 时强制 Review。
 
 ## Completion Gate
 
-只有审查结论为 `APPROVED`、验证证据仍对应当前 Commit，且没有未解决阻塞项时，
-Workflow Coordinator Agent 才能推进到 `DONE`。
+只有验证证据和适用的 Review 仍对应当前 Integration Commit，所有 Required Task 已成功或
+被明确允许跳过，且没有未解决阻塞项时，Coordinator 才能推进到 `DONE`。

@@ -1,0 +1,198 @@
+{
+  "schemaVersion": 2,
+  "featureId": "harness-parallel-scheduling-v1",
+  "displayName": "Harness Parallel Scheduling v1",
+  "revision": 1,
+  "status": "IMPLEMENTED",
+  "previousStatus": "RED_CONFIRMED",
+  "currentRole": "harness-runner",
+  "currentRoleDisplayName": "Harness Runner Agent",
+  "workflowProfile": "FULL",
+  "artifacts": {
+    "request": "docs/harness/requests/harness-parallel-scheduling-v1.md",
+    "spec": "docs/harness/specs/harness-parallel-scheduling-v1.spec.md",
+    "architecture": "docs/harness/architecture/harness-parallel-scheduling-v1.arch.md",
+    "testPlan": "docs/harness/test-plans/harness-parallel-scheduling-v1.test.md",
+    "changeSpec": null,
+    "changeRecord": null,
+    "latestRun": null,
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": "1ad9fa9b2959290e26c8278415c7c5413acf3d48",
+    "implementationCommit": null
+  },
+  "verification": {
+    "requiredHarnessTasks": [
+      "protocol",
+      "scheduler-test"
+    ],
+    "requiredTestClasses": []
+  },
+  "execution": {
+    "revision": 1,
+    "strategy": "parallel",
+    "maxWorkers": 3,
+    "maxDepth": 2,
+    "approval": {
+      "mode": "INHERIT_FEATURE_PLAN",
+      "scopeRevision": 1,
+      "inheritToDescendants": true
+    },
+    "tasks": [
+      {
+        "id": "architecture-join",
+        "kind": "join",
+        "role": "architecture",
+        "parentTask": null,
+        "dependsOn": [
+          "research-compatibility",
+          "research-dag",
+          "research-scheduler"
+        ],
+        "readScopes": [
+          "docs/harness/**",
+          "scripts/**"
+        ],
+        "writeScopes": [],
+        "status": "SUCCEEDED",
+        "attempt": 1,
+        "maxAttempts": 1,
+        "required": true,
+        "approvalMode": "INHERIT",
+        "output": {
+          "summary": "三路只读研究已汇入 Feature Spec 与 Architecture Note"
+        }
+      },
+      {
+        "id": "research-compatibility",
+        "kind": "task",
+        "role": "architecture",
+        "parentTask": "architecture-join",
+        "dependsOn": [],
+        "readScopes": [
+          "docs/harness/**"
+        ],
+        "writeScopes": [],
+        "status": "SUCCEEDED",
+        "attempt": 1,
+        "maxAttempts": 1,
+        "required": true,
+        "approvalMode": "INHERIT",
+        "output": {
+          "summary": "收敛 Profile、证据精简、角色与 v1 兼容约束"
+        }
+      },
+      {
+        "id": "research-dag",
+        "kind": "task",
+        "role": "architecture",
+        "parentTask": "architecture-join",
+        "dependsOn": [],
+        "readScopes": [
+          "docs/harness/**"
+        ],
+        "writeScopes": [],
+        "status": "SUCCEEDED",
+        "attempt": 1,
+        "maxAttempts": 1,
+        "required": true,
+        "approvalMode": "INHERIT",
+        "output": {
+          "summary": "收敛 v2 DAG Schema、授权继承与边界校验"
+        }
+      },
+      {
+        "id": "research-scheduler",
+        "kind": "task",
+        "role": "architecture",
+        "parentTask": "architecture-join",
+        "dependsOn": [],
+        "readScopes": [
+          "scripts/**"
+        ],
+        "writeScopes": [],
+        "status": "SUCCEEDED",
+        "attempt": 1,
+        "maxAttempts": 1,
+        "required": true,
+        "approvalMode": "INHERIT",
+        "output": {
+          "summary": "收敛确定性 Wave、关键路径、冲突和局部重试算法"
+        }
+      },
+      {
+        "id": "implement-docs",
+        "kind": "task",
+        "role": "harness-maintainer",
+        "parentTask": null,
+        "dependsOn": [
+          "architecture-join"
+        ],
+        "readScopes": [
+          "docs/harness/**"
+        ],
+        "writeScopes": [
+          "docs/harness/**"
+        ],
+        "status": "SUCCEEDED",
+        "attempt": 1,
+        "maxAttempts": 2,
+        "required": true,
+        "approvalMode": "INHERIT",
+        "output": {
+          "summary": "Profile、DAG、角色、授权、Gate Evidence 与 Review Contract 已落地"
+        }
+      },
+      {
+        "id": "implement-scheduler",
+        "kind": "task",
+        "role": "harness-maintainer",
+        "parentTask": null,
+        "dependsOn": [
+          "architecture-join"
+        ],
+        "readScopes": [
+          "scripts/**"
+        ],
+        "writeScopes": [
+          "scripts/**"
+        ],
+        "status": "SUCCEEDED",
+        "attempt": 1,
+        "maxAttempts": 2,
+        "required": true,
+        "approvalMode": "INHERIT",
+        "output": {
+          "summary": "调度器、Shell 接口和 19 个单元测试已实现"
+        }
+      },
+      {
+        "id": "integration",
+        "kind": "task",
+        "role": "workflow-coordinator",
+        "parentTask": null,
+        "dependsOn": [
+          "implement-docs",
+          "implement-scheduler"
+        ],
+        "readScopes": [
+          "docs/harness/**",
+          "scripts/**"
+        ],
+        "writeScopes": [
+          "docs/harness/features/harness-parallel-scheduling-v1.json"
+        ],
+        "status": "SUCCEEDED",
+        "attempt": 1,
+        "maxAttempts": 1,
+        "required": true,
+        "approvalMode": "INHERIT",
+        "output": {
+          "summary": "文档、模板、调度器、Shell 接口和测试已完成主线程集成"
+        }
+      }
+    ]
+  },
+  "blockers": []
+}

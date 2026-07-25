@@ -1,0 +1,569 @@
+#!/usr/bin/env python3
+"""Validate Harness manifests and produce deterministic, side-effect-free task waves."""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import re
+import sys
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+
+PROFILES = {"FAST", "LIGHTWEIGHT", "FULL"}
+STRATEGIES = {"serial", "parallel"}
+STATUSES = {"PENDING", "RUNNING", "SUCCEEDED", "FAILED", "BLOCKED", "SKIPPED"}
+TERMINAL = {"SUCCEEDED", "FAILED", "BLOCKED", "SKIPPED"}
+SUCCESSFUL = {"SUCCEEDED", "SKIPPED"}
+KINDS = {"task", "join"}
+APPROVAL_MODES = {"INHERIT", "EXPLICIT_REQUIRED"}
+TASK_ID_PATTERN = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
+FEATURE_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?$")
+REQUIRED_MANIFEST_KEYS = {
+    "schemaVersion",
+    "featureId",
+    "revision",
+    "status",
+    "previousStatus",
+    "currentRole",
+    "artifacts",
+    "provenance",
+    "verification",
+    "blockers",
+}
+ROLE_IDS = {
+    "workflow-coordinator",
+    "product-planner",
+    "architecture",
+    "change-planner",
+    "change-executor",
+    "standards-curator",
+    "test-designer",
+    "implementation",
+    "integration",
+    "harness-maintainer",
+    "harness-runner",
+    "review",
+    "knowledge-curator",
+}
+PROFILE_REQUIRED_ARTIFACTS = {
+    "FULL": ("request", "spec", "testPlan"),
+    "LIGHTWEIGHT": ("changeSpec",),
+    "FAST": ("changeRecord",),
+}
+
+
+class HarnessError(ValueError):
+    pass
+
+
+def required_artifacts_for_profile(profile: str) -> tuple[str, ...]:
+    try:
+        return PROFILE_REQUIRED_ARTIFACTS[profile]
+    except KeyError as error:
+        raise HarnessError(f"Invalid workflowProfile: {profile}") from error
+
+
+def _error(path: Path | None, message: str) -> HarnessError:
+    prefix = f"Invalid execution DAG in {path}: " if path else "Invalid execution DAG: "
+    return HarnessError(prefix + message)
+
+
+def _as_int(value: Any, name: str, path: Path | None) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise _error(path, f"{name} must be an integer")
+    return value
+
+
+def _validate_scope(scope: Any, task_id: str, path: Path | None) -> str:
+    if not isinstance(scope, str) or not scope:
+        raise _error(path, f"task '{task_id}' has unsafe scope {scope!r}")
+    if "\\" in scope or scope.startswith("/") or "\0" in scope:
+        raise _error(path, f"task '{task_id}' has unsafe scope '{scope}'")
+    if any(char in scope for char in "?["):
+        raise _error(path, f"task '{task_id}' has unsafe scope '{scope}'")
+    if "*" in scope and (not scope.endswith("/**") or "*" in scope[:-3]):
+        raise _error(path, f"task '{task_id}' has unsafe scope '{scope}'")
+    base = scope[:-3] if scope.endswith("/**") else scope
+    parts = PurePosixPath(base).parts
+    if not base or base == "." or ".." in parts:
+        raise _error(path, f"task '{task_id}' has unsafe scope '{scope}'")
+    return scope.rstrip("/")
+
+
+def _scope_parts(scope: str) -> tuple[tuple[str, ...], bool]:
+    directory = scope.endswith("/**")
+    raw = scope[:-3] if directory else scope
+    return PurePosixPath(raw).parts, directory
+
+
+def scopes_overlap(left: str, right: str) -> bool:
+    left_parts, left_dir = _scope_parts(left)
+    right_parts, right_dir = _scope_parts(right)
+    if not left_dir and not right_dir:
+        return left_parts == right_parts
+    if left_dir and right_dir:
+        return (
+            left_parts[: len(right_parts)] == right_parts
+            or right_parts[: len(left_parts)] == left_parts
+        )
+    directory_parts, file_parts = (left_parts, right_parts) if left_dir else (right_parts, left_parts)
+    return file_parts[: len(directory_parts)] == directory_parts
+
+
+def _scope_is_subset(child: str, parent: str) -> bool:
+    child_parts, child_dir = _scope_parts(child)
+    parent_parts, parent_dir = _scope_parts(parent)
+    if parent_dir:
+        return child_parts[: len(parent_parts)] == parent_parts
+    return not child_dir and child_parts == parent_parts
+
+
+def _find_cycle(nodes: list[str], edges: dict[str, list[str]]) -> list[str] | None:
+    state: dict[str, int] = {}
+    stack: list[str] = []
+
+    def visit(node: str) -> list[str] | None:
+        state[node] = 1
+        stack.append(node)
+        for neighbor in sorted(edges[node]):
+            if state.get(neighbor, 0) == 0:
+                found = visit(neighbor)
+                if found:
+                    return found
+            elif state.get(neighbor) == 1:
+                index = stack.index(neighbor)
+                return stack[index:] + [neighbor]
+        stack.pop()
+        state[node] = 2
+        return None
+
+    for node in sorted(nodes):
+        if state.get(node, 0) == 0:
+            found = visit(node)
+            if found:
+                return found
+    return None
+
+
+def _reachable(start: str, target: str, dependencies: dict[str, list[str]]) -> bool:
+    pending = list(dependencies[start])
+    seen: set[str] = set()
+    while pending:
+        node = pending.pop()
+        if node == target:
+            return True
+        if node not in seen:
+            seen.add(node)
+            pending.extend(dependencies[node])
+    return False
+
+
+def _tasks_conflict(left: dict[str, Any], right: dict[str, Any]) -> tuple[str, str] | None:
+    comparisons = [
+        (left["writeScopes"], right["writeScopes"]),
+        (left["writeScopes"], right["readScopes"]),
+        (left["readScopes"], right["writeScopes"]),
+    ]
+    for left_scopes, right_scopes in comparisons:
+        for left_scope in left_scopes:
+            for right_scope in right_scopes:
+                if scopes_overlap(left_scope, right_scope):
+                    return left_scope, right_scope
+    return None
+
+
+def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dict[str, Any]:
+    missing = sorted(REQUIRED_MANIFEST_KEYS.difference(manifest))
+    if missing:
+        raise HarnessError(
+            f"Feature Manifest {path or '<memory>'} is missing required keys: {', '.join(missing)}"
+        )
+    schema_version = manifest.get("schemaVersion")
+    if schema_version == 1:
+        if "workflowProfile" in manifest or "execution" in manifest:
+            raise _error(path, "schemaVersion 1 cannot declare workflowProfile or execution")
+        normalized = copy.deepcopy(manifest)
+        normalized["workflowProfile"] = "FULL"
+        normalized["execution"] = None
+        return normalized
+    if schema_version != 2:
+        raise _error(path, f"unsupported schemaVersion {schema_version!r}")
+
+    normalized = copy.deepcopy(manifest)
+    profile = normalized.setdefault("workflowProfile", "FULL")
+    if profile not in PROFILES:
+        raise _error(path, f"invalid workflowProfile '{profile}'")
+    execution = normalized.get("execution")
+    if execution is None:
+        return normalized
+    if not isinstance(execution, dict):
+        raise _error(path, "execution must be an object")
+
+    strategy = execution.get("strategy", "parallel")
+    if strategy not in STRATEGIES:
+        raise _error(path, f"invalid strategy '{strategy}'")
+    max_workers = _as_int(execution.get("maxWorkers", 3), "maxWorkers", path)
+    if not 1 <= max_workers <= 3:
+        raise _error(path, f"maxWorkers {max_workers} is outside 1..3")
+    max_depth = _as_int(execution.get("maxDepth", 2), "maxDepth", path)
+    if not 0 <= max_depth <= 2:
+        raise _error(path, f"maxDepth {max_depth} is outside 0..2")
+    execution.setdefault("revision", 1)
+    execution["strategy"] = strategy
+    execution["maxWorkers"] = max_workers
+    execution["maxDepth"] = max_depth
+
+    approval = execution.get("approval")
+    if not isinstance(approval, dict):
+        raise _error(path, "execution.approval must be an object")
+    if approval.get("mode") != "INHERIT_FEATURE_PLAN":
+        raise _error(path, "approval mode must be INHERIT_FEATURE_PLAN")
+    if approval.get("scopeRevision") != manifest.get("revision"):
+        raise _error(path, "approval scopeRevision must match Feature revision")
+    if approval.get("inheritToDescendants") is not True:
+        raise _error(path, "approval inheritToDescendants must be true")
+
+    tasks = execution.get("tasks")
+    if not isinstance(tasks, list):
+        raise _error(path, "execution.tasks must be an array")
+    by_id: dict[str, dict[str, Any]] = {}
+    for raw_task in tasks:
+        if not isinstance(raw_task, dict):
+            raise _error(path, "each task must be an object")
+        task_id = raw_task.get("id")
+        if not isinstance(task_id, str) or not TASK_ID_PATTERN.fullmatch(task_id):
+            raise _error(path, f"invalid task id {task_id!r}")
+        if task_id in by_id:
+            raise _error(path, f"duplicate task id '{task_id}'")
+        task_value = raw_task
+        if task_value.get("kind", "task") not in KINDS:
+            raise _error(path, f"task '{task_id}' has invalid kind")
+        if task_value.get("role") not in ROLE_IDS:
+            raise _error(path, f"task '{task_id}' has unknown role '{task_value.get('role')}'")
+        status = task_value.get("status")
+        if status not in STATUSES:
+            raise _error(path, f"task '{task_id}' has invalid status '{status}'; READY is derived")
+        attempt = _as_int(task_value.get("attempt"), f"task '{task_id}' attempt", path)
+        max_attempts = _as_int(
+            task_value.get("maxAttempts"), f"task '{task_id}' maxAttempts", path
+        )
+        if max_attempts < 1 or not 0 <= attempt <= max_attempts:
+            raise _error(path, f"task '{task_id}' has invalid attempt range")
+        if task_value.get("approvalMode") not in APPROVAL_MODES:
+            raise _error(path, f"task '{task_id}' has invalid approvalMode")
+        if not isinstance(task_value.get("required"), bool):
+            raise _error(path, f"task '{task_id}' required must be boolean")
+        for key in ("dependsOn", "readScopes", "writeScopes"):
+            if not isinstance(task_value.get(key), list):
+                raise _error(path, f"task '{task_id}' {key} must be an array")
+        task_value["readScopes"] = [
+            _validate_scope(scope, task_id, path) for scope in task_value["readScopes"]
+        ]
+        task_value["writeScopes"] = [
+            _validate_scope(scope, task_id, path) for scope in task_value["writeScopes"]
+        ]
+        if status in TERMINAL:
+            output = task_value.get("output")
+            if not isinstance(output, dict) or not output:
+                raise _error(path, f"completed task '{task_id}' has no output")
+            if status == "SKIPPED" and not output.get("reason"):
+                raise _error(path, f"task '{task_id}' has no skip reason")
+        by_id[task_id] = task_value
+
+    dependencies: dict[str, list[str]] = {}
+    parents: dict[str, list[str]] = {}
+    for task_id, task_value in by_id.items():
+        dependency_ids = task_value["dependsOn"]
+        if len(set(dependency_ids)) != len(dependency_ids):
+            raise _error(path, f"task '{task_id}' repeats a dependency")
+        for dependency in dependency_ids:
+            if dependency == task_id:
+                raise _error(path, f"task '{task_id}' cannot depend on itself")
+            if dependency not in by_id:
+                raise _error(path, f"task '{task_id}' depends on unknown task '{dependency}'")
+        dependencies[task_id] = dependency_ids
+        parent = task_value.get("parentTask")
+        if parent == task_id:
+            raise _error(path, f"task '{task_id}' cannot be its own parent")
+        if parent is not None and parent not in by_id:
+            raise _error(path, f"task '{task_id}' has unknown parent '{parent}'")
+        parents[task_id] = [parent] if parent is not None else []
+
+    dependency_cycle = _find_cycle(list(by_id), dependencies)
+    if dependency_cycle:
+        raise _error(path, f"dependency cycle: {' -> '.join(dependency_cycle)}")
+    parent_cycle = _find_cycle(list(by_id), parents)
+    if parent_cycle:
+        raise _error(path, f"parent cycle: {' -> '.join(parent_cycle)}")
+
+    depths: dict[str, int] = {}
+
+    def task_depth(task_id: str) -> int:
+        if task_id not in depths:
+            parent = by_id[task_id].get("parentTask")
+            depths[task_id] = 1 if parent is None else task_depth(parent) + 1
+        return depths[task_id]
+
+    for task_id, task_value in by_id.items():
+        depth = task_depth(task_id)
+        if depth > max_depth:
+            raise _error(path, f"task '{task_id}' depth {depth} exceeds maxDepth {max_depth}")
+        parent_id = task_value.get("parentTask")
+        if parent_id is not None:
+            parent = by_id[parent_id]
+            for scope_type in ("readScopes", "writeScopes"):
+                for child_scope in task_value[scope_type]:
+                    if not any(
+                        _scope_is_subset(child_scope, parent_scope)
+                        for parent_scope in parent[scope_type]
+                    ):
+                        raise _error(
+                            path,
+                            f"task '{task_id}' {scope_type} scope '{child_scope}' is outside parent",
+                        )
+
+    for task_id, task_value in by_id.items():
+        if task_value.get("kind", "task") == "join":
+            children = sorted(
+                child_id
+                for child_id, child in by_id.items()
+                if child.get("parentTask") == task_id
+            )
+            missing_children = sorted(set(children).difference(task_value["dependsOn"]))
+            if missing_children:
+                raise _error(
+                    path,
+                    f"join '{task_id}' does not depend on child '{missing_children[0]}'",
+                )
+
+    task_ids = sorted(by_id)
+    for index, left_id in enumerate(task_ids):
+        for right_id in task_ids[index + 1 :]:
+            if _reachable(left_id, right_id, dependencies) or _reachable(
+                right_id, left_id, dependencies
+            ):
+                continue
+            conflict = _tasks_conflict(by_id[left_id], by_id[right_id])
+            if conflict:
+                raise _error(
+                    path,
+                    f"unordered tasks '{left_id}' and '{right_id}' have conflicting scopes "
+                    f"'{conflict[0]}' and '{conflict[1]}'",
+                )
+
+    running_count = sum(task["status"] == "RUNNING" for task in by_id.values())
+    if running_count > max_workers:
+        raise _error(path, f"RUNNING task count {running_count} exceeds maxWorkers {max_workers}")
+    return normalized
+
+
+def _critical_paths(tasks: dict[str, dict[str, Any]]) -> dict[str, int]:
+    downstream: dict[str, list[str]] = {task_id: [] for task_id in tasks}
+    for task_id, task_value in tasks.items():
+        for dependency in task_value["dependsOn"]:
+            downstream[dependency].append(task_id)
+    memo: dict[str, int] = {}
+
+    def length(task_id: str) -> int:
+        if task_id not in memo:
+            memo[task_id] = 1 + max(
+                (length(child) for child in downstream[task_id]),
+                default=0,
+            )
+        return memo[task_id]
+
+    return {task_id: length(task_id) for task_id in tasks}
+
+
+def schedule_manifest(
+    manifest: dict[str, Any], path: Path | None = None, runtime_workers: int = 3
+) -> dict[str, Any]:
+    normalized = validate_manifest(manifest, path)
+    base = {
+        "featureId": normalized["featureId"],
+        "workflowProfile": normalized["workflowProfile"],
+    }
+    execution = normalized.get("execution")
+    if execution is None:
+        return {
+            **base,
+            "strategy": "legacy-sequential",
+            "outcome": "NO_EXECUTION_PLAN",
+            "wave": [],
+            "waiting": [],
+            "complete": False,
+        }
+
+    tasks = {task["id"]: task for task in execution["tasks"]}
+    effective_workers = min(execution["maxWorkers"], max(1, runtime_workers))
+    if execution["strategy"] == "serial":
+        effective_workers = 1
+    running = [task for task in tasks.values() if task["status"] == "RUNNING"]
+    available_slots = max(0, effective_workers - len(running))
+    critical_paths = _critical_paths(tasks)
+    candidates: list[tuple[dict[str, Any], str, str]] = []
+    waiting: list[dict[str, str]] = []
+
+    for task_id in sorted(tasks):
+        task_value = tasks[task_id]
+        status = task_value["status"]
+        if status in {"RUNNING", "SUCCEEDED", "SKIPPED"}:
+            continue
+        if task_value["approvalMode"] == "EXPLICIT_REQUIRED":
+            waiting.append({"taskId": task_id, "reason": "EXPLICIT_APPROVAL_REQUIRED"})
+            continue
+        if status == "FAILED":
+            if task_value["attempt"] < task_value["maxAttempts"]:
+                candidates.append((task_value, "RETRY", "RUN"))
+            else:
+                waiting.append({"taskId": task_id, "reason": "RETRIES_EXHAUSTED"})
+            continue
+        if status == "BLOCKED":
+            waiting.append({"taskId": task_id, "reason": "BLOCKED"})
+            continue
+
+        dependencies = [tasks[dependency] for dependency in task_value["dependsOn"]]
+        if task_value.get("kind", "task") == "join":
+            if all(dependency["status"] in TERMINAL for dependency in dependencies):
+                blocked_hint = any(
+                    dependency["required"] and dependency["status"] not in SUCCESSFUL
+                    for dependency in dependencies
+                )
+                candidates.append(
+                    (task_value, "START", "BLOCKED" if blocked_hint else "RUN")
+                )
+            else:
+                waiting.append({"taskId": task_id, "reason": "WAITING_FOR_TERMINAL_CHILDREN"})
+        elif all(dependency["status"] in SUCCESSFUL for dependency in dependencies):
+            candidates.append((task_value, "START", "RUN"))
+        else:
+            waiting.append({"taskId": task_id, "reason": "WAITING_FOR_DEPENDENCIES"})
+
+    candidates.sort(key=lambda item: (-critical_paths[item[0]["id"]], item[0]["id"]))
+    selected: list[tuple[dict[str, Any], str, str]] = []
+    for candidate in candidates:
+        task_value = candidate[0]
+        conflicts_running = any(_tasks_conflict(task_value, active) for active in running)
+        conflicts_wave = any(_tasks_conflict(task_value, chosen[0]) for chosen in selected)
+        if conflicts_running or conflicts_wave:
+            waiting.append({"taskId": task_value["id"], "reason": "SCOPE_CONFLICT"})
+            continue
+        if len(selected) >= available_slots:
+            waiting.append({"taskId": task_value["id"], "reason": "NO_AVAILABLE_SLOT"})
+            continue
+        selected.append(candidate)
+
+    wave = [
+        {
+            "taskId": task_value["id"],
+            "action": action,
+            "role": task_value["role"],
+            "depth": _delegation_depth(task_value["id"], tasks),
+            "criticalPath": critical_paths[task_value["id"]],
+            "outcomeHint": outcome_hint,
+        }
+        for task_value, action, outcome_hint in selected
+    ]
+    complete = bool(tasks) and all(
+        task_value["status"] in SUCCESSFUL for task_value in tasks.values()
+    )
+    if complete:
+        outcome = "COMPLETE"
+    elif wave:
+        outcome = "READY"
+    elif running:
+        outcome = "RUNNING"
+    else:
+        outcome = "BLOCKED"
+    return {
+        **base,
+        "strategy": execution["strategy"],
+        "maxWorkers": effective_workers,
+        "activeWorkers": len(running),
+        "availableSlots": available_slots,
+        "outcome": outcome,
+        "wave": wave,
+        "waiting": sorted(waiting, key=lambda item: item["taskId"]),
+        "complete": complete,
+    }
+
+
+def _delegation_depth(task_id: str, tasks: dict[str, dict[str, Any]]) -> int:
+    depth = 1
+    parent = tasks[task_id].get("parentTask")
+    while parent is not None:
+        depth += 1
+        parent = tasks[parent].get("parentTask")
+    return depth
+
+
+def load_manifest(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise HarnessError(f"Invalid Feature Manifest {path}: {error}") from error
+    if not isinstance(value, dict):
+        raise HarnessError(f"Invalid Feature Manifest {path}: root must be an object")
+    return value
+
+
+def validate_all(directory: Path) -> None:
+    paths = sorted(directory.glob("*.json"))
+    if not paths:
+        raise HarnessError(f"No Feature Manifest found in {directory}")
+    for path in paths:
+        validate_manifest(load_manifest(path), path)
+    roles_path = directory.parent / "roles.md"
+    if roles_path.is_file():
+        role_ids = set(
+            re.findall(
+                r"^Stable Role ID: `([a-z][a-z0-9-]*)`$",
+                roles_path.read_text(encoding="utf-8"),
+                flags=re.MULTILINE,
+            )
+        )
+        if role_ids != ROLE_IDS:
+            missing = sorted(ROLE_IDS.difference(role_ids))
+            unknown = sorted(role_ids.difference(ROLE_IDS))
+            details = []
+            if missing:
+                details.append(f"missing documented roles: {', '.join(missing)}")
+            if unknown:
+                details.append(f"unknown documented roles: {', '.join(unknown)}")
+            raise HarnessError(f"Role catalog mismatch in {roles_path}: {'; '.join(details)}")
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    validate_parser = subparsers.add_parser("validate-all")
+    validate_parser.add_argument("directory", type=Path)
+    schedule_parser = subparsers.add_parser("schedule")
+    schedule_parser.add_argument("manifest", type=Path)
+    schedule_parser.add_argument("--runtime-workers", type=int, default=3)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    arguments = _parser().parse_args(argv)
+    try:
+        if arguments.command == "validate-all":
+            validate_all(arguments.directory)
+            return 0
+        result = schedule_manifest(
+            load_manifest(arguments.manifest),
+            arguments.manifest,
+            arguments.runtime_workers,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=False))
+        return 0
+    except HarnessError as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

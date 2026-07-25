@@ -1,0 +1,344 @@
+import copy
+import importlib.util
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+MODULE_PATH = ROOT / "scripts" / "harness_scheduler.py"
+SPEC = importlib.util.spec_from_file_location("harness_scheduler", MODULE_PATH)
+scheduler = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader is not None
+SPEC.loader.exec_module(scheduler)
+
+
+def task(task_id, **overrides):
+    value = {
+        "id": task_id,
+        "kind": "task",
+        "role": "architecture",
+        "parentTask": None,
+        "dependsOn": [],
+        "readScopes": [],
+        "writeScopes": [],
+        "status": "PENDING",
+        "attempt": 0,
+        "maxAttempts": 1,
+        "required": True,
+        "approvalMode": "INHERIT",
+        "output": None,
+    }
+    value.update(overrides)
+    return value
+
+
+def manifest(tasks=None, **execution_overrides):
+    execution = {
+        "revision": 1,
+        "strategy": "parallel",
+        "maxWorkers": 3,
+        "maxDepth": 2,
+        "approval": {
+            "mode": "INHERIT_FEATURE_PLAN",
+            "scopeRevision": 1,
+            "inheritToDescendants": True,
+        },
+        "tasks": tasks or [],
+    }
+    execution.update(execution_overrides)
+    return {
+        "schemaVersion": 2,
+        "featureId": "scheduler-test-v1",
+        "revision": 1,
+        "status": "SPEC_READY",
+        "previousStatus": "REQUEST_READY",
+        "currentRole": "workflow-coordinator",
+        "artifacts": {},
+        "provenance": {},
+        "verification": {},
+        "blockers": [],
+        "workflowProfile": "FULL",
+        "execution": execution,
+    }
+
+
+class ValidationTest(unittest.TestCase):
+    def assert_invalid(self, value, fragment):
+        with self.assertRaisesRegex(scheduler.HarnessError, fragment):
+            scheduler.validate_manifest(value, Path("fixture.json"))
+
+    def test_legacy_v1_is_accepted_without_migration(self):
+        value = {
+            "schemaVersion": 1,
+            "featureId": "legacy-v1",
+            "revision": 1,
+            "status": "DONE",
+            "previousStatus": "APPROVED",
+            "currentRole": "workflow-coordinator",
+            "artifacts": {},
+            "provenance": {},
+            "verification": {},
+            "blockers": [],
+        }
+        normalized = scheduler.validate_manifest(value, Path("legacy.json"))
+        self.assertEqual("FULL", normalized["workflowProfile"])
+        self.assertIsNone(normalized["execution"])
+        self.assertEqual("NO_EXECUTION_PLAN", scheduler.schedule_manifest(value)["outcome"])
+
+    def test_v1_rejects_v2_fields_and_v2_defaults_full(self):
+        value = manifest([])
+        del value["workflowProfile"]
+        self.assertEqual("FULL", scheduler.validate_manifest(value)["workflowProfile"])
+        value["schemaVersion"] = 1
+        self.assert_invalid(value, "schemaVersion 1 cannot declare")
+
+    def test_rejects_invalid_enums_and_ranges(self):
+        cases = [
+            ({"workflowProfile": "TURBO"}, "workflowProfile"),
+            ({"strategy": "random"}, "strategy"),
+            ({"maxWorkers": 0}, "maxWorkers"),
+            ({"maxDepth": 3}, "maxDepth"),
+        ]
+        for override, fragment in cases:
+            with self.subTest(override=override):
+                value = manifest([])
+                if "workflowProfile" in override:
+                    value.update(override)
+                else:
+                    value["execution"].update(override)
+                self.assert_invalid(value, fragment)
+
+        self.assert_invalid(manifest([task("x", status="READY")]), "invalid status")
+        self.assert_invalid(manifest([task("x", attempt=2, maxAttempts=1)]), "attempt")
+
+    def test_rejects_bad_references_and_duplicate_ids(self):
+        self.assert_invalid(manifest([task("x"), task("x")]), "duplicate task id")
+        self.assert_invalid(manifest([task("x", dependsOn=["x"])]), "cannot depend on itself")
+        self.assert_invalid(manifest([task("x", dependsOn=["missing"])]), "unknown task")
+        self.assert_invalid(manifest([task("x", parentTask="missing")]), "unknown parent")
+
+    def test_rejects_dependency_and_parent_cycles(self):
+        self.assert_invalid(
+            manifest([task("a", dependsOn=["b"]), task("b", dependsOn=["a"])]),
+            "dependency cycle",
+        )
+        self.assert_invalid(
+            manifest([task("a", parentTask="b"), task("b", parentTask="a")]),
+            "parent cycle",
+        )
+
+    def test_enforces_delegation_depth_and_parent_scope(self):
+        valid = manifest(
+            [
+                task("root", readScopes=["docs/**"]),
+                task("child", parentTask="root", readScopes=["docs/harness/**"]),
+            ]
+        )
+        scheduler.validate_manifest(valid)
+        invalid_depth = manifest(
+            [
+                task("a", readScopes=["docs/**"]),
+                task("b", parentTask="a", readScopes=["docs/**"]),
+                task("c", parentTask="b", readScopes=["docs/**"]),
+            ]
+        )
+        self.assert_invalid(invalid_depth, "exceeds maxDepth")
+        invalid_scope = manifest(
+            [
+                task("a", readScopes=["docs/harness/**"]),
+                task("b", parentTask="a", readScopes=["app/**"]),
+            ]
+        )
+        self.assert_invalid(invalid_scope, "outside parent")
+
+    def test_rejects_unsafe_and_unordered_conflicting_scopes(self):
+        self.assert_invalid(manifest([task("x", readScopes=["../app"])]), "unsafe scope")
+        self.assert_invalid(
+            manifest(
+                [
+                    task("a", writeScopes=["docs/harness/**"]),
+                    task("b", writeScopes=["docs/harness/specs/a.md"]),
+                ]
+            ),
+            "conflicting scopes",
+        )
+        self.assert_invalid(
+            manifest(
+                [
+                    task("a", writeScopes=["scripts/a.py"]),
+                    task("b", readScopes=["scripts/a.py"]),
+                ]
+            ),
+            "conflicting scopes",
+        )
+
+    def test_allows_overlap_with_transitive_dependency(self):
+        value = manifest(
+            [
+                task("a", writeScopes=["scripts/**"]),
+                task("b", dependsOn=["a"], readScopes=["scripts/a.py"]),
+                task("c", dependsOn=["b"], writeScopes=["scripts/c.py"]),
+            ]
+        )
+        scheduler.validate_manifest(value)
+
+    def test_join_must_cover_direct_children(self):
+        value = manifest(
+            [
+                task("join", kind="join"),
+                task("child", parentTask="join"),
+            ]
+        )
+        self.assert_invalid(value, "does not depend on child")
+
+    def test_terminal_task_requires_output_and_skip_reason(self):
+        self.assert_invalid(manifest([task("x", status="SUCCEEDED")]), "has no output")
+        self.assert_invalid(
+            manifest([task("x", status="SKIPPED", output={"summary": "n/a"})]),
+            "skip reason",
+        )
+
+    def test_approval_revision_must_match(self):
+        value = manifest([])
+        value["execution"]["approval"]["scopeRevision"] = 2
+        self.assert_invalid(value, "scopeRevision")
+
+    def test_profile_artifact_requirements(self):
+        self.assertEqual(
+            ("request", "spec", "testPlan"),
+            scheduler.required_artifacts_for_profile("FULL"),
+        )
+        self.assertEqual(("changeSpec",), scheduler.required_artifacts_for_profile("LIGHTWEIGHT"))
+        self.assertEqual(("changeRecord",), scheduler.required_artifacts_for_profile("FAST"))
+
+    def test_role_catalog_matches_validator(self):
+        role_ids = set(
+            scheduler.re.findall(
+                r"^Stable Role ID: `([a-z][a-z0-9-]*)`$",
+                (ROOT / "docs/harness/roles.md").read_text(encoding="utf-8"),
+                flags=scheduler.re.MULTILINE,
+            )
+        )
+        self.assertEqual(scheduler.ROLE_IDS, role_ids)
+
+
+class SchedulingTest(unittest.TestCase):
+    def test_independent_tasks_share_wave_and_serial_uses_one_slot(self):
+        value = manifest([task("a"), task("b")])
+        self.assertEqual(["a", "b"], [item["taskId"] for item in scheduler.schedule_manifest(value)["wave"]])
+        value["execution"]["strategy"] = "serial"
+        self.assertEqual(["a"], [item["taskId"] for item in scheduler.schedule_manifest(value)["wave"]])
+
+    def test_running_tasks_consume_global_slots(self):
+        value = manifest(
+            [
+                task("running", status="RUNNING"),
+                task("a"),
+                task("b"),
+                task("c"),
+            ]
+        )
+        result = scheduler.schedule_manifest(value)
+        self.assertEqual(2, result["availableSlots"])
+        self.assertEqual(2, len(result["wave"]))
+
+    def test_critical_path_then_id_order_is_deterministic(self):
+        value = manifest(
+            [
+                task("a"),
+                task("b"),
+                task("c"),
+                task("d", dependsOn=["c"]),
+                task("e", dependsOn=["d"]),
+            ],
+            maxWorkers=2,
+        )
+        self.assertEqual(["c", "a"], [item["taskId"] for item in scheduler.schedule_manifest(value)["wave"]])
+
+    def test_retry_is_local_and_exhausted_branch_blocks_only_downstream(self):
+        retrying = manifest(
+            [
+                task("ok", status="SUCCEEDED", output={"summary": "done"}),
+                task("failed", status="FAILED", attempt=1, maxAttempts=2, output={"summary": "bad"}),
+            ]
+        )
+        wave = scheduler.schedule_manifest(retrying)["wave"]
+        self.assertEqual([("failed", "RETRY")], [(item["taskId"], item["action"]) for item in wave])
+
+        exhausted = manifest(
+            [
+                task("failed", status="FAILED", attempt=1, maxAttempts=1, output={"summary": "bad"}),
+                task("downstream", dependsOn=["failed"]),
+                task("independent"),
+            ]
+        )
+        result = scheduler.schedule_manifest(exhausted)
+        self.assertEqual(["independent"], [item["taskId"] for item in result["wave"]])
+        self.assertIn("downstream", [item["taskId"] for item in result["waiting"]])
+
+    def test_join_waits_for_terminal_children_and_propagates_blocked_hint(self):
+        value = manifest(
+            [
+                task("join", kind="join", dependsOn=["a", "b"]),
+                task("a", parentTask="join", status="SUCCEEDED", output={"summary": "ok"}),
+                task("b", parentTask="join"),
+            ]
+        )
+        self.assertEqual(["b"], [item["taskId"] for item in scheduler.schedule_manifest(value)["wave"]])
+        value["execution"]["tasks"][2].update(
+            status="FAILED", attempt=1, maxAttempts=1, output={"summary": "bad"}
+        )
+        join_wave = scheduler.schedule_manifest(value)["wave"]
+        self.assertEqual("join", join_wave[0]["taskId"])
+        self.assertEqual("BLOCKED", join_wave[0]["outcomeHint"])
+
+    def test_complete(self):
+        value = manifest(
+            [
+                task("a", status="SUCCEEDED", output={"summary": "ok"}),
+                task("b", status="SKIPPED", output={"summary": "n/a", "reason": "not needed"}),
+            ]
+        )
+        self.assertEqual("COMPLETE", scheduler.schedule_manifest(value)["outcome"])
+
+
+class ShellIntegrationTest(unittest.TestCase):
+    def test_schedule_command_outputs_json(self):
+        result = subprocess.run(
+            ["bash", "scripts/harness.sh", "schedule", "harness-parallel-scheduling-v1"],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(
+            "harness-parallel-scheduling-v1",
+            json.loads(result.stdout)["featureId"],
+        )
+
+    def test_schedule_rejects_invalid_feature_id(self):
+        result = subprocess.run(
+            ["bash", "scripts/harness.sh", "schedule", "../bad"],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+        )
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("Invalid Feature ID", result.stderr)
+
+    def test_schedule_rejects_missing_manifest(self):
+        result = subprocess.run(
+            ["bash", "scripts/harness.sh", "schedule", "missing-feature-v1"],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+        )
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("Feature Manifest not found", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

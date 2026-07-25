@@ -1,8 +1,11 @@
-# Liora Android Code Review Checklist
+# Liora Code And Harness Review Checklist
 
 本清单是 `docs/harness/architecture/android-architecture.md` 的审查视图。Architecture
 Baseline 是规则事实源；本文件不重新定义规则。Review Report 必须覆盖所有适用类别，
 每个问题引用 Rule ID 和精确代码位置；不适用类别记录 `N/A` 及一句理由。
+
+Android 类别适用于产品代码 Diff；Harness Governance 类别适用于 `HARNESS.md`、
+`docs/harness/**` 和 Harness 脚本 Diff。一个 Review 可同时覆盖两类。
 
 ## Review Result Rules
 
@@ -85,12 +88,27 @@ Baseline 是规则事实源；本文件不重新定义规则。Review Report 必
 - [ ] `COROUTINE-006`：取消正常传播，框架异常不会泄漏到 UI。
 - [ ] `COROUTINE-007`：Coroutine 测试使用受控 Test Dispatcher 与 Test Scheduler。
 
+## Harness Governance
+
+- [ ] Manifest Schema 与 Profile 匹配；历史 v1 没有被批量迁移或加入 v2 字段。
+- [ ] `FAST` 没有承载源码行为、依赖/版本、权限/安全、持久数据、协议或治理变化。
+- [ ] Human Approval Envelope 覆盖实际目标、风险、读写 Scope 和外部动作。
+- [ ] Worker 权限是 Role、Task Scope 与 Approval Envelope 的交集；后代没有越权扩张。
+- [ ] DAG 无未知依赖、重复 ID、dependency/parent cycle 或超深递归。
+- [ ] 无依赖可达关系的 Task 不存在 write/write 或 write/read Scope 冲突。
+- [ ] `maxWorkers` 是全树共享限制，调度顺序确定，未制造假并行。
+- [ ] Join 覆盖所有直接子 Task；Required 失败没有被包装成成功。
+- [ ] Retry 只重跑失败分支，已成功独立分支没有被重复执行。
+- [ ] Task 结果已 fan-in 为 Gate 聚合证据，没有为每个 Agent 生成低价值文件。
+- [ ] Verify 和 Review 绑定唯一 Integration Commit；最终 Reviewer 未参与实现。
+- [ ] 多 Reviewer 的 P1/P2 Finding 没有被 Coordinator 降级或遗漏。
+
 ## Review Report Minimum Evidence
 
 Review Report 至少记录：
 
 1. 被审查 Feature Revision、Commit 和 Diff 范围。
-2. 上述六个类别的 `PASS`、`FINDING` 或 `N/A`。
+2. 上述 Android 六个类别与 Harness Governance 类别的 `PASS`、`FINDING` 或 `N/A`。
 3. 每个 Finding 的 Severity、Rule ID、文件与行号、影响和最小修复方向。
 4. 已批准例外所引用的 Feature Architecture Note。
 5. 最终结论 `APPROVED` 或 `CHANGES_REQUIRED`。

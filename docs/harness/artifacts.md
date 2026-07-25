@@ -1,7 +1,7 @@
 # Artifacts
 
-所有 Agent 交接都通过仓库文件和 Git Commit 完成。功能清单是控制面，Markdown
-文件是人类可读的内容面，Harness 命令和运行报告是执行证据。
+Feature Manifest 是控制面；Markdown 是人类可读内容面；Harness 命令和 Run/Review
+Report 是 Gate 证据。Harness v3 按 Gate 聚合持久证据，不按 Agent 数量生成文件。
 
 ## Directory Layout
 
@@ -10,6 +10,8 @@ HARNESS.md
 docs/harness/
   architecture/android-architecture.md
   architecture/<feature>.arch.md
+  changes/<feature>.change-spec.md
+  changes/<feature>.change-record.md
   features/<feature>.json
   requests/<feature>.md
   specs/<feature>.spec.md
@@ -20,42 +22,120 @@ docs/harness/
   decision-log.md
 ```
 
-## Feature Manifest
+`changes/` 按需创建。历史目录和报告不迁移、不删除。
 
-Feature Manifest 必须包含：
+## Feature Manifest Versions
 
-1. `schemaVersion`
-2. `featureId`
-3. `revision`
-4. `status`、`previousStatus` 和 `currentRole`
-5. 当前产物路径
-6. `baseCommit` 和 `implementationCommit`
-7. 必要 Harness 任务和测试类
+### Schema v1
 
-Feature Manifest 不保存长篇需求或审查内容。
+历史格式。不得声明 `workflowProfile` 或 `execution`，按 `FULL + legacy sequential`
+解释。模板升级不批量改写历史 Manifest。
+
+### Schema v2
+
+支持：
+
+- `workflowProfile: FULL | LIGHTWEIGHT | FAST`，缺省为 `FULL`；
+- Profile 对应的 Artifact 引用；
+- 可选的 `execution` DAG，缺省表示 Profile 串行 Gate 工作流。
+
+所有 Manifest 都必须保留身份、Revision、Feature 状态、当前 Role、产物引用、
+`baseCommit`、`implementationCommit`、验证选择器和 blockers。
+
+## Profile Artifacts
+
+| Profile | 规划产物 | 执行证据 | Review |
+| --- | --- | --- | --- |
+| `FULL` | Request、Spec、必要的 Architecture Note、Test Plan | 适用的 RED、Verification Run Report | 必须 |
+| `LIGHTWEIGHT` | Change Spec | Verification Run Report；适用时 RED | 必须 |
+| `FAST` | Change Record | Verification Run Report | 按 `reviewRequired` |
+
+### Change Spec
+
+合并 Request、Spec、Architecture 和 Test Plan，但不能省略它们提供的关键信息：意图、
+范围、非目标、设计、稳定规则 ID、测试映射、风险、回滚和 Approval Envelope。
+
+### Change Record
+
+证明 FAST 资格，记录精确 Diff Scope、风险、回滚、机械验证、Review 判定和最终结果。
+执行中一旦触发升级条件，Record 必须停止作为授权依据。
+
+## Execution DAG
+
+v2 `execution` 包含：
+
+```json
+{
+  "strategy": "parallel",
+  "maxWorkers": 3,
+  "maxDepth": 2,
+  "approval": {
+    "mode": "INHERIT_FEATURE_PLAN",
+    "scopeRevision": 1,
+    "inheritToDescendants": true
+  },
+  "tasks": []
+}
+```
+
+每个 Task 的最小结构：
+
+```json
+{
+  "id": "inspect-module-a",
+  "kind": "task",
+  "role": "implementation",
+  "parentTask": null,
+  "dependsOn": [],
+  "readScopes": ["feature/module-a/**"],
+  "writeScopes": ["feature/module-a/**"],
+  "status": "PENDING",
+  "attempt": 0,
+  "maxAttempts": 2,
+  "required": true,
+  "approvalMode": "INHERIT",
+  "output": null
+}
+```
+
+终态 `output` 是结构化对象，至少应包含 `summary`、`changedPaths`、`evidence` 和
+`blockers`；`SKIPPED` 还包含 `reason`。中间 Agent 输出由父级 fan-in，不另建 Markdown。
+
+## Gate Evidence
+
+必须持久化：
+
+1. 当前 Profile 的规划产物。
+2. 适用的 RED Run Report。
+3. 绑定 Integration Commit 的 Verification Run Report。
+4. 适用的独立 Review Report。
+5. 跨 Feature 仍有价值的 Architecture Note 或 Decision Log。
+
+默认不持久化：
+
+1. 每个 Agent 的调用提示、状态心跳或重复摘要。
+2. 已合并进 Gate 产物的中间研究笔记。
+3. 可由 Manifest、Git Diff 或 Run Report 重建的临时清单。
+
+中间结果若包含未解决假设、失败或安全风险，必须合并进当前 Gate 产物，不能随聊天消失。
 
 ## Identity And Versioning
 
-Feature ID 使用：
+Feature ID 使用 `<domain>-<feature>-v<n>`。需求语义变化时增加 Feature 版本；当前版本的
+Profile、Approval Envelope 或上游语义变化时增加 `revision`。Run 和 Review 使用不可复用
+ID，例如：
 
 ```text
-<domain>-<feature>-v<n>
-```
-
-需求语义变化时增加功能版本。当前版本内部产物变化时增加 `revision`。运行和审查使用
-不可复用的 ID，例如：
-
-```text
-family-task-v1.20260725T103000.run.md
-family-task-v1.20260725T110000.review.md
+family-task-v1.20260725T103000Z.run.md
+family-task-v1.20260725T110000Z.review.md
 ```
 
 ## Artifact Rules
 
-1. 上游产物路径保持稳定，修改后增加功能清单版本。
-2. 运行报告和审查报告不覆盖，只新增。
-3. 所有验证与审查绑定功能版本和 Git Commit。
-4. 失败结果也必须归档。
-5. 只有跨功能的重要技术选择进入决策日志。
-6. 特定 Agent 的入口文件只能指向 `HARNESS.md`，不得复制协议。
-7. Android Feature 和 Module 必须遵守项目级 `architecture/android-architecture.md`。
+1. 上游产物路径保持稳定；语义变化增加 Manifest Revision。
+2. Run/Review Report 只新增、不覆盖，失败结果也归档。
+3. RED、Verify 和 Review 绑定 Feature Revision 与 Git Commit。
+4. Worker 输出先汇入唯一 Integration Commit。
+5. 只有跨 Feature 的重要选择进入 Decision Log。
+6. Agent 入口文件只能指向 `HARNESS.md`，不得复制协议。
+7. Android Feature 和 Module 遵守 Architecture Baseline。
