@@ -23,6 +23,8 @@
     "implementationCommit": null
   },
   "verification": {
+    "uiChange": false,
+    "screenshotPlan": null,
     "requiredHarnessTasks": [
       "unit",
       "build"

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "featureId": "<feature>",
+  "deviceProfiles": [
+    {
+      "id": "compact-default",
+      "widthPx": 1080,
+      "heightPx": 2400,
+      "densityDpi": 420,
+      "fontScale": 1.0,
+      "locale": "zh-CN",
+      "coverageTags": ["compact"]
+    },
+    {
+      "id": "compact-large-font",
+      "widthPx": 1080,
+      "heightPx": 2400,
+      "densityDpi": 420,
+      "fontScale": 1.5,
+      "locale": "zh-CN",
+      "coverageTags": ["large-font"]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "example-default",
+      "description": "关键页面默认状态",
+      "deviceProfile": "compact-default",
+      "screenshot": "docs/harness/screenshots/<feature>/<run-id>/example-default.png",
+      "hierarchy": "docs/harness/screenshots/<feature>/<run-id>/example-default.xml",
+      "checks": [
+        {
+          "type": "withinViewport",
+          "viewIds": ["title", "primary_action"]
+        },
+        {
+          "type": "aligned",
+          "axis": "left",
+          "tolerancePx": 2,
+          "viewIds": ["title", "primary_action"]
+        },
+        {
+          "type": "noOverlap",
+          "viewIds": ["title", "primary_action"]
+        }
+      ]
+    },
+    {
+      "id": "example-large-font",
+      "description": "关键页面大字体状态",
+      "deviceProfile": "compact-large-font",
+      "screenshot": "docs/harness/screenshots/<feature>/<run-id>/example-large-font.png",
+      "hierarchy": "docs/harness/screenshots/<feature>/<run-id>/example-large-font.xml",
+      "checks": [
+        {
+          "type": "withinViewport",
+          "viewIds": ["title", "primary_action"]
+        },
+        {
+          "type": "noOverlap",
+          "viewIds": ["title", "primary_action"]
+        }
+      ]
+    }
+  ]
+}

@@ -101,6 +101,7 @@ HARNESS.md
 docs/harness/**
 scripts/harness.sh
 scripts/harness_scheduler.py
+scripts/screenshot_validator.py
 scripts/tests/**
 ```
 
@@ -137,9 +138,11 @@ Stable Role ID: `test-designer`
 
 ```text
 docs/harness/test-plans/<feature>.test.md
+docs/harness/screenshot-plans/<feature>.json
 ```
 
-只设计测试及规则映射，不写测试代码或产品实现。
+只设计测试及规则映射，不写测试代码或产品实现。UI Feature 同时输出 Screenshot Plan，
+声明设备 Profile、场景、证据路径与自动几何断言。
 
 ## Implementation Agent
 
@@ -173,10 +176,13 @@ Stable Role ID: `harness-runner`
 
 ```text
 docs/harness/runs/<feature>.<run-id>.run.md
+docs/harness/screenshots/<feature>/<run-id>/**
 ```
 
 不修改实现，不把失败包装成成功。单个 Gate 的多个命令和 Worker 结果合并到一份 Run
 Report，不为每个 Agent 另建报告。
+UI Feature 依据 Screenshot Plan 采集/归档 PNG 与 UIAutomator hierarchy，执行
+`screenshot-test`，并在 Run Report 中索引每个 Scenario。
 
 ## Review Agent
 
@@ -191,6 +197,7 @@ docs/harness/reviews/<feature>.<review-id>.review.md
 只审查 Manifest 指向的 Integration Commit 和产物，不直接重写实现。Review Agent 必须
 独立于实现参与者，并使用 `docs/harness/review-checklist.md`。多 Reviewer 可并行检查无
 冲突主题，由独立 Review 汇总者机械合并；P1/P2 不得降级或遗漏。
+UI Feature 必须实际查看 Scenario 图片；自动边界检查不能替代视觉 Review。
 
 ## Knowledge Curator Agent
 

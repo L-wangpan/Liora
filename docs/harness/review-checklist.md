@@ -88,6 +88,19 @@ Android 类别适用于产品代码 Diff；Harness Governance 类别适用于 `H
 - [ ] `COROUTINE-006`：取消正常传播，框架异常不会泄漏到 UI。
 - [ ] `COROUTINE-007`：Coroutine 测试使用受控 Test Dispatcher 与 Test Scheduler。
 
+## Visual Layout And Screenshot
+
+- [ ] UI Diff 的 Manifest 声明 `uiChange: true`、Screenshot Plan，并要求 `screenshot-test`。
+- [ ] Screenshot Scenario 覆盖 `compact` 与 `large-font`，以及 Feature Spec 适用的长文本、
+  横竖屏、RTL、深色模式和系统栏模式。
+- [ ] 每张 PNG 的设备尺寸、density、font scale 与 locale 和 Profile 一致。
+- [ ] 用户可见文本、图标和交互控件无截断、非预期省略或视口越界。
+- [ ] 同组元素的边缘、中心线、文本基线和间距符合设计意图，无肉眼可见错位。
+- [ ] 无非预期重叠、滚动容器裁切、键盘遮挡或状态栏/导航栏遮挡。
+- [ ] `screenshot-test` 的 bounds/aligned/noOverlap 结果与实际图片一致；自动通过没有替代
+  Reviewer 查看原图。
+- [ ] Screenshot Plan 之外的临时截图未作为冗余 Harness 产物提交。
+
 ## Harness Governance
 
 - [ ] Manifest Schema 与 Profile 匹配；历史 v1 没有被批量迁移或加入 v2 字段。
@@ -109,6 +122,7 @@ Review Report 至少记录：
 
 1. 被审查 Feature Revision、Commit 和 Diff 范围。
 2. 上述 Android 六个类别与 Harness Governance 类别的 `PASS`、`FINDING` 或 `N/A`。
+   UI Diff 还必须记录 Visual Layout And Screenshot 类别。
 3. 每个 Finding 的 Severity、Rule ID、文件与行号、影响和最小修复方向。
 4. 已批准例外所引用的 Feature Architecture Note。
 5. 最终结论 `APPROVED` 或 `CHANGES_REQUIRED`。

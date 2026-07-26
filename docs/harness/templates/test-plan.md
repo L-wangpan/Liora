@@ -18,6 +18,15 @@ Required Test Classes：
 | --- | --- | --- | --- |
 | `<TEST-ID>` | `<RULE-ID>` | | JVM / 设备测试 |
 
+## Screenshot Verification
+
+- UI Change：`true / false`
+- Screenshot Plan：`docs/harness/screenshot-plans/<feature>.json / N/A（说明原因）`
+- Required Coverage：`compact`、`large-font`；按 Feature 增加长文本、RTL、深色模式、
+  横竖屏和系统栏场景。
+- Capture Method：设备测试 / UIAutomator / ADB + 可复现导航步骤。
+- Automatic Checks：`withinViewport` / `aligned` / `noOverlap`。
+
 ## Not Tested In This Version
 
 1.

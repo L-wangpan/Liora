@@ -41,12 +41,14 @@ scripts/harness.sh protocol
 scripts/harness.sh unit
 scripts/harness.sh build
 scripts/harness.sh scheduler-test
+scripts/harness.sh screenshot-validator-test
+scripts/harness.sh screenshot-test <feature>
 scripts/harness.sh schedule <feature>
 scripts/harness.sh verify <feature>
 ```
 
 `verify` 比 `unit` 和 `build` 更严格：它还需要检查功能状态、Commit 来源、必要测试类、
-单元测试和 Android 构建。
+单元测试、Android 构建，以及 UI Feature 声明的截图证据。
 
 ## Workflow
 

@@ -61,6 +61,8 @@ Agent 数量生成：
 - 一个 Gate 保留一份规范产物或一份聚合执行证据；
 - 叶子 Agent 返回结构化结果，由父级或 Coordinator 合并；
 - RED、Verify 和 Review 仍使用不可覆盖、绑定 Revision 与 Commit 的报告；
+- UI Feature 的 Screenshot Plan 绑定紧凑屏/大字体场景，Run 保存 PNG 与 hierarchy 索引，
+  独立 Review 查看原图；
 - 中间研究笔记只有具有跨 Gate 或长期价值时才进入仓库。
 
 只有 Workflow Coordinator Agent 可以在满足 Gate 后推进 Feature Manifest 状态。
@@ -75,6 +77,8 @@ scripts/harness.sh android
 scripts/harness.sh all
 scripts/harness.sh protocol
 scripts/harness.sh scheduler-test
+scripts/harness.sh screenshot-validator-test
+scripts/harness.sh screenshot-test <feature>
 scripts/harness.sh schedule <feature>
 scripts/harness.sh verify <feature>
 ```

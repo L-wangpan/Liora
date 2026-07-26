@@ -262,6 +262,46 @@ class ValidationTest(unittest.TestCase):
         unknown = manifest([task("x", securityRisk="HIGH")])
         self.assert_invalid(unknown, "unknown field 'securityRisk'")
 
+    def test_screenshot_artifact_scopes_follow_feature_roles(self):
+        scheduler.validate_manifest(
+            manifest(
+                [
+                    task(
+                        "plan",
+                        role="test-designer",
+                        writeScopes=[
+                            "docs/harness/screenshot-plans/scheduler-test-v1.json"
+                        ],
+                    )
+                ]
+            )
+        )
+        scheduler.validate_manifest(
+            manifest(
+                [
+                    task(
+                        "evidence",
+                        role="harness-runner",
+                        writeScopes=[
+                            "docs/harness/screenshots/scheduler-test-v1/run-1/**"
+                        ],
+                    )
+                ]
+            )
+        )
+        self.assert_invalid(
+            manifest(
+                [
+                    task(
+                        "evidence",
+                        role="harness-runner",
+                        writeScopes=["docs/harness/screenshots/other-v1/run-1/**"],
+                    )
+                ]
+            ),
+            "outside role permission",
+        )
+
     def test_integration_write_scope_is_dependency_union(self):
         valid = manifest(
             [
@@ -298,6 +338,7 @@ class ValidationTest(unittest.TestCase):
             "HARNESS.md",
             "scripts/harness.sh",
             "scripts/harness_scheduler.py",
+            "scripts/screenshot_validator.py",
             "scripts/tests/test_harness_scheduler.py",
         ):
             with self.subTest(protected_harness_path=protected_harness_path):

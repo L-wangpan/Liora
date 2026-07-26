@@ -75,6 +75,7 @@ ROLE_WRITE_SCOPES: dict[str, tuple[str, ...]] = {
         "docs/harness/**",
         "scripts/harness.sh",
         "scripts/harness_scheduler.py",
+        "scripts/screenshot_validator.py",
         "scripts/tests/**",
     ),
     "harness-runner": (),
@@ -187,16 +188,23 @@ def _feature_role_scope_allowed(role: str, scope: str, feature_id: str) -> bool:
             f"docs/harness/architecture/{feature_id}.arch.md",
         },
         "change-planner": {f"docs/harness/changes/{feature_id}.change-spec.md"},
-        "test-designer": {f"docs/harness/test-plans/{feature_id}.test.md"},
+        "test-designer": {
+            f"docs/harness/test-plans/{feature_id}.test.md",
+            f"docs/harness/screenshot-plans/{feature_id}.json",
+        },
     }
     if role in exact_paths:
         return scope in exact_paths[role]
     if role == "harness-runner":
-        return (
+        run_report = (
             not scope.endswith("/**")
             and scope.startswith(f"docs/harness/runs/{feature_id}.")
             and scope.endswith(".run.md")
         )
+        screenshot_evidence = scope.startswith(
+            f"docs/harness/screenshots/{feature_id}/"
+        )
+        return run_report or screenshot_evidence
     if role == "review":
         return (
             not scope.endswith("/**")
@@ -211,6 +219,7 @@ def _feature_role_scope_allowed(role: str, scope: str, feature_id: str) -> bool:
             "HARNESS.md",
             "scripts/harness.sh",
             "scripts/harness_scheduler.py",
+            "scripts/screenshot_validator.py",
         }
         protected_names = {
             "AndroidManifest.xml",

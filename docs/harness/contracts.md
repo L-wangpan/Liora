@@ -68,6 +68,8 @@ FULL，缺少 `execution` 时按 Profile 串行执行。
 1. 每条核心规则至少映射一个测试 ID。
 2. 包含组合、边界、失败路径和明确的执行选择器。
 3. 无法自动化的验证具有理由和可复核证据。
+4. 触达 UI 的 Feature 具有 Screenshot Plan，覆盖 `compact` 与 `large-font` Profile，
+   每个场景声明截图、UI hierarchy 和几何断言。
 
 ## Consolidated Planning Gate
 
@@ -151,6 +153,19 @@ scripts/harness.sh verify <feature>
 2. 当前 Profile 的必要规划产物存在。
 3. 必要 Harness Task 与测试类全部执行并通过。
 4. 一份 Run Report 绑定 Commit、Feature Revision、唯一 Run ID 和聚合证据。
+5. `uiChange: true` 时，`screenshot-test` 校验全部 Screenshot Scenario；Run Report 建立
+   Scenario 到 PNG、hierarchy 与命令结果的证据索引。
+
+### Screenshot Evidence Contract
+
+1. Schema v2 UI Feature 在 `verification` 中声明 `uiChange: true`、Screenshot Plan 路径，
+   并把 `screenshot-test` 加入 `requiredHarnessTasks`；缺省 `uiChange: false` 兼容历史清单。
+2. Plan 必须覆盖紧凑屏和大字体，证据位于
+   `docs/harness/screenshots/<feature>/<run-id>/`。
+3. 自动 Gate 检查 PNG 尺寸、hierarchy 视口边界、必需元素、对齐和禁止重叠。
+4. 自动 Gate 通过后，独立 Review 仍须查看实际图片并判断文本/图标截断、视觉对齐、
+   非预期重叠、裁切和系统栏遮挡。
+5. 非 UI 变更使用 `uiChange: false` 与 `screenshotPlan: null`，不生成占位截图。
 
 ## Review Gate
 
@@ -163,6 +178,8 @@ scripts/harness.sh verify <feature>
 3. Finding 指向文件、规则或测试 ID，并按严重程度排序。
 4. Verdict 为 `APPROVED` 或 `CHANGES_REQUIRED`。
 5. 多 Reviewer 汇总不遗漏或降级 P1/P2。
+6. UI Feature 的 Report 包含 Visual Layout & Screenshot 结论；缺场景或无法查看的图片视为
+   `CHANGES_REQUIRED`。
 
 `FULL` 和 `LIGHTWEIGHT` 强制 Review。`FAST` 依据 Change Record 的 `reviewRequired`；
 风险不确定或实际 Diff 超过 Record 时强制 Review。

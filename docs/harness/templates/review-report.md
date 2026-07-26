@@ -20,6 +20,15 @@ APPROVED / CHANGES_REQUIRED
 
 ## Test Gaps
 
+## Visual Layout And Screenshot
+
+- Verdict：PASS / FINDING / N/A
+- Reviewed Scenarios：
+- Clipping / truncation：
+- Alignment / spacing：
+- Overlap / viewport / system bars：
+- Automatic check correlation：
+
 ## Architecture Notes
 
 ## Required Transition

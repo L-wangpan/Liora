@@ -160,12 +160,17 @@ scripts/harness.sh verify <feature>
 ```
 
 Verify 按 Profile 检查必要规划产物，并执行 Manifest 声明的 Harness Task 和测试类。
+UI Feature 还执行 `screenshot-test`：机器检查 PNG 与 hierarchy 的尺寸、边界、对齐和重叠，
+Harness Runner 将 Scenario 证据索引汇入 Verification Run Report。
 
 ### Review And Completion
 
 `FULL`、`LIGHTWEIGHT` 必须由未参与实现的 Review Agent 独立审查。`FAST` 按 Change
 Record 的 Review 判定执行；任一风险不确定时默认需要 Review。多个 Reviewer 结果可机械
 汇总，但 P1/P2 不能由 Coordinator 静默降级。
+
+UI Feature 的独立 Review 必须打开所有 Screenshot Scenario，检查截断、错位、重叠、
+裁切与系统栏；不能只引用 `screenshot-test` 的退出码。
 
 只有验证和适用的 Review 都仍绑定当前 Integration Commit，且没有阻塞项时，Coordinator
 才能推进到 `DONE`。

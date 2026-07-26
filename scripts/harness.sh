@@ -28,6 +28,8 @@ run_protocol() {
   done
 
   python3 scripts/harness_scheduler.py validate-all docs/harness/features
+  python3 scripts/screenshot_validator.py validate-manifests \
+    docs/harness/features --structure-only
 
   local baseline="docs/harness/architecture/android-architecture.md"
   local checklist="docs/harness/review-checklist.md"
@@ -141,7 +143,10 @@ PY
   while IFS= read -r required_task; do
     [[ -z "$required_task" ]] && continue
     case "$required_task" in
-      protocol|unit|build|android|scheduler-test)
+      screenshot-test)
+        "$0" screenshot-test "$feature_id"
+        ;;
+      protocol|unit|build|android|scheduler-test|screenshot-validator-test)
         "$0" "$required_task"
         ;;
       *)
@@ -185,6 +190,22 @@ case "$TASK" in
   scheduler-test)
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.tests.test_harness_scheduler
     ;;
+  screenshot-validator-test)
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.tests.test_screenshot_validator
+    ;;
+  screenshot-test)
+    feature_id="${2:-}"
+    if [[ -z "$feature_id" ]]; then
+      echo "Usage: scripts/harness.sh screenshot-test <feature>" >&2
+      exit 1
+    fi
+    if [[ ! "$feature_id" =~ ^[a-z0-9]+([a-z0-9-]*[a-z0-9])?$ ]]; then
+      echo "Invalid Feature ID: $feature_id" >&2
+      exit 1
+    fi
+    python3 scripts/screenshot_validator.py validate-manifest \
+      "docs/harness/features/$feature_id.json"
+    ;;
   schedule)
     feature_id="${2:-}"
     if [[ -z "$feature_id" ]]; then
@@ -203,7 +224,7 @@ case "$TASK" in
     python3 scripts/harness_scheduler.py schedule "$manifest_path"
     ;;
   *)
-    echo "Usage: scripts/harness.sh [protocol|unit|android|build|all|scheduler-test|schedule <feature>|verify <feature>]"
+    echo "Usage: scripts/harness.sh [protocol|unit|android|build|all|scheduler-test|screenshot-validator-test|screenshot-test <feature>|schedule <feature>|verify <feature>]"
     exit 1
     ;;
 esac
