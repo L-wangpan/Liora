@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hub_forest">#174745</color>
+    <color name="hub_teal">#2B6F6C</color>
+    <color name="hub_ivory">#F7F4EE</color>
+    <color name="hub_surface">#FFFCF7</color>
+    <color name="hub_sage">#DDE9E3</color>
+    <color name="hub_ink">#24312F</color>
+    <color name="hub_muted">#64716E</color>
+    <color name="hub_line">#E4E5DE</color>
+</resources>

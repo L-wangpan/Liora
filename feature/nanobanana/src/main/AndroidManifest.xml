@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <application>
+        <activity android:name=".presentation.NanoBananaActivity" android:exported="false" android:theme="@style/Theme.Liora.NanoBanana" />
+        <activity android:name=".presentation.UtilityToolsActivity" android:exported="false" android:theme="@style/Theme.Liora.NanoBanana">
+            <intent-filter>
+                <action android:name="com.lwangpan.liora.action.OPEN_UTILITY_TOOLS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

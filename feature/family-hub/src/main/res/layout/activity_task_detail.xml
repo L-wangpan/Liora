@@ -29,7 +29,7 @@
                     android:id="@+id/task_detail_back"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:gravity="center"
+                    android:gravity="start|center_vertical"
                     android:text="@string/hub_task_back"
                     android:textColor="@color/hub_ink"
                     android:textSize="28sp" />

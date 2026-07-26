@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.Manifest
 import android.animation.ValueAnimator
 import android.content.pm.ApplicationInfo
+import android.content.Intent
 import android.app.Activity
 import android.graphics.Rect
 import android.net.Uri
@@ -56,6 +57,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.lwangpan.liora.familyhub.system.TaskReminderScheduler
+import com.lwangpan.liora.utilitynavigation.UtilityNavigationContract
 
 class FamilyHubActivity : ComponentActivity() {
     private var renderedDestination: HubDestination? = null
@@ -198,7 +200,10 @@ class FamilyHubActivity : ComponentActivity() {
             viewModel.accept(FamilyHubIntent.CloseTaskDrawer)
         }
 
-        listOf(R.id.module_work, R.id.module_tools, R.id.module_knowledge).forEach { id ->
+        findViewById<View>(R.id.module_tools).setOnClickListener {
+            startActivity(Intent(UtilityNavigationContract.ACTION_OPEN_UTILITY_TOOLS).setPackage(packageName))
+        }
+        listOf(R.id.module_work, R.id.module_knowledge).forEach { id ->
             findViewById<View>(id).setOnClickListener {
                 Toast.makeText(this, "这个家庭空间正在建设中", Toast.LENGTH_SHORT).show()
             }

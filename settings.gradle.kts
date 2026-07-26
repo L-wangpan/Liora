@@ -22,3 +22,6 @@ dependencyResolutionManagement {
 rootProject.name = "Liora"
 include(":app")
 include(":feature:family-hub")
+include(":feature:nanobanana")
+include(":core:network")
+include(":service:utility-navigation-api")

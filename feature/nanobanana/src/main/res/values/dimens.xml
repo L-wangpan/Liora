@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="secondary_page_horizontal_padding">24dp</dimen>
+    <dimen name="secondary_page_top_spacing">18dp</dimen>
+    <dimen name="secondary_page_toolbar_height">56dp</dimen>
+    <dimen name="secondary_page_back_size">48dp</dimen>
+    <dimen name="secondary_page_content_spacing">24dp</dimen>
+    <dimen name="hub_card_radius">18dp</dimen>
+</resources>

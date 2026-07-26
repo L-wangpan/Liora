@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nano_tools_title">实用工具</string>
+    <string name="nano_tools_subtitle">把常用能力收进一个轻巧的工具箱</string>
+    <string name="nano_card_title">NanoBanana 生图</string>
+    <string name="nano_card_description">输入灵感，让 AI 为你生成图片</string>
+    <string name="nano_back">返回</string>
+    <string name="nano_back_arrow">‹</string>
+    <string name="nano_title">NanoBanana 生图</string>
+    <string name="nano_prompt_hint">描述你想生成的画面…</string>
+    <string name="nano_generate">开始生成</string>
+    <string name="nano_generating">正在生成，请稍候…</string>
+    <string name="nano_retry">重试</string>
+    <string name="nano_save">保存到相册</string>
+    <string name="nano_history">生成历史</string>
+    <string name="nano_history_action">查看历史</string>
+    <string name="nano_history_detail">历史详情</string>
+    <string name="nano_create_new">生成新图片</string>
+    <string name="nano_edit_regenerate">编辑提示词重新生成</string>
+    <string name="nano_created_time">生成于 %1$s</string>
+    <string name="nano_history_image">历史生成图片</string>
+    <string name="nano_transition_subtitle">灵感正在变成画面，完成后会自动收入历史</string>
+    <string name="nano_empty_history">还没有历史记录，先写下第一个灵感吧</string>
+    <string name="nano_prompt_required">请输入提示词</string>
+    <string name="nano_saved">图片已保存到相册</string>
+    <string name="nano_save_failed">图片保存失败</string>
+    <string name="nano_status_waiting">等待生成</string>
+    <string name="nano_status_processing">生成中</string>
+    <string name="nano_status_success">已完成</string>
+    <string name="nano_status_failed">失败</string>
+    <string name="nano_result_description">AI 生成结果</string>
+</resources>

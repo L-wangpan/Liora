@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Liora.NanoBanana" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@color/hub_ivory</item>
+        <item name="android:navigationBarColor">@color/hub_surface</item>
+        <item name="android:colorAccent">@color/hub_teal</item>
+        <item name="android:windowBackground">@color/hub_ivory</item>
+    </style>
+</resources>

@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
+
 android {
     namespace = "com.lwangpan.liora.familyhub"
     compileSdk = libs.versions.androidCompileSdk.get().toInt()
@@ -24,6 +25,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":service:utility-navigation-api"))
     coreLibraryDesugaring(libs.desugar.jdk.libs)
 
     implementation(libs.androidx.activity)
