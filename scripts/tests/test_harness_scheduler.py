@@ -469,6 +469,28 @@ class ValidationTest(unittest.TestCase):
             with self.assertRaisesRegex(scheduler.HarnessError, "Duplicate Feature Manifest"):
                 scheduler.find_manifest_path(directory, "bundle-v1")
 
+    def test_bundle_manifest_and_plan_reject_symlinks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            directory = root / "features"
+            outside = root / "outside"
+            outside.mkdir()
+            (outside / "manifest.json").write_text("{}", encoding="utf-8")
+            directory.mkdir()
+            (directory / "bundle-v1").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(scheduler.HarnessError, "must not use symlinks"):
+                scheduler.find_manifest_path(directory, "bundle-v1")
+
+            (directory / "bundle-v1").unlink()
+            bundle = directory / "bundle-v1"
+            bundle.mkdir()
+            external_plan = outside / "plan.md"
+            external_plan.write_text("# external", encoding="utf-8")
+            plan = bundle / "plan.md"
+            plan.symlink_to(external_plan)
+            with self.assertRaisesRegex(scheduler.HarnessError, "must not use symlinks"):
+                scheduler.validate_plan_document(plan, directory)
+
     def test_plan_integrator_can_only_write_bundle_plan(self):
         value = manifest(
             [
@@ -498,6 +520,42 @@ class ValidationTest(unittest.TestCase):
                 value,
                 Path("docs/harness/features/bundle-v1/manifest.json"),
             )
+
+    def test_schema_v3_evidence_roles_reject_wide_directories(self):
+        def schema3_value(role, scope):
+            value = manifest([task("evidence", role=role, writeScopes=[scope])])
+            value.update(
+                schemaVersion=3,
+                featureId="bundle-v1",
+                artifacts={
+                    "plan": "docs/harness/features/bundle-v1/plan.md",
+                    "latestRun": None,
+                    "latestReview": None,
+                },
+            )
+            return value
+
+        manifest_path = Path("docs/harness/features/bundle-v1/manifest.json")
+        for role, scope in (
+            ("harness-runner", "docs/harness/features/bundle-v1/evidence/runs/**"),
+            ("review", "docs/harness/features/bundle-v1/evidence/reviews/**"),
+            ("harness-runner", "docs/harness/features/bundle-v1/evidence/screenshots/**"),
+        ):
+            with self.subTest(scope=scope), self.assertRaisesRegex(
+                scheduler.HarnessError, "outside role permission"
+            ):
+                scheduler.validate_manifest(schema3_value(role, scope), manifest_path)
+
+        for role, scope in (
+            ("harness-runner", "docs/harness/features/bundle-v1/evidence/runs/run-1.md"),
+            ("review", "docs/harness/features/bundle-v1/evidence/reviews/review-1.md"),
+            (
+                "harness-runner",
+                "docs/harness/features/bundle-v1/evidence/screenshots/run-1/**",
+            ),
+        ):
+            with self.subTest(scope=scope):
+                scheduler.validate_manifest(schema3_value(role, scope), manifest_path)
 
     def test_role_catalog_matches_validator(self):
         role_ids = set(

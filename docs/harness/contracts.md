@@ -45,7 +45,10 @@ Plan 必须给出 `reviewRequired` 判定及理由；风险不确定时取 `true
 Test Plan、Change Spec 或 Change Record Contract；v1 按 FULL 串行执行，v2 缺少
 `workflowProfile` 时默认 FULL。
 
-## FULL Planning Gates
+## Legacy v1/v2 FULL Planning Gates
+
+以下拆分 Gate 仅描述历史 schema v1/v2。schema v3 的专业角色结论由 Plan Integrator 合并到
+一个 Feature Plan，但仍按相同退出条件检查章节内容。
 
 ### Request Gate
 
@@ -77,9 +80,9 @@ Test Plan、Change Spec 或 Change Record Contract；v1 按 FULL 串行执行，
 
 ## Consolidated Planning Gate
 
-`LIGHTWEIGHT` 的 Change Spec 或 `FAST` 的 Change Record 退出前必须包含当前 Profile 模板
-要求的全部字段、执行边界和可机械验证标准。缺失设计或风险信息不能以下游
-聊天补充。
+schema v3 的 Feature Plan 退出前必须包含全部必填章节、执行边界和可机械验证标准；历史
+schema v2 的 `LIGHTWEIGHT` Change Spec 或 `FAST` Change Record 保持同等要求。缺失设计或
+风险信息不能以下游聊天补充。
 
 ## Red Gate
 
@@ -162,11 +165,12 @@ scripts/harness.sh verify <feature>
 
 ### Screenshot Evidence Contract
 
-1. Schema v2 UI Feature 在 `verification` 中声明 `uiChange: true`、Screenshot Plan 路径、
+1. Schema v2/v3 UI Feature 在 `verification` 中声明 `uiChange: true`、Screenshot Plan 路径、
    `screenshotRunId`，并把 `screenshot-test` 加入 `requiredHarnessTasks`；Verify 在信任 Task
    列表前无条件校验这些声明，缺省 `uiChange: false` 兼容历史清单。
-2. Plan 必须覆盖紧凑屏和大字体，证据位于
-   `docs/harness/screenshots/<feature>/<run-id>/`。
+2. Plan 必须覆盖紧凑屏和大字体。schema v3 证据位于
+   `docs/harness/features/<feature>/evidence/screenshots/<run-id>/`；schema v2 保持旧
+   `docs/harness/screenshots/<feature>/<run-id>/` 路径。
 3. 自动 Gate 检查 PNG 尺寸、hierarchy 视口边界、必需元素、对齐和禁止重叠。
 4. 自动 Gate 通过后，独立 Review 仍须查看实际图片并判断文本/图标截断、视觉对齐、
    非预期重叠、裁切和系统栏遮挡。
@@ -188,8 +192,9 @@ scripts/harness.sh verify <feature>
 6. UI Feature 的 Report 包含 Visual Layout & Screenshot 结论；缺场景或无法查看的图片视为
    `CHANGES_REQUIRED`。
 
-`FULL` 和 `LIGHTWEIGHT` 强制 Review。`FAST` 依据 Change Record 的 `reviewRequired`；
-风险不确定或实际 Diff 超过 Record 时强制 Review。
+`FULL` 和 `LIGHTWEIGHT` 强制 Review。schema v3 `FAST` 依据 Feature Plan 的
+`reviewRequired`，历史 schema v2 依据 Change Record；风险不确定或实际 Diff 超过规划记录
+时强制 Review。
 
 ## Completion Gate
 

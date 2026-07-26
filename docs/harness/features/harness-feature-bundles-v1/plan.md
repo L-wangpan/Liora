@@ -88,4 +88,6 @@ Validator 18 项中 1 项因只接受旧 Plan 路径而失败；旧测试全部�
 
 ## Result
 
-Pending。实现完成后记录 Integration Commit、Verification Run、独立 Review 与审计结论。
+首个 Integration Commit `80dd3e35208e8cec0805886409876f0c21d91dfb` 通过 Verification，
+独立 Review 随后发现 Evidence Scope、symlink 防护和文档一致性问题。修复已增加两组回归
+测试；新的 Integration Commit、复验与最终 Review 待写入。

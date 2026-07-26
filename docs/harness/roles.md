@@ -124,9 +124,10 @@ scripts/screenshot_validator.py
 scripts/tests/**
 ```
 
-实际写入仍必须收敛到 Task Scope。Harness 治理变化必须使用
-`FULL`，先有 Feature Spec、Architecture Note、Test Plan 和 RED 证据；不得顺带修改
-Android 产品源码。不得写入 `docs/harness/features/**`；
+实际写入仍必须收敛到 Task Scope。Harness 治理变化必须使用 `FULL`：schema v3 先有覆盖
+规格、架构和测试设计的 Feature Plan 与 RED 证据；历史 schema v1/v2 保持 Feature Spec、
+Architecture Note、Test Plan 和 RED 证据。不得顺带修改 Android 产品源码，也不得写入
+`docs/harness/features/**`；
 Feature Manifest 控制面始终由 Workflow Coordinator 单写。
 
 ## Standards Curator Agent

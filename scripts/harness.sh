@@ -120,7 +120,7 @@ for artifact_name in required_artifacts:
             f"Feature {expected_feature} has missing {artifact_name} artifact: {artifact_path}"
         )
     if artifact_name == "plan":
-        validate_plan_document(Path(artifact_path))
+        validate_plan_document(Path(artifact_path), Path("docs/harness/features"))
 
 print(f"COMMIT\t{implementation_commit}")
 for task in manifest.get("verification", {}).get("requiredHarnessTasks", []):

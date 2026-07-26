@@ -139,10 +139,31 @@ def required_artifacts_for_manifest(manifest: dict[str, Any]) -> tuple[str, ...]
     return required_artifacts_for_profile(manifest.get("workflowProfile", "FULL"))
 
 
+def _validate_safe_file(path: Path, root: Path, label: str) -> None:
+    root_lexical = root.absolute()
+    path_lexical = path.absolute()
+    try:
+        relative = path_lexical.relative_to(root_lexical)
+    except ValueError as error:
+        raise HarnessError(f"{label} escapes allowed directory: {path}") from error
+    current = root_lexical
+    for part in relative.parts:
+        current /= part
+        if current.is_symlink():
+            raise HarnessError(f"{label} must not use symlinks: {path}")
+    try:
+        path_lexical.resolve().relative_to(root_lexical.resolve())
+    except ValueError as error:
+        raise HarnessError(f"{label} escapes allowed directory: {path}") from error
+    if not path.is_file():
+        raise HarnessError(f"{label} not found: {path}")
+
+
 def manifest_paths(directory: Path) -> list[Path]:
     paths = sorted(directory.glob("*.json")) + sorted(directory.glob("*/manifest.json"))
     by_feature: dict[str, Path] = {}
     for path in paths:
+        _validate_safe_file(path, directory, "Feature Manifest")
         feature_id = path.stem if path.name != "manifest.json" else path.parent.name
         if feature_id in by_feature:
             raise HarnessError(
@@ -159,11 +180,14 @@ def find_manifest_path(directory: Path, feature_id: str) -> Path:
         raise HarnessError(f"Duplicate Feature Manifest for {feature_id}")
     if not existing:
         raise HarnessError(f"Feature Manifest not found for {feature_id}")
+    _validate_safe_file(existing[0], directory, "Feature Manifest")
     return existing[0]
 
 
-def validate_plan_document(path: Path) -> None:
-    if not path.is_file():
+def validate_plan_document(path: Path, allowed_root: Path | None = None) -> None:
+    if allowed_root is not None:
+        _validate_safe_file(path, allowed_root, "Feature Plan")
+    elif not path.is_file():
         raise HarnessError(f"Feature Plan not found: {path}")
     headings = set(re.findall(r"^## (.+?)\s*$", path.read_text(encoding="utf-8"), re.MULTILINE))
     missing = sorted(PLAN_REQUIRED_HEADINGS.difference(headings))
@@ -243,11 +267,28 @@ def _feature_role_scope_allowed(
         if role in schema3_exact:
             return scope in schema3_exact[role]
         if role == "harness-runner":
-            return scope.startswith(f"{bundle}/evidence/runs/") or scope.startswith(
-                f"{bundle}/evidence/screenshots/"
-            )
+            run_prefix = f"{bundle}/evidence/runs/"
+            screenshot_prefix = f"{bundle}/evidence/screenshots/"
+            if scope.startswith(run_prefix):
+                remainder = PurePosixPath(scope.removeprefix(run_prefix))
+                return (
+                    not scope.endswith("/**")
+                    and len(remainder.parts) == 1
+                    and remainder.suffix == ".md"
+                )
+            if scope.startswith(screenshot_prefix) and scope.endswith("/**"):
+                run_id = scope.removeprefix(screenshot_prefix).removesuffix("/**")
+                return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", run_id))
+            return False
         if role == "review":
-            return scope.startswith(f"{bundle}/evidence/reviews/")
+            review_prefix = f"{bundle}/evidence/reviews/"
+            remainder = PurePosixPath(scope.removeprefix(review_prefix))
+            return (
+                scope.startswith(review_prefix)
+                and not scope.endswith("/**")
+                and len(remainder.parts) == 1
+                and remainder.suffix == ".md"
+            )
         if role == "harness-maintainer" and scope.startswith(f"{bundle}/"):
             return False
     if role == "plan-integrator":
@@ -826,7 +867,7 @@ def validate_all(directory: Path) -> None:
     for path in paths:
         normalized = validate_manifest(load_manifest(path), path)
         if normalized.get("schemaVersion") == 3:
-            validate_plan_document(Path(normalized["artifacts"]["plan"]))
+            validate_plan_document(Path(normalized["artifacts"]["plan"]), directory)
     roles_path = directory.parent / "roles.md"
     if roles_path.is_file():
         role_ids = set(
