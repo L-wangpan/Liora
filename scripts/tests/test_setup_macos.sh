@@ -9,10 +9,13 @@ readonly TEST_REPO="$TEMP_ROOT/repo"
 readonly TEST_HOME="$TEMP_ROOT/home"
 readonly FAKE_BIN="$TEMP_ROOT/bin"
 readonly FAKE_JAVA_HOME="$TEMP_ROOT/jdk17"
+readonly FAKE_JAVA_PREFIX="$TEMP_ROOT/java-prefix"
+readonly FAKE_BREW_PREFIX="$TEMP_ROOT/homebrew"
 readonly COMMAND_LOG="$TEMP_ROOT/commands.log"
 
 mkdir -p "$TEST_REPO/scripts" "$TEST_REPO/gradle" "$TEST_HOME" "$FAKE_BIN" \
-  "$FAKE_JAVA_HOME/bin"
+  "$FAKE_JAVA_HOME/bin" "$FAKE_JAVA_PREFIX/libexec/openjdk.jdk/Contents/Home/bin" \
+  "$FAKE_BREW_PREFIX/share/android-commandlinetools/cmdline-tools/latest/bin"
 cp "$SOURCE_ROOT/scripts/setup-macos.sh" "$TEST_REPO/scripts/setup-macos.sh"
 chmod +x "$TEST_REPO/scripts/setup-macos.sh"
 
@@ -33,6 +36,8 @@ cat > "$FAKE_JAVA_HOME/bin/java" <<'EOF'
 echo 'openjdk version "17.0.12"' >&2
 EOF
 chmod +x "$FAKE_JAVA_HOME/bin/java"
+cp "$FAKE_JAVA_HOME/bin/java" \
+  "$FAKE_JAVA_PREFIX/libexec/openjdk.jdk/Contents/Home/bin/java"
 
 cat > "$FAKE_BIN/brew" <<'EOF'
 #!/usr/bin/env bash
@@ -70,6 +75,8 @@ if [[ "$*" != *"--licenses"* ]]; then
 fi
 EOF
 chmod +x "$FAKE_BIN/sdkmanager"
+cp "$FAKE_BIN/sdkmanager" \
+  "$FAKE_BREW_PREFIX/share/android-commandlinetools/cmdline-tools/latest/bin/sdkmanager"
 
 cat > "$FAKE_BIN/adb-source" <<'EOF'
 #!/usr/bin/env bash
@@ -86,8 +93,8 @@ chmod +x "$TEST_REPO/gradlew"
 export HOME="$TEST_HOME"
 export PATH="$FAKE_BIN:/usr/bin:/bin:/usr/sbin:/sbin"
 export JAVA_HOME="$FAKE_JAVA_HOME"
-export FAKE_JAVA_PREFIX="$TEMP_ROOT/java-prefix"
-export FAKE_BREW_PREFIX="$TEMP_ROOT/homebrew"
+export FAKE_JAVA_PREFIX
+export FAKE_BREW_PREFIX
 export FAKE_ADB_SOURCE="$FAKE_BIN/adb-source"
 export COMMAND_LOG
 export LIORA_SETUP_OS=Darwin
@@ -108,11 +115,24 @@ grep -Fq '请向仓库维护人索取 API Key' <<< "$output"
 
 before_properties="$(cksum "$TEST_REPO/local.properties")"
 : > "$COMMAND_LOG"
-check_output="$($TEST_REPO/scripts/setup-macos.sh --check 2>&1)"
+readonly SENTINEL_API_KEY='sentinel-key-must-not-appear'
+export DEEPSEEK_API_KEY="$SENTINEL_API_KEY"
+check_output="$(env \
+  PATH="/usr/bin:/bin:/usr/sbin:/sbin" \
+  JAVA_HOME= \
+  LIORA_SETUP_BREW="$FAKE_BIN/brew" \
+  "$TEST_REPO/scripts/setup-macos.sh" --check 2>&1)"
 after_properties="$(cksum "$TEST_REPO/local.properties")"
 [[ "$before_properties" == "$after_properties" ]]
 [[ ! -s "$COMMAND_LOG" ]]
 grep -Fq '环境检查通过' <<< "$check_output"
+grep -Fq 'DEEPSEEK_API_KEY 已在本机配置' <<< "$check_output"
+! grep -Fq "$SENTINEL_API_KEY" <<< "$check_output"
+
+: > "$COMMAND_LOG"
+skip_output="$($TEST_REPO/scripts/setup-macos.sh --yes --skip-build 2>&1)"
+! grep -Fq 'gradlew ' "$COMMAND_LOG"
+grep -Fq '已按要求跳过 Gradle 构建' <<< "$skip_output"
 
 if LIORA_SETUP_OS=Linux "$TEST_REPO/scripts/setup-macos.sh" --check > "$TEMP_ROOT/linux.out" 2>&1; then
   echo 'Expected non-macOS check to fail.' >&2

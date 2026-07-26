@@ -66,6 +66,7 @@ java_major_version() {
 
 find_java_17_home() {
   local candidate=""
+  local brew_command=""
   if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]] \
       && [[ "$(java_major_version "$JAVA_HOME/bin/java")" == "17" ]]; then
     printf '%s\n' "$JAVA_HOME"
@@ -81,8 +82,9 @@ find_java_17_home() {
     fi
   fi
 
-  if command -v brew >/dev/null 2>&1; then
-    candidate="$(brew --prefix openjdk@17 2>/dev/null || true)"
+  brew_command="$(find_brew || true)"
+  if [[ -n "$brew_command" ]]; then
+    candidate="$("$brew_command" --prefix openjdk@17 2>/dev/null || true)"
     if [[ -x "$candidate/libexec/openjdk.jdk/Contents/Home/bin/java" ]]; then
       printf '%s\n' "$candidate/libexec/openjdk.jdk/Contents/Home"
       return 0
@@ -92,6 +94,10 @@ find_java_17_home() {
 }
 
 find_brew() {
+  if [[ -n "${LIORA_SETUP_BREW:-}" && -x "$LIORA_SETUP_BREW" ]]; then
+    printf '%s\n' "$LIORA_SETUP_BREW"
+    return 0
+  fi
   if command -v brew >/dev/null 2>&1; then
     command -v brew
     return 0
@@ -145,6 +151,7 @@ resolve_sdk_root() {
 find_sdkmanager() {
   local sdk_root="$1"
   local candidate
+  local brew_command=""
   if command -v sdkmanager >/dev/null 2>&1; then
     command -v sdkmanager
     return 0
@@ -157,9 +164,10 @@ find_sdkmanager() {
       return 0
     fi
   done
-  if command -v brew >/dev/null 2>&1; then
+  brew_command="$(find_brew || true)"
+  if [[ -n "$brew_command" ]]; then
     local brew_prefix
-    brew_prefix="$(brew --prefix 2>/dev/null || true)"
+    brew_prefix="$("$brew_command" --prefix 2>/dev/null || true)"
     candidate="$brew_prefix/share/android-commandlinetools/cmdline-tools/latest/bin/sdkmanager"
     if [[ -x "$candidate" ]]; then
       printf '%s\n' "$candidate"
