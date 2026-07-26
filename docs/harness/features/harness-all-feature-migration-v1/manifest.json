@@ -4,18 +4,18 @@
   "displayName": "Harness All Feature Migration v1",
   "revision": 1,
   "workflowProfile": "FULL",
-  "status": "RED_CONFIRMED",
-  "previousStatus": "TEST_READY",
+  "status": "CHANGES_REQUIRED",
+  "previousStatus": "VERIFIED",
   "currentRole": "implementation",
   "currentRoleDisplayName": "Implementation Agent",
   "artifacts": {
     "plan": "docs/harness/features/harness-all-feature-migration-v1/plan.md",
-    "latestRun": "docs/harness/features/harness-all-feature-migration-v1/evidence/runs/20260726T-red.md",
-    "latestReview": null
+    "latestRun": "docs/harness/features/harness-all-feature-migration-v1/evidence/runs/20260726T154356Z.md",
+    "latestReview": "docs/harness/features/harness-all-feature-migration-v1/evidence/reviews/20260726T155038Z-changes-required.md"
   },
   "provenance": {
     "baseCommit": "7067ccf24856da20caf5c05dc4d318b3a0645761",
-    "implementationCommit": null
+    "implementationCommit": "a4a18d96096bbc0d2c7f8757275126dbb35906a6"
   },
   "verification": {
     "uiChange": false,
