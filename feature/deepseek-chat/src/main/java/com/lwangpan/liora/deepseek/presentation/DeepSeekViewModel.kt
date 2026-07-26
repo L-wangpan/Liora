@@ -7,7 +7,6 @@ import com.lwangpan.liora.deepseek.contract.DeepSeekIntent
 import com.lwangpan.liora.deepseek.contract.DeepSeekReducer
 import com.lwangpan.liora.deepseek.contract.DeepSeekResult
 import com.lwangpan.liora.deepseek.contract.DeepSeekUiState
-import com.lwangpan.liora.deepseek.data.ChatAttachmentStore
 import com.lwangpan.liora.deepseek.data.DeepSeekChatRepository
 import com.lwangpan.liora.deepseek.data.DeepSeekErrorCode
 import com.lwangpan.liora.deepseek.data.DeepSeekServiceException
@@ -28,7 +27,6 @@ import kotlinx.coroutines.launch
 
 class DeepSeekViewModel(
     private val repository: DeepSeekChatRepository,
-    private val attachmentStore: ChatAttachmentStore,
     private val copy: DeepSeekUiCopy,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
@@ -60,8 +58,6 @@ class DeepSeekViewModel(
     fun accept(intent: DeepSeekIntent) {
         when (intent) {
             is DeepSeekIntent.DraftChanged -> reduce(DeepSeekResult.DraftUpdated(intent.value))
-            is DeepSeekIntent.AttachmentSelected -> importAttachment(intent.uri)
-            DeepSeekIntent.AttachmentRemoved -> reduce(DeepSeekResult.AttachmentRemoved)
             DeepSeekIntent.SendRequested -> sendNewMessage()
             is DeepSeekIntent.RetryRequested -> retry(intent.assistantMessageId)
             DeepSeekIntent.NewThreadRequested -> {
@@ -83,41 +79,22 @@ class DeepSeekViewModel(
         }
     }
 
-    private fun importAttachment(uri: String) {
-        viewModelScope.launch {
-            try {
-                reduce(DeepSeekResult.AttachmentImported(attachmentStore.import(uri)))
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                reduce(DeepSeekResult.InputRejected)
-            }
-        }
-    }
-
     private fun sendNewMessage() {
         val snapshot = state.value
         val text = snapshot.draft.trim()
-        val imagePath = snapshot.pendingImagePath
-        if (snapshot.isRequestActive || (text.isEmpty() && imagePath == null)) {
+        if (snapshot.isRequestActive || text.isEmpty()) {
             if (!snapshot.isRequestActive) reduce(DeepSeekResult.InputRejected)
             return
         }
         val createdAt = nowMillis()
-        val user = ChatMessage(newId(), ChatRole.USER, text, imagePath, createdAt)
+        val user = ChatMessage(newId(), ChatRole.USER, text, createdAt)
         val assistant = ChatMessage(
             newId(),
             ChatRole.ASSISTANT,
-            if (text.isEmpty()) copy.imageOnlyMessage else "",
+            "",
             createdAtMillis = createdAt + 1,
             status = ChatDeliveryStatus.STREAMING,
         )
-        if (text.isEmpty()) {
-            reduce(DeepSeekResult.SendStarted(user, assistant))
-            reduce(DeepSeekResult.StreamCompleted)
-            persist()
-            return
-        }
         reduce(DeepSeekResult.SendStarted(user, assistant))
         persist()
         startStreaming()
@@ -202,12 +179,11 @@ class DeepSeekViewModel(
 
     class Factory(
         private val repository: DeepSeekChatRepository,
-        private val attachmentStore: ChatAttachmentStore,
         private val copy: DeepSeekUiCopy,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            DeepSeekViewModel(repository, attachmentStore, copy) as T
+            DeepSeekViewModel(repository, copy) as T
     }
 
     private companion object {
@@ -223,7 +199,6 @@ class DeepSeekViewModel(
 
 data class DeepSeekUiCopy(
     val newThreadTitle: String,
-    val imageOnlyMessage: String,
     val defaultError: String,
     val errorMessages: Map<DeepSeekErrorCode, String>,
 )

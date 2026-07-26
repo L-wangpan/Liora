@@ -10,9 +10,7 @@ data class DeepSeekUiState(
     val threads: List<ChatThread> = emptyList(),
     val activeThreadId: String? = null,
     val draft: String = "",
-    val pendingImagePath: String? = null,
     val responseState: ChatResponseState = ChatResponseState.Idle,
-    val attachmentNoticeVisible: Boolean = false,
     val inputError: Boolean = false,
 ) {
     val activeThread: ChatThread?
@@ -23,8 +21,6 @@ data class DeepSeekUiState(
 
 sealed interface DeepSeekIntent {
     data class DraftChanged(val value: String) : DeepSeekIntent
-    data class AttachmentSelected(val uri: String) : DeepSeekIntent
-    data object AttachmentRemoved : DeepSeekIntent
     data object SendRequested : DeepSeekIntent
     data class RetryRequested(val assistantMessageId: String) : DeepSeekIntent
     data object NewThreadRequested : DeepSeekIntent
@@ -34,8 +30,6 @@ sealed interface DeepSeekIntent {
 
 sealed interface DeepSeekResult {
     data class DraftUpdated(val value: String) : DeepSeekResult
-    data class AttachmentImported(val path: String) : DeepSeekResult
-    data object AttachmentRemoved : DeepSeekResult
     data object InputRejected : DeepSeekResult
     data class HistoryLoaded(val threads: List<ChatThread>, val activeThreadId: String) : DeepSeekResult
     data class SendStarted(val user: ChatMessage, val assistant: ChatMessage) : DeepSeekResult
@@ -54,15 +48,6 @@ sealed interface DeepSeekResult {
 object DeepSeekReducer {
     fun reduce(state: DeepSeekUiState, result: DeepSeekResult): DeepSeekUiState = when (result) {
         is DeepSeekResult.DraftUpdated -> state.copy(draft = result.value, inputError = false)
-        is DeepSeekResult.AttachmentImported -> state.copy(
-            pendingImagePath = result.path,
-            attachmentNoticeVisible = true,
-            inputError = false,
-        )
-        DeepSeekResult.AttachmentRemoved -> state.copy(
-            pendingImagePath = null,
-            attachmentNoticeVisible = false,
-        )
         DeepSeekResult.InputRejected -> state.copy(inputError = true)
         is DeepSeekResult.HistoryLoaded -> state.copy(
             threads = result.threads,
@@ -77,8 +62,6 @@ object DeepSeekReducer {
             )
         }.copy(
             draft = "",
-            pendingImagePath = null,
-            attachmentNoticeVisible = false,
             responseState = ChatResponseState.Connecting,
             inputError = false,
         )
@@ -105,15 +88,11 @@ object DeepSeekReducer {
             threads = listOf(result.thread) + state.threads,
             activeThreadId = result.thread.id,
             draft = "",
-            pendingImagePath = null,
-            attachmentNoticeVisible = false,
             responseState = ChatResponseState.Idle,
         )
         is DeepSeekResult.ThreadActivated -> state.copy(
             activeThreadId = result.threadId,
             draft = "",
-            pendingImagePath = null,
-            attachmentNoticeVisible = false,
             responseState = ChatResponseState.Idle,
         )
         is DeepSeekResult.ThreadCleared -> state.copy(

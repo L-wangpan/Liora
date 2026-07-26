@@ -1,19 +1,16 @@
 package com.lwangpan.liora.deepseek.presentation
 
 import android.app.AlertDialog
-import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.ComponentActivity
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.widget.doAfterTextChanged
 import androidx.core.view.ViewCompat
@@ -30,12 +27,10 @@ import com.lwangpan.liora.deepseek.data.DeepSeekChatRepository
 import com.lwangpan.liora.deepseek.data.DeepSeekErrorCode
 import com.lwangpan.liora.deepseek.data.HttpDeepSeekRemoteDataSource
 import com.lwangpan.liora.deepseek.data.PreferencesDeepSeekHistoryDataSource
-import com.lwangpan.liora.deepseek.data.PrivateChatAttachmentStore
 import com.lwangpan.liora.deepseek.domain.ChatDeliveryStatus
 import com.lwangpan.liora.deepseek.domain.ChatMessage
 import com.lwangpan.liora.deepseek.domain.ChatRole
 import com.lwangpan.liora.network.OkHttpNetworkClient
-import java.io.File
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
@@ -52,10 +47,8 @@ class DeepSeekChatActivity : ComponentActivity() {
         )
         DeepSeekViewModel.Factory(
             repository,
-            PrivateChatAttachmentStore(contentResolver, filesDir, Dispatchers.IO),
             DeepSeekUiCopy(
                 newThreadTitle = getString(R.string.deepseek_new_thread_title),
-                imageOnlyMessage = getString(R.string.deepseek_image_only_message),
                 defaultError = getString(R.string.deepseek_error_default),
                 errorMessages = mapOf(
                     DeepSeekErrorCode.MISSING_API_KEY to getString(R.string.deepseek_error_missing_key),
@@ -68,13 +61,9 @@ class DeepSeekChatActivity : ComponentActivity() {
                     DeepSeekErrorCode.PROTOCOL to getString(R.string.deepseek_error_protocol),
                     DeepSeekErrorCode.EMPTY_RESPONSE to getString(R.string.deepseek_error_empty),
                     DeepSeekErrorCode.INTERRUPTED_RESPONSE to getString(R.string.deepseek_error_interrupted),
-                    DeepSeekErrorCode.ATTACHMENT_READ to getString(R.string.deepseek_error_attachment),
                 ),
             ),
         )
-    }
-    private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { viewModel.accept(DeepSeekIntent.AttachmentSelected(it.toString())) }
     }
 
     private lateinit var messages: LinearLayout
@@ -82,8 +71,6 @@ class DeepSeekChatActivity : ComponentActivity() {
     private lateinit var input: EditText
     private lateinit var send: TextView
     private lateinit var status: TextView
-    private lateinit var preview: View
-    private lateinit var previewImage: ImageView
     private val messageTextViews = mutableMapOf<String, TextView>()
     private var renderedThreadId: String? = null
     private var renderedMessageShape: List<MessageShape> = emptyList()
@@ -108,17 +95,11 @@ class DeepSeekChatActivity : ComponentActivity() {
         input = findViewById(R.id.deepseek_input)
         send = findViewById(R.id.deepseek_send)
         status = findViewById(R.id.deepseek_status)
-        preview = findViewById(R.id.deepseek_attachment_preview)
-        previewImage = findViewById(R.id.deepseek_attachment_image)
     }
 
     private fun bindActions() {
         findViewById<View>(R.id.deepseek_back).setOnClickListener { finish() }
         findViewById<View>(R.id.deepseek_history).setOnClickListener { showHistory() }
-        findViewById<View>(R.id.deepseek_attach).setOnClickListener { pickImage.launch("image/*") }
-        findViewById<View>(R.id.deepseek_attachment_remove).setOnClickListener {
-            viewModel.accept(DeepSeekIntent.AttachmentRemoved)
-        }
         input.doAfterTextChanged { viewModel.accept(DeepSeekIntent.DraftChanged(it.toString())) }
         send.setOnClickListener { viewModel.accept(DeepSeekIntent.SendRequested) }
     }
@@ -148,7 +129,6 @@ class DeepSeekChatActivity : ComponentActivity() {
         send.alpha = if (state.isRequestActive) DISABLED_ALPHA else ENABLED_ALPHA
         send.isEnabled = !state.isRequestActive
         renderStatus(state.responseState)
-        renderPreview(state.pendingImagePath)
         val thread = state.activeThread
         findViewById<TextView>(R.id.deepseek_title).text = thread?.title?.ifBlank {
             getString(R.string.deepseek_new_thread_title)
@@ -180,15 +160,6 @@ class DeepSeekChatActivity : ComponentActivity() {
         }
         status.visibility = if (textId == null) View.GONE else View.VISIBLE
         textId?.let(status::setText)
-    }
-
-    private fun renderPreview(path: String?) {
-        preview.visibility = if (path == null) View.GONE else View.VISIBLE
-        if (path != null) {
-            previewImage.setImageBitmap(decodeSampledBitmap(path, PREVIEW_IMAGE_MAX_PIXELS))
-        } else {
-            previewImage.setImageDrawable(null)
-        }
     }
 
     private fun rebuildMessages(values: List<ChatMessage>) {
@@ -260,7 +231,6 @@ class DeepSeekChatActivity : ComponentActivity() {
             if (message.role == ChatRole.USER) R.drawable.deepseek_user_bubble
             else R.drawable.deepseek_assistant_bubble,
         )
-        message.imagePath?.let { path -> addView(messageImage(path), wrap(dp(220)).apply { bottomMargin = dp(8) }) }
         val messageText = label(message.displayText(), 16f).apply {
             maxWidth = (resources.displayMetrics.widthPixels * MESSAGE_MAX_WIDTH_RATIO).toInt()
             setTextColor(getColor(
@@ -289,27 +259,10 @@ class DeepSeekChatActivity : ComponentActivity() {
         }
     }
 
-    private fun messageImage(path: String): View {
-        val bitmap = File(path).takeIf(File::isFile)?.let {
-            decodeSampledBitmap(it.absolutePath, MESSAGE_IMAGE_MAX_PIXELS)
-        }
-        return if (bitmap == null) {
-            label(getString(R.string.deepseek_image_missing), 12f).apply {
-                setTextColor(getColor(R.color.deepseek_muted))
-            }
-        } else ImageView(this).apply {
-            setImageBitmap(bitmap)
-            adjustViewBounds = true
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = getString(R.string.deepseek_image_message)
-        }
-    }
-
     private fun ChatMessage.displayText(): String = when {
         text.isNotEmpty() -> text
         role == ChatRole.ASSISTANT && status == ChatDeliveryStatus.STREAMING ->
             getString(R.string.deepseek_typing_dots)
-        imagePath != null -> getString(R.string.deepseek_image_message)
         else -> ""
     }
 
@@ -338,19 +291,6 @@ class DeepSeekChatActivity : ComponentActivity() {
     private fun formatTime(value: Long): String =
         DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(value))
 
-    private fun decodeSampledBitmap(path: String, maxDimensionPixels: Int) =
-        BitmapFactory.Options().run {
-            inJustDecodeBounds = true
-            BitmapFactory.decodeFile(path, this)
-            var sampleSize = 1
-            while (outWidth / sampleSize > maxDimensionPixels || outHeight / sampleSize > maxDimensionPixels) {
-                sampleSize *= 2
-            }
-            inJustDecodeBounds = false
-            inSampleSize = sampleSize
-            BitmapFactory.decodeFile(path, this)
-        }
-
     private fun label(value: String, size: Float) = TextView(this).apply {
         text = value
         textSize = size
@@ -365,14 +305,12 @@ class DeepSeekChatActivity : ComponentActivity() {
 
     private data class MessageShape(
         val id: String,
-        val imagePath: String?,
         val status: ChatDeliveryStatus,
         val errorMessage: String?,
     ) {
         companion object {
             fun from(message: ChatMessage) = MessageShape(
                 message.id,
-                message.imagePath,
                 message.status,
                 message.errorMessage,
             )
@@ -385,7 +323,5 @@ class DeepSeekChatActivity : ComponentActivity() {
         const val ENABLED_ALPHA = 1f
         const val MESSAGE_MAX_WIDTH_RATIO = 0.76f
         const val LINE_SPACING_MULTIPLIER = 1.12f
-        const val PREVIEW_IMAGE_MAX_PIXELS = 240
-        const val MESSAGE_IMAGE_MAX_PIXELS = 900
     }
 }

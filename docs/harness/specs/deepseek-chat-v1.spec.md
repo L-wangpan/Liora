@@ -5,9 +5,9 @@
 1. `DS-NAV-01`：实用工具页展示 DeepSeek 助手卡片，并仅通过 `UtilityNavigationContract` Action 打开独立聊天 Feature。
 2. `DS-THREAD-01`：首次进入自动创建空会话；新建会话、切换会话和清空当前会话都以持久 State 表达。
 3. `DS-HISTORY-01`：会话和消息在本地持久化，按最近更新时间倒序展示；消息在会话内按创建顺序展示。
-4. `DS-SEND-01`：发送内容去除首尾空白后，文字和图片至少存在一项；流式请求期间拒绝重复发送。
-5. `DS-IMAGE-01`：用户可从系统图片选择器附加一张图片；图片复制到应用私有目录并随消息持久化和展示。
-6. `DS-IMAGE-02`：图片不传给 DeepSeek；有图片时必须展示“模型仅读取随图文字”的非阻塞提示，纯图片消息只进入本地历史而不调用模型。
+4. `DS-SEND-01`：发送文字去除首尾空白后不能为空；流式请求期间拒绝重复发送。
+5. `DS-TEXT-ONLY-01`：聊天 Contract、UI 和持久化模型不提供图片或附件字段、入口、预览和提示。
+6. `DS-MIGRATION-01`：Revision 1 历史 JSON 中遗留的 `imagePath` 字段读取时被安全忽略，不影响文字消息恢复；已有私有图片文件不主动删除。
 7. `DS-API-01`：请求使用 `POST https://api.deepseek.com/chat/completions`、Bearer 鉴权、`model=deepseek-v4-flash`、`stream=true`，并发送当前会话的文字 user/assistant 上下文。
 8. `DS-STREAM-01`：解析 `text/event-stream` 的 `data:` 帧，累计 `choices[0].delta.content`，忽略空增量和 usage 帧，以 `[DONE]` 完成。
 9. `DS-STATUS-01`：请求依次呈现连接中、等待回复、生成中；等待超过阈值后进入耗时较长提示，但不得取消请求。
@@ -17,4 +17,4 @@
 
 ## Boundary Cases
 
-空白文字、纯图片、图片复制失败、图片文件丢失、历史 JSON 损坏、空 SSE、分片 JSON、usage-only 帧、`[DONE]`、非 2xx、限流、无余额、超长等待、配置变化、进程重启和用户在生成中重复点击。
+空白文字、Revision 1 遗留附件字段、历史 JSON 损坏、空 SSE、分片 JSON、usage-only 帧、`[DONE]`、非 2xx、限流、无余额、超长等待、配置变化、进程重启和用户在生成中重复点击。

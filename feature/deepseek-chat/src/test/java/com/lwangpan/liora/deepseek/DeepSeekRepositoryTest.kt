@@ -2,6 +2,7 @@ package com.lwangpan.liora.deepseek
 
 import com.lwangpan.liora.deepseek.data.DeepSeekChatRepository
 import com.lwangpan.liora.deepseek.data.DeepSeekHistoryDataSource
+import com.lwangpan.liora.deepseek.data.DeepSeekHistoryJsonCodec
 import com.lwangpan.liora.deepseek.data.DeepSeekRemoteDataSource
 import com.lwangpan.liora.deepseek.domain.ChatMessage
 import com.lwangpan.liora.deepseek.domain.ChatRole
@@ -24,13 +25,13 @@ class DeepSeekRepositoryTest {
         assertEquals(listOf("new", "old"), repository.loadThreads().map { it.id })
     }
 
-    @Test fun excludesImageOnlyMessagesFromRemoteContext() = runTest {
+    @Test fun sendsOnlyNonBlankTextContext() = runTest {
         val remote = FakeRemote(flowOf(DeepSeekStreamEvent.Content("回答"), DeepSeekStreamEvent.Completed))
         val repository = DeepSeekChatRepository(FakeHistory(), remote)
         val messages = listOf(
             message("u1", ChatRole.USER, "问题"),
             message("a1", ChatRole.ASSISTANT, "回答"),
-            message("u2", ChatRole.USER, "", imagePath = "photo.jpg"),
+            message("u2", ChatRole.USER, ""),
             message("u3", ChatRole.USER, "继续"),
         )
 
@@ -45,12 +46,12 @@ class DeepSeekRepositoryTest {
         )
     }
 
-    @Test fun pureImageLatestMessageCompletesLocally() = runTest {
+    @Test fun blankLatestMessageCompletesLocally() = runTest {
         val remote = FakeRemote()
         val repository = DeepSeekChatRepository(FakeHistory(), remote)
 
         val events = repository.streamReply(
-            listOf(message("photo", ChatRole.USER, "", imagePath = "photo.jpg")),
+            listOf(message("blank", ChatRole.USER, "")),
         ).toList()
 
         assertEquals(listOf(DeepSeekStreamEvent.Completed), events)
@@ -68,8 +69,21 @@ class DeepSeekRepositoryTest {
         id: String,
         role: ChatRole,
         text: String,
-        imagePath: String? = null,
-    ) = ChatMessage(id, role, text, imagePath, createdAtMillis = 1)
+    ) = ChatMessage(id, role, text, createdAtMillis = 1)
+
+    @Test fun chatMessageContractHasNoAttachmentField() {
+        assertFalse(ChatMessage::class.java.declaredFields.any { it.name == "imagePath" })
+    }
+
+    @Test fun legacyAttachmentFieldIsIgnoredAndNotWrittenAgain() {
+        val legacy = """[{"id":"thread","title":"旧对话","createdAtMillis":1,"updatedAtMillis":2,"messages":[{"id":"message","role":"USER","text":"保留文字","imagePath":"photo.jpg","createdAtMillis":1,"status":"COMPLETE","errorMessage":""}]}]"""
+
+        val decoded = DeepSeekHistoryJsonCodec.decode(legacy)
+        val encoded = DeepSeekHistoryJsonCodec.encode(decoded)
+
+        assertEquals("保留文字", decoded.single().messages.single().text)
+        assertFalse(encoded.contains("imagePath"))
+    }
 
     private class FakeHistory(
         private var value: List<ChatThread> = emptyList(),

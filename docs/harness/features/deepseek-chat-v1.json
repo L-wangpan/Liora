@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "featureId": "deepseek-chat-v1",
   "displayName": "DeepSeek Chat Assistant",
-  "revision": 1,
+  "revision": 2,
   "workflowProfile": "FULL",
   "status": "RED_CONFIRMED",
   "previousStatus": "TEST_READY",
@@ -15,11 +15,11 @@
     "testPlan": "docs/harness/test-plans/deepseek-chat-v1.test.md",
     "changeSpec": null,
     "changeRecord": null,
-    "latestRun": "docs/harness/runs/deepseek-chat-v1.20260726T-red.run.md",
+    "latestRun": "docs/harness/runs/deepseek-chat-v1.20260726T-text-only-red.run.md",
     "latestReview": null
   },
   "provenance": {
-    "baseCommit": "57a0739",
+    "baseCommit": "b8f69c8d82edb8bb1117bed5764afe72277df78a",
     "implementationCommit": null
   },
   "verification": {

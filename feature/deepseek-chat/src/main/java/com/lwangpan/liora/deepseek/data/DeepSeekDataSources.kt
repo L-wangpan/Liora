@@ -1,8 +1,6 @@
 package com.lwangpan.liora.deepseek.data
 
-import android.content.ContentResolver
 import android.content.SharedPreferences
-import android.net.Uri
 import com.lwangpan.liora.deepseek.domain.ChatDeliveryStatus
 import com.lwangpan.liora.deepseek.domain.ChatMessage
 import com.lwangpan.liora.deepseek.domain.ChatRole
@@ -12,8 +10,6 @@ import com.lwangpan.liora.deepseek.domain.PromptMessage
 import com.lwangpan.liora.network.NetworkClient
 import com.lwangpan.liora.network.NetworkException
 import com.lwangpan.liora.network.NetworkRequest
-import java.io.File
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -97,62 +93,11 @@ class PreferencesDeepSeekHistoryDataSource(
     private val ioDispatcher: CoroutineDispatcher,
 ) : DeepSeekHistoryDataSource {
     override suspend fun load(): List<ChatThread> = withContext(ioDispatcher) {
-        runCatching {
-            val threads = JSONArray(preferences.getString(KEY_THREADS, "[]"))
-            buildList {
-                for (threadIndex in 0 until threads.length()) {
-                    val item = threads.getJSONObject(threadIndex)
-                    val messages = item.optJSONArray("messages") ?: JSONArray()
-                    add(ChatThread(
-                        id = item.getString("id"),
-                        title = item.optString("title"),
-                        createdAtMillis = item.getLong("createdAtMillis"),
-                        updatedAtMillis = item.getLong("updatedAtMillis"),
-                        messages = buildList {
-                            for (messageIndex in 0 until messages.length()) {
-                                val message = messages.getJSONObject(messageIndex)
-                                add(ChatMessage(
-                                    id = message.getString("id"),
-                                    role = ChatRole.valueOf(message.getString("role")),
-                                    text = message.optString("text"),
-                                    imagePath = message.optString("imagePath").ifBlank { null },
-                                    createdAtMillis = message.getLong("createdAtMillis"),
-                                    status = runCatching {
-                                        ChatDeliveryStatus.valueOf(message.optString("status"))
-                                    }.getOrDefault(ChatDeliveryStatus.COMPLETE),
-                                    errorMessage = message.optString("errorMessage").ifBlank { null },
-                                ))
-                            }
-                        },
-                    ))
-                }
-            }
-        }.getOrDefault(emptyList())
+        DeepSeekHistoryJsonCodec.decode(preferences.getString(KEY_THREADS, "[]").orEmpty())
     }
 
     override suspend fun save(threads: List<ChatThread>) = withContext(ioDispatcher) {
-        val value = JSONArray().apply {
-            threads.forEach { thread ->
-                put(JSONObject()
-                    .put("id", thread.id)
-                    .put("title", thread.title)
-                    .put("createdAtMillis", thread.createdAtMillis)
-                    .put("updatedAtMillis", thread.updatedAtMillis)
-                    .put("messages", JSONArray().apply {
-                        thread.messages.forEach { message ->
-                            put(JSONObject()
-                                .put("id", message.id)
-                                .put("role", message.role.name)
-                                .put("text", message.text)
-                                .put("imagePath", message.imagePath.orEmpty())
-                                .put("createdAtMillis", message.createdAtMillis)
-                                .put("status", message.status.name)
-                                .put("errorMessage", message.errorMessage.orEmpty()))
-                        }
-                    }))
-            }
-        }
-        preferences.edit().putString(KEY_THREADS, value.toString()).apply()
+        preferences.edit().putString(KEY_THREADS, DeepSeekHistoryJsonCodec.encode(threads)).apply()
     }
 
     private companion object {
@@ -160,28 +105,58 @@ class PreferencesDeepSeekHistoryDataSource(
     }
 }
 
-interface ChatAttachmentStore {
-    suspend fun import(uri: String): String
-}
+internal object DeepSeekHistoryJsonCodec {
+    fun decode(rawValue: String): List<ChatThread> = runCatching {
+        val threads = JSONArray(rawValue)
+        buildList {
+            for (threadIndex in 0 until threads.length()) {
+                val item = threads.getJSONObject(threadIndex)
+                val messages = item.optJSONArray("messages") ?: JSONArray()
+                add(ChatThread(
+                    id = item.getString("id"),
+                    title = item.optString("title"),
+                    createdAtMillis = item.getLong("createdAtMillis"),
+                    updatedAtMillis = item.getLong("updatedAtMillis"),
+                    messages = buildList {
+                        for (messageIndex in 0 until messages.length()) {
+                            val message = messages.getJSONObject(messageIndex)
+                            add(ChatMessage(
+                                id = message.getString("id"),
+                                role = ChatRole.valueOf(message.getString("role")),
+                                text = message.optString("text"),
+                                createdAtMillis = message.getLong("createdAtMillis"),
+                                status = runCatching {
+                                    ChatDeliveryStatus.valueOf(message.optString("status"))
+                                }.getOrDefault(ChatDeliveryStatus.COMPLETE),
+                                errorMessage = message.optString("errorMessage").ifBlank { null },
+                            ))
+                        }
+                    },
+                ))
+            }
+        }
+    }.getOrDefault(emptyList())
 
-class PrivateChatAttachmentStore(
-    private val contentResolver: ContentResolver,
-    private val filesDirectory: File,
-    private val ioDispatcher: CoroutineDispatcher,
-) : ChatAttachmentStore {
-    override suspend fun import(uri: String): String = withContext(ioDispatcher) {
-        val directory = File(filesDirectory, ATTACHMENTS_DIRECTORY).apply { mkdirs() }
-        val destination = File(directory, "${UUID.randomUUID()}.$DEFAULT_EXTENSION")
-        val input = contentResolver.openInputStream(Uri.parse(uri))
-            ?: throw DeepSeekServiceException(DeepSeekErrorCode.ATTACHMENT_READ)
-        input.use { source -> destination.outputStream().use(source::copyTo) }
-        destination.absolutePath
-    }
-
-    private companion object {
-        const val ATTACHMENTS_DIRECTORY = "deepseek_attachments"
-        const val DEFAULT_EXTENSION = "image"
-    }
+    fun encode(threads: List<ChatThread>): String = JSONArray().apply {
+        threads.forEach { thread ->
+            put(JSONObject()
+                .put("id", thread.id)
+                .put("title", thread.title)
+                .put("createdAtMillis", thread.createdAtMillis)
+                .put("updatedAtMillis", thread.updatedAtMillis)
+                .put("messages", JSONArray().apply {
+                    thread.messages.forEach { message ->
+                        put(JSONObject()
+                            .put("id", message.id)
+                            .put("role", message.role.name)
+                            .put("text", message.text)
+                            .put("createdAtMillis", message.createdAtMillis)
+                            .put("status", message.status.name)
+                            .put("errorMessage", message.errorMessage.orEmpty()))
+                    }
+                }))
+        }
+    }.toString()
 }
 
 enum class DeepSeekErrorCode {
@@ -195,7 +170,6 @@ enum class DeepSeekErrorCode {
     PROTOCOL,
     EMPTY_RESPONSE,
     INTERRUPTED_RESPONSE,
-    ATTACHMENT_READ,
 }
 
 class DeepSeekServiceException(

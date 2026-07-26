@@ -8,7 +8,6 @@ data class ChatMessage(
     val id: String,
     val role: ChatRole,
     val text: String,
-    val imagePath: String? = null,
     val createdAtMillis: Long,
     val status: ChatDeliveryStatus = ChatDeliveryStatus.COMPLETE,
     val errorMessage: String? = null,
