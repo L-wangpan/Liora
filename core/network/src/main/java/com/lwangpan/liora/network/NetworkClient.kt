@@ -1,5 +1,7 @@
 package com.lwangpan.liora.network
 
+import kotlinx.coroutines.flow.Flow
+
 data class NetworkRequest(
     val url: String,
     val method: String,
@@ -15,6 +17,11 @@ data class NetworkResponse(
 
 interface NetworkClient {
     suspend fun execute(request: NetworkRequest): NetworkResponse
+    fun executeLineStream(request: NetworkRequest): Flow<String>
 }
 
-class NetworkException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class NetworkException(
+    message: String,
+    cause: Throwable? = null,
+    val statusCode: Int? = null,
+) : Exception(message, cause)

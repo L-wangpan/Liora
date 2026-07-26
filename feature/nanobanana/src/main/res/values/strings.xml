@@ -3,7 +3,10 @@
     <string name="nano_tools_title">实用工具</string>
     <string name="nano_tools_subtitle">把常用能力收进一个轻巧的工具箱</string>
     <string name="nano_card_title">NanoBanana 生图</string>
+    <string name="nano_card_title_with_icon">🍌  NanoBanana 生图</string>
     <string name="nano_card_description">输入灵感，让 AI 为你生成图片</string>
+    <string name="tools_deepseek_card_title">✦  DeepSeek 助手</string>
+    <string name="tools_deepseek_card_description">支持多轮对话、流式回复和本地聊天历史</string>
     <string name="nano_back">返回</string>
     <string name="nano_back_arrow">‹</string>
     <string name="nano_title">NanoBanana 生图</string>

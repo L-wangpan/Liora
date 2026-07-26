@@ -2,6 +2,7 @@ package com.lwangpan.liora.network
 
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.toList
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -27,5 +28,16 @@ class OkHttpNetworkClientTest {
         assertEquals("{\"prompt\":\"hi\"}", request.body.readUtf8())
         assertEquals(202, response.statusCode)
         assertEquals("accepted", response.body)
+    }
+
+    @Test fun streamsResponseLinesInOrder() = runTest {
+        server.enqueue(MockResponse().setResponseCode(200).setBody("data: first\n\ndata: second\n"))
+        val client = OkHttpNetworkClient(OkHttpClient(), StandardTestDispatcher(testScheduler))
+
+        val lines = client.executeLineStream(
+            NetworkRequest(url = server.url("/chat").toString(), method = "GET"),
+        ).toList()
+
+        assertEquals(listOf("data: first", "", "data: second"), lines)
     }
 }

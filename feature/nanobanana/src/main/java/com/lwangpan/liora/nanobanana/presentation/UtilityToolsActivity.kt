@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.lwangpan.liora.nanobanana.R
+import com.lwangpan.liora.utilitynavigation.UtilityNavigationContract
 
 class UtilityToolsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,12 +33,23 @@ class UtilityToolsActivity : ComponentActivity() {
         root.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(22), dp(22), dp(22), dp(22)); background = getDrawable(R.drawable.hub_card)
-            addView(text("🍌  ${getString(R.string.nano_card_title)}", 21f))
+            addView(text(getString(R.string.nano_card_title_with_icon), 21f))
             addView(text(getString(R.string.nano_card_description), 14f).apply {
                 setTextColor(getColor(R.color.hub_muted)); setPadding(0, dp(8), 0, 0)
             })
             setOnClickListener { startActivity(Intent(this@UtilityToolsActivity, NanoBananaActivity::class.java)) }
         }, LinearLayout.LayoutParams(-1, dp(126)).apply { topMargin = dp(24) })
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(22), dp(22), dp(22), dp(22)); background = getDrawable(R.drawable.hub_card)
+            addView(text(getString(R.string.tools_deepseek_card_title), 21f))
+            addView(text(getString(R.string.tools_deepseek_card_description), 14f).apply {
+                setTextColor(getColor(R.color.hub_muted)); setPadding(0, dp(8), 0, 0)
+            })
+            setOnClickListener {
+                startActivity(Intent(UtilityNavigationContract.ACTION_OPEN_DEEPSEEK_CHAT).setPackage(packageName))
+            }
+        }, LinearLayout.LayoutParams(-1, dp(126)).apply { topMargin = dp(14) })
         setContentView(root)
     }
 

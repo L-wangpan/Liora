@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".presentation.DeepSeekChatActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Liora.DeepSeek"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="com.lwangpan.liora.action.OPEN_DEEPSEEK_CHAT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

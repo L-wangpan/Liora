@@ -31,6 +31,7 @@ dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(project(":feature:family-hub"))
     implementation(project(":feature:nanobanana"))
+    implementation(project(":feature:deepseek-chat"))
     debugImplementation(libs.code.locator)
 
     testImplementation(libs.junit4)
