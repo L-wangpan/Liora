@@ -27,12 +27,14 @@ font scale 不得低于 1.3。
 ### HSV-004 — Automatic Validation
 
 1. PNG IHDR 尺寸必须与 Profile 一致。
-2. PNG 必须具有完整、CRC 正确且可解压的 IHDR/IDAT/IEND Chunk。
+2. PNG 必须具有完整、CRC 正确且可解压的 IHDR/IDAT/IEND Chunk；解压后的每行长度和
+   Filter Byte 必须符合 IHDR 像素布局。本版拒绝交错 PNG，设备截图必须使用 non-interlaced。
 3. hierarchy 中所有具有有效 `bounds` 的 Node 必须具有正面积且位于视口内。
 4. `withinViewport` 要求指定 resource ID 存在且不越界。
 5. `aligned` 按 left/right/top/bottom/centerX/centerY 检查同组元素，偏差不得超过 tolerance。
 6. `noOverlap` 要求指定元素两两不产生正面积交集。
-7. 缺失、重复或非法 resource ID、证据文件名、路径越界和未知 Check 必须失败。
+7. 缺失、重复或非法 resource ID、证据文件名、路径越界、符号链接和未知 Check 必须失败；
+   Plan 自身也必须经过同一安全路径校验。
 
 ### HSV-005 — Gate Integration
 

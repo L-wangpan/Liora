@@ -30,6 +30,8 @@ screenshot-validator-test
 | HSV-T013 | HSV-007 | Evidence Metadata 与当前 Run/Commit 不一致失败 |
 | HSV-T014 | HSV-007 | Plan、证据目录或证据文件经过符号链接失败 |
 | HSV-T015 | HSV-005 | UI Feature 删除 Screenshot Task/Plan 时 `verify` 仍强制失败 |
+| HSV-T016 | HSV-004 | PNG 解压数据缺少完整扫描线或 Filter Byte 非法时失败 |
+| HSV-T017 | HSV-004/007 | 独立 `validate-plan` 入口拒绝符号链接 Plan |
 
 ## RED Expectation
 

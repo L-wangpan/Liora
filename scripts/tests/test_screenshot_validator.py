@@ -12,17 +12,23 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "screenshot_validator.py"
 
 
-def write_png(path: Path, width: int, height: int) -> None:
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+def png_chunk(kind: bytes, data: bytes) -> bytes:
+    return (
+        struct.pack(">I", len(data))
+        + kind
+        + data
+        + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    )
 
+
+def write_png(path: Path, width: int, height: int) -> None:
     ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
     pixels = b"".join(b"\x00" + b"\x00" * (width * 4) for _ in range(height))
     path.write_bytes(
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", ihdr)
-        + chunk(b"IDAT", zlib.compress(pixels))
-        + chunk(b"IEND", b"")
+        + png_chunk(b"IHDR", ihdr)
+        + png_chunk(b"IDAT", zlib.compress(pixels))
+        + png_chunk(b"IEND", b"")
     )
 
 
@@ -237,6 +243,30 @@ class ScreenshotValidatorTest(unittest.TestCase):
         result = self.run_validator()
         self.assertNotEqual(0, result.returncode)
         self.assertIn("Truncated PNG", result.stderr)
+
+    def test_incomplete_png_scanlines_are_rejected(self):
+        plan = self.plan()
+        self.plan_path.write_text(json.dumps(plan), encoding="utf-8")
+        self.write_evidence(plan)
+        path = self.evidence_dir / plan["scenarios"][0]["screenshot"]
+        ihdr = struct.pack(">IIBBBBB", 320, 480, 8, 6, 0, 0, 0)
+        path.write_bytes(
+            b"\x89PNG\r\n\x1a\n"
+            + png_chunk(b"IHDR", ihdr)
+            + png_chunk(b"IDAT", zlib.compress(b"\x00"))
+            + png_chunk(b"IEND", b"")
+        )
+        result = self.run_validator()
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("scanline data length is invalid", result.stderr)
+
+    def test_symlinked_plan_is_rejected_by_direct_cli(self):
+        real_plan = self.root / "real-plan.json"
+        real_plan.write_text(json.dumps(self.plan()), encoding="utf-8")
+        self.plan_path.symlink_to(real_plan)
+        result = self.run_validator("--structure-only")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("must not use symlinks", result.stderr)
 
     def test_scenarios_cannot_reuse_evidence_files(self):
         plan = self.plan()

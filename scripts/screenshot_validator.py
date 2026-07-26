@@ -261,7 +261,7 @@ def _png_size(path: Path) -> tuple[int, int]:
     if len(content) < 8 or content[:8] != b"\x89PNG\r\n\x1a\n":
         raise ScreenshotValidationError(f"Invalid PNG header: {path}")
     offset = 8
-    dimensions: tuple[int, int] | None = None
+    ihdr: tuple[int, int, int, int, int, int, int] | None = None
     idat_parts: list[bytes] = []
     has_iend = False
     chunk_index = 0
@@ -281,9 +281,9 @@ def _png_size(path: Path) -> tuple[int, int]:
         if chunk_index == 0 and (chunk_type != b"IHDR" or length != 13):
             raise ScreenshotValidationError(f"PNG must start with one IHDR chunk: {path}")
         if chunk_type == b"IHDR":
-            if dimensions is not None or length != 13:
+            if ihdr is not None or length != 13:
                 raise ScreenshotValidationError(f"PNG has invalid duplicate IHDR: {path}")
-            dimensions = struct.unpack(">II", data[:8])
+            ihdr = struct.unpack(">IIBBBBB", data)
         elif chunk_type == b"IDAT":
             idat_parts.append(data)
         elif chunk_type == b"IEND":
@@ -294,15 +294,50 @@ def _png_size(path: Path) -> tuple[int, int]:
             break
         offset = end
         chunk_index += 1
-    if dimensions is None or not idat_parts or not has_iend:
+    if ihdr is None or not idat_parts or not has_iend:
         raise ScreenshotValidationError(f"PNG is incomplete (IHDR/IDAT/IEND required): {path}")
+    width, height, bit_depth, color_type, compression, filter_method, interlace = ihdr
+    valid_depths = {
+        0: {1, 2, 4, 8, 16},
+        2: {8, 16},
+        3: {1, 2, 4, 8},
+        4: {8, 16},
+        6: {8, 16},
+    }
+    if (
+        width <= 0
+        or height <= 0
+        or width > 16384
+        or height > 16384
+        or color_type not in valid_depths
+        or bit_depth not in valid_depths[color_type]
+        or compression != 0
+        or filter_method != 0
+        or interlace != 0
+    ):
+        raise ScreenshotValidationError(f"PNG has unsupported or invalid IHDR values: {path}")
+    channels = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}[color_type]
+    row_bytes = (width * channels * bit_depth + 7) // 8
+    expected_decoded_size = height * (row_bytes + 1)
     try:
-        decoded = zlib.decompress(b"".join(idat_parts))
+        decompressor = zlib.decompressobj()
+        decoded = decompressor.decompress(
+            b"".join(idat_parts), expected_decoded_size + 1
+        )
     except zlib.error as error:
         raise ScreenshotValidationError(f"PNG has invalid compressed image data: {path}") from error
-    if not decoded:
-        raise ScreenshotValidationError(f"PNG has empty image data: {path}")
-    return dimensions
+    if (
+        len(decoded) != expected_decoded_size
+        or not decompressor.eof
+        or decompressor.unconsumed_tail
+        or decompressor.unused_data
+    ):
+        raise ScreenshotValidationError(f"PNG scanline data length is invalid: {path}")
+    for row in range(height):
+        filter_byte = decoded[row * (row_bytes + 1)]
+        if filter_byte > 4:
+            raise ScreenshotValidationError(f"PNG row has invalid filter byte: {path}")
+    return width, height
 
 
 def _parse_bounds(raw: str, label: str) -> tuple[int, int, int, int]:
@@ -452,6 +487,26 @@ def validate_plan(
     evidence_run_id: str | None = None,
     source_commit: str | None = None,
 ) -> dict[str, Any]:
+    root = root.resolve()
+    lexical_path = path if path.is_absolute() else root / path
+    try:
+        relative_path = lexical_path.relative_to(root).as_posix()
+    except ValueError as error:
+        # macOS exposes /var through /private/var. Canonicalize only the parent
+        # so the final Plan symlink remains visible to _repo_path.
+        canonical_parent_path = lexical_path.parent.resolve() / lexical_path.name
+        try:
+            relative_path = canonical_parent_path.relative_to(root).as_posix()
+        except ValueError:
+            raise ScreenshotValidationError(
+                f"Screenshot Plan escapes repository: {path}"
+            ) from error
+    path = _repo_path(
+        root,
+        relative_path,
+        "Screenshot Plan",
+        "docs/harness/screenshot-plans/",
+    )
     plan = _load_json(path, "Screenshot Plan")
     _reject_unknown(plan, PLAN_KEYS, "Screenshot Plan")
     if plan.get("schemaVersion") != 1:
