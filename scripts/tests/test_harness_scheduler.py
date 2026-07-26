@@ -432,7 +432,18 @@ class ValidationTest(unittest.TestCase):
             Path("docs/harness/features/bundle-v1/manifest.json"),
         )
         value["artifacts"]["plan"] = "docs/harness/features/other/plan.md"
-        self.assert_invalid(value, "artifacts.plan must be")
+        with self.assertRaisesRegex(scheduler.HarnessError, "artifacts.plan must be"):
+            scheduler.validate_manifest(
+                value,
+                Path("docs/harness/features/bundle-v1/manifest.json"),
+            )
+
+    def test_schema_v3_plan_requires_all_sections(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            plan = Path(temporary) / "plan.md"
+            plan.write_text("# Plan\n\n## Intent\n\nOnly intent.\n", encoding="utf-8")
+            with self.assertRaisesRegex(scheduler.HarnessError, "missing section"):
+                scheduler.validate_plan_document(plan)
 
     def test_bundle_manifest_discovery_and_duplicate_rejection(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -482,7 +493,11 @@ class ValidationTest(unittest.TestCase):
             Path("docs/harness/features/bundle-v1/manifest.json"),
         )
         value["execution"]["tasks"][0]["writeScopes"] = ["docs/harness/features/other/plan.md"]
-        self.assert_invalid(value, "outside role permission")
+        with self.assertRaisesRegex(scheduler.HarnessError, "outside role permission"):
+            scheduler.validate_manifest(
+                value,
+                Path("docs/harness/features/bundle-v1/manifest.json"),
+            )
 
     def test_role_catalog_matches_validator(self):
         role_ids = set(

@@ -1,5 +1,7 @@
 # <Feature Name> Change Spec
 
+> Legacy schema v2 only. 新 Feature 使用 `templates/feature-plan.md`。
+
 ## Intent
 
 <用户目标与可观察结果>

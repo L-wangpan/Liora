@@ -12,9 +12,27 @@ Why：
 这样可以让 Codex、Claude Code、Cursor、Gemini CLI 或人类开发者通过同一套工程
 协议协作，避免流程被某个工具的上下文和习惯锁定。
 
+Consequence（已由 2026-07-26 Feature Bundle 决策取代）：
+
+旧 schema Feature 按原格式保留；新 Feature 不再要求分别生成产品需求、工程规格和测试计划。
+
+## 2026-07-26：Feature Bundle 与单一规划文件
+
+Decision：
+
+新 Feature 使用 schema v3 Bundle。每个 Feature 只有一份 `plan.md` 作为规划事实源；Manifest
+保持独立控制面，Run、Review 和 Screenshot Evidence 保持独立、不可覆盖。
+
+Why：
+
+按角色拆分多份规划文件带来重复内容和查找成本，也会让并行 Agent 数量错误地决定文件
+数量。单 Plan 通过结构化输出和 `plan-integrator` fan-in 保留专业分工，同时显著降低未来
+文件增长。
+
 Consequence：
 
-后续每个功能都需要留下产品需求、工程规格、测试计划、运行报告、审查报告和关键决策。
+FULL/LIGHTWEIGHT/FAST 只改变 Plan 深度和 Gate，不改变规划文件数量。历史 schema v1/v2
+不批量迁移；一个 Feature 的失败、验证和审查历史仍以独立 Evidence 保留。
 
 ## 2026-07-25：家庭任务 v1 从领域层开始
 

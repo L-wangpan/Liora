@@ -14,7 +14,9 @@ Role 与 Task Scope 内修改和验证。风险、外部动作与破坏性操作
 修改一个功能之前：
 
 1. 阅读 `docs/harness/architecture/android-architecture.md`。
-2. 阅读 `docs/harness/features/<feature>.json`。
+2. 读取目标 Manifest：新 Feature 使用
+   `docs/harness/features/<feature>/manifest.json`，历史 Feature 仍可使用
+   `docs/harness/features/<feature>.json`。
 3. 阅读 `currentRole` 指定的角色职责。
 4. 只读取功能清单引用的产物。
 5. 遵守该角色允许修改的文件范围。
@@ -26,10 +28,10 @@ Role 与 Task Scope 内修改和验证。风险、外部动作与破坏性操作
 
 优先级从高到低：
 
-1. `docs/harness/features/<feature>.json`：工作流状态和产物引用。
+1. 目标 Feature Manifest：工作流状态和产物引用。
 2. `docs/harness/contracts.md`：门禁和角色退出条件。
 3. `docs/harness/architecture/android-architecture.md`：项目级 Android Architecture Baseline。
-4. 功能清单引用的需求、规格、架构说明和测试计划：功能行为。
+4. 功能清单引用的 Plan（历史 schema 使用需求、规格、架构说明和测试计划）：功能行为。
 5. Git 历史和运行报告：实现与验证证据。
 
 当两个产物互相冲突时，停止对应的状态转换并记录冲突，不能静默选择其中一个。

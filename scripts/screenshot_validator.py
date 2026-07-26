@@ -140,12 +140,18 @@ def validate_manifest_declaration(
         )
 
     feature_id = _non_empty_string(manifest.get("featureId"), "featureId")
-    expected = f"docs/harness/screenshot-plans/{feature_id}.json"
+    schema_version = manifest.get("schemaVersion")
+    if schema_version == 3:
+        expected = f"docs/harness/features/{feature_id}/screenshot-plan.json"
+        plan_prefix = f"docs/harness/features/{feature_id}/"
+    else:
+        expected = f"docs/harness/screenshot-plans/{feature_id}.json"
+        plan_prefix = "docs/harness/screenshot-plans/"
     if plan_value != expected:
         raise ScreenshotValidationError(
             f"{manifest_path}: UI feature screenshotPlan must be {expected}"
         )
-    plan_path = _repo_path(root, plan_value, "verification.screenshotPlan", "docs/harness/screenshot-plans/")
+    plan_path = _repo_path(root, plan_value, "verification.screenshotPlan", plan_prefix)
     if not plan_path.is_file():
         raise ScreenshotValidationError(f"Screenshot Plan not found: {plan_value}")
     run_id = verification.get("screenshotRunId")
@@ -172,6 +178,7 @@ def validate_manifest_declaration(
         expected_feature=feature_id,
         evidence_run_id=run_id,
         source_commit=source_commit,
+        bundle_evidence=schema_version == 3,
     )
 
 
@@ -452,11 +459,19 @@ def _validate_evidence(
 
 
 def _validate_evidence_binding(
-    root: Path, feature_id: str, run_id: str, source_commit: str
+    root: Path,
+    feature_id: str,
+    run_id: str,
+    source_commit: str,
+    bundle_evidence: bool = False,
 ) -> Path:
-    relative_dir = f"docs/harness/screenshots/{feature_id}/{run_id}"
+    if bundle_evidence:
+        evidence_root = f"docs/harness/features/{feature_id}/evidence/screenshots"
+    else:
+        evidence_root = f"docs/harness/screenshots/{feature_id}"
+    relative_dir = f"{evidence_root}/{run_id}"
     evidence_dir = _repo_path(
-        root, relative_dir, "Screenshot evidence directory", f"docs/harness/screenshots/{feature_id}/"
+        root, relative_dir, "Screenshot evidence directory", f"{evidence_root}/"
     )
     if not evidence_dir.is_dir():
         raise ScreenshotValidationError(f"Screenshot evidence directory not found: {relative_dir}")
@@ -464,7 +479,7 @@ def _validate_evidence_binding(
         root,
         f"{relative_dir}/evidence.json",
         "Screenshot evidence metadata",
-        f"docs/harness/screenshots/{feature_id}/",
+        f"{evidence_root}/",
     )
     metadata = _load_json(metadata_path, "Screenshot evidence metadata")
     _reject_unknown(metadata, {"schemaVersion", "featureId", "runId", "sourceCommit"}, "Screenshot evidence metadata")
@@ -486,6 +501,7 @@ def validate_plan(
     expected_feature: str | None = None,
     evidence_run_id: str | None = None,
     source_commit: str | None = None,
+    bundle_evidence: bool = False,
 ) -> dict[str, Any]:
     root = root.resolve()
     lexical_path = path if path.is_absolute() else root / path
@@ -501,12 +517,16 @@ def validate_plan(
             raise ScreenshotValidationError(
                 f"Screenshot Plan escapes repository: {path}"
             ) from error
-    path = _repo_path(
-        root,
+    bundle_match = re.fullmatch(
+        r"docs/harness/features/([a-z0-9][a-z0-9-]*)/screenshot-plan\.json",
         relative_path,
-        "Screenshot Plan",
-        "docs/harness/screenshot-plans/",
     )
+    plan_prefix = (
+        f"docs/harness/features/{bundle_match.group(1)}/"
+        if bundle_match
+        else "docs/harness/screenshot-plans/"
+    )
+    path = _repo_path(root, relative_path, "Screenshot Plan", plan_prefix)
     plan = _load_json(path, "Screenshot Plan")
     _reject_unknown(plan, PLAN_KEYS, "Screenshot Plan")
     if plan.get("schemaVersion") != 1:
@@ -562,7 +582,11 @@ def validate_plan(
                 "Evidence validation requires run ID and source commit binding"
             )
         evidence_dir = _validate_evidence_binding(
-            root, feature_id, evidence_run_id, source_commit
+            root,
+            feature_id,
+            evidence_run_id,
+            source_commit,
+            bundle_evidence or bundle_match is not None,
         )
         for scenario in scenarios:
             _validate_evidence(
@@ -579,7 +603,17 @@ def validate_plan(
 def validate_manifests(directory: Path, root: Path, structure_only: bool) -> dict[str, Any]:
     validated = 0
     ui_features = 0
-    for path in sorted(directory.glob("*.json")):
+    paths = sorted(directory.glob("*.json")) + sorted(directory.glob("*/manifest.json"))
+    feature_paths: dict[str, Path] = {}
+    for path in paths:
+        feature_id = path.stem if path.name != "manifest.json" else path.parent.name
+        if feature_id in feature_paths:
+            raise ScreenshotValidationError(
+                f"Duplicate Feature Manifest for {feature_id}: "
+                f"{feature_paths[feature_id]} and {path}"
+            )
+        feature_paths[feature_id] = path
+    for path in paths:
         manifest = _load_json(path, "Feature Manifest")
         result = validate_manifest_declaration(manifest, path, root, structure_only)
         validated += 1

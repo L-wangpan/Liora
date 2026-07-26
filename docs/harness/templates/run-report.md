@@ -6,8 +6,8 @@
 - Run ID：
 - Feature Revision：
 - Source Commit：
-- Feature Spec：
-- Test Plan：
+- Workflow Profile：
+- Planning Artifact：
 - 开始时间：
 - 完成时间：
 
@@ -34,7 +34,8 @@ scripts/harness.sh verify <feature>
 - UI Change：`true / false`
 - Screenshot Plan：
 - Screenshot Run ID / Source Commit：
-- Evidence Metadata：`docs/harness/screenshots/<feature>/<run-id>/evidence.json`
+- Evidence Metadata：`docs/harness/features/<feature>/evidence/screenshots/<run-id>/evidence.json`
+- 历史 schema v1/v2 使用 Manifest 声明的旧路径。
 - `screenshot-test` 退出码：
 - Scenario Evidence：逐项记录 Profile、PNG 与 UIAutomator XML 路径。
 - 非 UI 时说明 N/A，不创建占位截图。

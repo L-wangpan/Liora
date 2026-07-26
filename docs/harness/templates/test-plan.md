@@ -1,5 +1,7 @@
 # <Feature> Test Plan
 
+> Legacy schema v1/v2 only. 新 Feature 使用 `templates/feature-plan.md`。
+
 ## Source
 
 ```text

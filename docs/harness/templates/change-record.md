@@ -1,5 +1,7 @@
 # <Feature Name> Change Record
 
+> Legacy schema v2 only. 新 Feature 使用 `templates/feature-plan.md`。
+
 ## Intent And Exact Scope
 
 - Intended result:

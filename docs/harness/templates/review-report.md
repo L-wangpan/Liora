@@ -6,6 +6,7 @@
 - Review ID：
 - Feature Revision：
 - Reviewed Commit：
+- Planning Artifact：
 - Run Report：
 
 ## Verdict

@@ -1,4 +1,4 @@
-# Liora Agent-Neutral Harness v3
+# Liora Agent-Neutral Harness v4
 
 这个目录定义 Liora 的 AI Harness 协议。它不绑定任何具体 AI 编码 Agent，而是把
 需求、角色、输入输出、验证和复盘沉淀为仓库内可迁移的工程产物。
@@ -17,10 +17,12 @@ Harness 不设置额外确认流程。Agent 收到任务后直接按 Feature、R
 
 ## Control Plane
 
-每个功能都有一个唯一状态源：
+新功能采用 Feature Bundle，每个功能仍只有一个唯一状态源：
 
 ```text
-docs/harness/features/<feature>.json
+docs/harness/features/<feature>/manifest.json
+docs/harness/features/<feature>/plan.md
+docs/harness/features/<feature>/evidence/...
 ```
 
 功能清单保存 Feature Gate 状态、当前角色、产物引用、验证要求，以及可选的 Task
@@ -29,20 +31,21 @@ Coordinator 推进，后者只表示局部工作的执行状态。
 
 ## Workflow Profiles
 
-新建的 Manifest 使用 `schemaVersion: 2`，并显式选择 Profile：
+新建 Manifest 使用 `schemaVersion: 3`，并显式选择 Profile。三种 Profile 都只持久化一份
+`plan.md`；Profile 决定计划深度和 Gate，不再决定规划文件数量：
 
 | Profile | 适用场景 | 持久规划产物 | Verify | 独立 Review |
 | --- | --- | --- | --- | --- |
-| `FULL` | 产品行为、架构、治理、安全或高风险变化 | Request、Spec、必要的 Architecture Note、Test Plan | 必须 | 必须 |
-| `LIGHTWEIGHT` | 范围清晰、中低风险且不需要完整多阶段设计的变化 | 一份 Change Spec | 必须 | 必须 |
-| `FAST` | 无行为变化、低风险、可逆且可机械验证的操作 | 一份 Change Record | 必须 | 按记录中的风险判定 |
+| `FULL` | 产品行为、架构、治理、安全或高风险变化 | 完整 Feature Plan | 必须 | 必须 |
+| `LIGHTWEIGHT` | 范围清晰、中低风险且不需要完整多阶段设计的变化 | 精简 Feature Plan | 必须 | 必须 |
+| `FAST` | 无行为变化、低风险、可逆且可机械验证的操作 | 最小 Feature Plan | 必须 | 按 Plan 中的风险判定 |
 
 依赖或版本、权限或安全、持久数据、源码行为、协议或治理规则变化不得使用 `FAST`。
-历史 `schemaVersion: 1` Manifest 不迁移，继续按 `FULL + legacy sequential` 执行。
+历史 `schemaVersion: 1/2` Manifest 不要求迁移，原有路径与 Artifact Contract 继续有效。
 
 ## Parallel Execution
 
-Manifest v2 可用 `execution` 描述 Task DAG。调度器校验依赖、递归层级、Role Scope 与
+Manifest v2/v3 可用 `execution` 描述 Task DAG。调度器校验依赖、递归层级、Role Scope 与
 Scope 冲突，输出一个确定性的可执行 Wave；它不会启动 Agent，也不会修改 Manifest。
 Root Workflow Coordinator 按 Wave 分派 Worker，并保持控制面单写者。
 
@@ -58,7 +61,7 @@ scripts/harness.sh schedule <feature>
 聊天和临时 Worker 回报可以消失，Gate 证据不能消失。持久证据按 Gate 聚合，而不是按
 Agent 数量生成：
 
-- 一个 Gate 保留一份规范产物或一份聚合执行证据；
+- 一个 Feature 保留一份规划 Plan；一个 Gate 保留一份聚合执行证据；
 - 叶子 Agent 返回结构化结果，由父级或 Coordinator 合并；
 - RED、Verify 和 Review 仍使用不可覆盖、绑定 Revision 与 Commit 的报告；
 - UI Feature 的 Screenshot Plan 绑定紧凑屏/大字体场景，Run 保存 PNG 与 hierarchy 索引，

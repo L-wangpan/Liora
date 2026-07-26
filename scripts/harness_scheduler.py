@@ -46,6 +46,7 @@ ROLE_IDS = {
     "harness-runner",
     "review",
     "knowledge-curator",
+    "plan-integrator",
 }
 ROLE_WRITE_SCOPES: dict[str, tuple[str, ...]] = {
     "workflow-coordinator": (),
@@ -107,6 +108,18 @@ PROFILE_REQUIRED_ARTIFACTS = {
     "LIGHTWEIGHT": ("changeSpec",),
     "FAST": ("changeRecord",),
 }
+SCHEMA3_ARTIFACT_KEYS = {"plan", "latestRun", "latestReview"}
+PLAN_REQUIRED_HEADINGS = {
+    "Intent",
+    "Scope",
+    "Execution Boundaries",
+    "Rules",
+    "Architecture And Design",
+    "Risks And Compatibility",
+    "Test And Verification",
+    "Rollback",
+    "Result",
+}
 
 
 class HarnessError(ValueError):
@@ -118,6 +131,44 @@ def required_artifacts_for_profile(profile: str) -> tuple[str, ...]:
         return PROFILE_REQUIRED_ARTIFACTS[profile]
     except KeyError as error:
         raise HarnessError(f"Invalid workflowProfile: {profile}") from error
+
+
+def required_artifacts_for_manifest(manifest: dict[str, Any]) -> tuple[str, ...]:
+    if manifest.get("schemaVersion") == 3:
+        return ("plan",)
+    return required_artifacts_for_profile(manifest.get("workflowProfile", "FULL"))
+
+
+def manifest_paths(directory: Path) -> list[Path]:
+    paths = sorted(directory.glob("*.json")) + sorted(directory.glob("*/manifest.json"))
+    by_feature: dict[str, Path] = {}
+    for path in paths:
+        feature_id = path.stem if path.name != "manifest.json" else path.parent.name
+        if feature_id in by_feature:
+            raise HarnessError(
+                f"Duplicate Feature Manifest for {feature_id}: {by_feature[feature_id]} and {path}"
+            )
+        by_feature[feature_id] = path
+    return paths
+
+
+def find_manifest_path(directory: Path, feature_id: str) -> Path:
+    candidates = [directory / f"{feature_id}.json", directory / feature_id / "manifest.json"]
+    existing = [path for path in candidates if path.is_file()]
+    if len(existing) > 1:
+        raise HarnessError(f"Duplicate Feature Manifest for {feature_id}")
+    if not existing:
+        raise HarnessError(f"Feature Manifest not found for {feature_id}")
+    return existing[0]
+
+
+def validate_plan_document(path: Path) -> None:
+    if not path.is_file():
+        raise HarnessError(f"Feature Plan not found: {path}")
+    headings = set(re.findall(r"^## (.+?)\s*$", path.read_text(encoding="utf-8"), re.MULTILINE))
+    missing = sorted(PLAN_REQUIRED_HEADINGS.difference(headings))
+    if missing:
+        raise HarnessError(f"Feature Plan {path} is missing section: {missing[0]}")
 
 
 def _error(path: Path | None, message: str) -> HarnessError:
@@ -179,7 +230,28 @@ def _scope_is_allowed(scope: str, allowed_scopes: list[str] | tuple[str, ...]) -
     return any(_scope_is_subset(scope, allowed) for allowed in allowed_scopes)
 
 
-def _feature_role_scope_allowed(role: str, scope: str, feature_id: str) -> bool:
+def _feature_role_scope_allowed(
+    role: str, scope: str, feature_id: str, schema_version: int
+) -> bool:
+    if schema_version == 3:
+        bundle = f"docs/harness/features/{feature_id}"
+        schema3_exact = {
+            "workflow-coordinator": {f"{bundle}/manifest.json"},
+            "plan-integrator": {f"{bundle}/plan.md"},
+            "test-designer": {f"{bundle}/screenshot-plan.json"},
+        }
+        if role in schema3_exact:
+            return scope in schema3_exact[role]
+        if role == "harness-runner":
+            return scope.startswith(f"{bundle}/evidence/runs/") or scope.startswith(
+                f"{bundle}/evidence/screenshots/"
+            )
+        if role == "review":
+            return scope.startswith(f"{bundle}/evidence/reviews/")
+        if role == "harness-maintainer" and scope.startswith(f"{bundle}/"):
+            return False
+    if role == "plan-integrator":
+        return False
     exact_paths = {
         "workflow-coordinator": {f"docs/harness/features/{feature_id}.json"},
         "product-planner": {f"docs/harness/requests/{feature_id}.md"},
@@ -312,13 +384,49 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
         normalized["workflowProfile"] = "FULL"
         normalized["execution"] = None
         return normalized
-    if schema_version != 2:
+    if schema_version not in {2, 3}:
         raise _error(path, f"unsupported schemaVersion {schema_version!r}")
 
     normalized = copy.deepcopy(manifest)
     profile = normalized.setdefault("workflowProfile", "FULL")
     if profile not in PROFILES:
         raise _error(path, f"invalid workflowProfile '{profile}'")
+    if schema_version == 3:
+        feature_id = normalized.get("featureId")
+        if path is not None and (
+            path.name != "manifest.json" or path.parent.name != feature_id
+        ):
+            raise _error(path, "schemaVersion 3 path must end with <featureId>/manifest.json")
+        artifacts = normalized.get("artifacts")
+        if not isinstance(artifacts, dict):
+            raise _error(path, "artifacts must be an object")
+        artifact_keys = set(artifacts)
+        if artifact_keys != SCHEMA3_ARTIFACT_KEYS:
+            unknown_artifacts = sorted(artifact_keys.difference(SCHEMA3_ARTIFACT_KEYS))
+            missing_artifacts = sorted(SCHEMA3_ARTIFACT_KEYS.difference(artifact_keys))
+            detail = (
+                f"unknown field '{unknown_artifacts[0]}'"
+                if unknown_artifacts
+                else f"missing field '{missing_artifacts[0]}'"
+            )
+            raise _error(path, f"schemaVersion 3 artifacts has {detail}")
+        expected_plan = f"docs/harness/features/{feature_id}/plan.md"
+        if artifacts.get("plan") != expected_plan:
+            raise _error(path, f"artifacts.plan must be {expected_plan}")
+        for key, directory in (("latestRun", "runs"), ("latestReview", "reviews")):
+            value = artifacts.get(key)
+            if value is not None:
+                expected_prefix = f"docs/harness/features/{feature_id}/evidence/{directory}/"
+                pure = PurePosixPath(value) if isinstance(value, str) else None
+                if (
+                    pure is None
+                    or pure.is_absolute()
+                    or ".." in pure.parts
+                    or "\\" in value
+                    or not value.startswith(expected_prefix)
+                    or not value.endswith(".md")
+                ):
+                    raise _error(path, f"artifacts.{key} must be inside {expected_prefix}")
     execution = normalized.get("execution")
     if execution is None:
         return normalized
@@ -473,7 +581,7 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
         else:
             for scope in task_value["writeScopes"]:
                 if not _feature_role_scope_allowed(
-                    task_value["role"], scope, manifest["featureId"]
+                    task_value["role"], scope, manifest["featureId"], schema_version
                 ):
                     raise _error(
                         path,
@@ -712,11 +820,13 @@ def load_manifest(path: Path) -> dict[str, Any]:
 
 
 def validate_all(directory: Path) -> None:
-    paths = sorted(directory.glob("*.json"))
+    paths = manifest_paths(directory)
     if not paths:
         raise HarnessError(f"No Feature Manifest found in {directory}")
     for path in paths:
-        validate_manifest(load_manifest(path), path)
+        normalized = validate_manifest(load_manifest(path), path)
+        if normalized.get("schemaVersion") == 3:
+            validate_plan_document(Path(normalized["artifacts"]["plan"]))
     roles_path = directory.parent / "roles.md"
     if roles_path.is_file():
         role_ids = set(

@@ -105,7 +105,10 @@ Android 类别适用于产品代码 Diff；Harness Governance 类别适用于 `H
 
 ## Harness Governance
 
-- [ ] Manifest Schema 与 Profile 匹配；历史 v1 没有被批量迁移或加入 v2 字段。
+- [ ] Manifest Schema 与 Profile 匹配；schema v3 位于 Feature Bundle 且只引用一个 Plan，
+  历史 v1/v2 没有被无理由批量迁移。
+- [ ] schema v3 Plan 章节完整；Manifest、Run、Review、Screenshot Evidence 没有被合入 Plan。
+- [ ] 同一 Feature 不同时存在平铺与 Bundle Manifest，Evidence 路径属于当前 Bundle。
 - [ ] `FAST` 没有承载源码行为、依赖/版本、权限/安全、持久数据、协议或治理变化。
 - [ ] Worker 写权限是 Role 与 Task Scope 的交集；后代 Task 没有越过父 Scope。
 - [ ] `riskLevel`、`externalActions` 和 `destructive` 元数据完整，危险操作遵守运行环境限制。

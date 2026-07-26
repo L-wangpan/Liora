@@ -1,7 +1,7 @@
 # Contracts
 
 门禁契约定义输入、允许写入、证据和退出条件。所有 Agent 都必须先阅读
-`HARNESS.md`、目标 Feature Manifest 和当前 Profile 的规划产物。
+`HARNESS.md`、目标 Feature Manifest 和其引用的规划产物。
 
 ## Universal Contract
 
@@ -23,23 +23,27 @@ Coordinator 写入。`riskLevel`、`externalActions` 和 `destructive` 必须记
 
 ## Profile Contract
 
+schema v3 的三个 Profile 都只要求 `artifacts.plan`。Plan 必须包含 Intent、Scope、Execution
+Boundaries、Rules、Architecture And Design、Risks And Compatibility、Test And Verification、
+Rollback 和 Result；不适用内容写明 N/A。Profile 只改变内容深度和 Gate：
+
 ### FULL
 
-必需规划产物：Product Request、Feature Spec、Test Plan；重要取舍还需 Architecture Note。
-默认要求 RED、Verification 和独立 Review。
+Plan 必须完整覆盖产品、规则、架构和测试决策。默认要求 RED、Verification 和独立 Review。
 
 ### LIGHTWEIGHT
 
-必需规划产物：Change Spec。必须 Verification 和独立 Review。出现 FULL 触发条件时停止，
+Plan 可精简，但必须保留所有必填章节。必须 Verification 和独立 Review。出现 FULL 触发条件时停止，
 升级 Profile、增加 `revision`，并使旧的下游证据失效。
 
 ### FAST
 
-必需规划产物：Change Record。只允许无产品或架构行为变化、低风险、可逆且可机械验证的
-操作。Change Record 必须给出 `reviewRequired` 判定及理由；风险不确定时取 `true`。
+Plan 可为最小记录。只允许无产品或架构行为变化、低风险、可逆且可机械验证的操作。
+Plan 必须给出 `reviewRequired` 判定及理由；风险不确定时取 `true`。
 
-历史 `schemaVersion: 1` 只接受旧字段并按 FULL 串行执行。v2 缺少 `workflowProfile` 时默认
-FULL，缺少 `execution` 时按 Profile 串行执行。
+上述单 Plan Contract 适用于 schema v3。历史 `schemaVersion: 1/2` 保留原 Request/Spec/
+Test Plan、Change Spec 或 Change Record Contract；v1 按 FULL 串行执行，v2 缺少
+`workflowProfile` 时默认 FULL。
 
 ## FULL Planning Gates
 
@@ -88,7 +92,7 @@ FULL，缺少 `execution` 时按 Profile 串行执行。
 
 ## Task Execution Contract
 
-Manifest v2 的每个 Task 至少包含：
+Manifest v2/v3 的每个 Task 至少包含：
 
 - `id`、`kind: task|join`、`role`
 - `parentTask`、`dependsOn`
@@ -150,7 +154,7 @@ scripts/harness.sh verify <feature>
 退出条件：
 
 1. Feature 状态为 `IMPLEMENTED`，Integration Commit 与 HEAD 一致。
-2. 当前 Profile 的必要规划产物存在。
+2. Manifest 声明的必要规划产物存在；schema v3 Plan 的必填章节完整。
 3. 必要 Harness Task 与测试类全部执行并通过。
 4. 一份 Run Report 绑定 Commit、Feature Revision、唯一 Run ID 和聚合证据。
 5. `uiChange: true` 时，`screenshot-test` 校验全部 Screenshot Scenario；Run Report 建立

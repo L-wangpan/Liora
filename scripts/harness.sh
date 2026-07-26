@@ -9,6 +9,20 @@ if [[ -z "${JAVA_HOME:-}" && -x "$ANDROID_STUDIO_JBR/bin/java" ]]; then
   export JAVA_HOME="$ANDROID_STUDIO_JBR"
 fi
 
+resolve_manifest_path() {
+  local feature_id="$1"
+  python3 - "$feature_id" <<'PY'
+import sys
+from pathlib import Path
+from scripts.harness_scheduler import HarnessError, find_manifest_path
+
+try:
+    print(find_manifest_path(Path("docs/harness/features"), sys.argv[1]))
+except HarnessError as error:
+    raise SystemExit(str(error))
+PY
+}
+
 run_protocol() {
   local required_files=(
     "HARNESS.md"
@@ -64,11 +78,8 @@ run_verify() {
     return 1
   fi
 
-  local manifest_path="docs/harness/features/$feature_id.json"
-  if [[ ! -f "$manifest_path" ]]; then
-    echo "Feature Manifest not found: $manifest_path" >&2
-    return 1
-  fi
+  local manifest_path
+  manifest_path="$(resolve_manifest_path "$feature_id")" || return 1
 
   local manifest_data
   manifest_data="$(
@@ -76,14 +87,15 @@ run_verify() {
 import json
 import sys
 from pathlib import Path
-from scripts.harness_scheduler import required_artifacts_for_profile
+from scripts.harness_scheduler import required_artifacts_for_manifest, validate_plan_document
 
 path = Path(sys.argv[1])
 manifest = json.loads(path.read_text(encoding="utf-8"))
 
-if manifest.get("featureId") != path.stem:
+expected_feature = path.parent.name if path.name == "manifest.json" else path.stem
+if manifest.get("featureId") != expected_feature:
     raise SystemExit(
-        f"Feature ID mismatch: expected {path.stem}, found {manifest.get('featureId')}"
+        f"Feature ID mismatch: expected {expected_feature}, found {manifest.get('featureId')}"
     )
 if manifest.get("status") != "IMPLEMENTED":
     raise SystemExit(
@@ -94,18 +106,21 @@ implementation_commit = manifest.get("provenance", {}).get("implementationCommit
 if not implementation_commit:
     raise SystemExit(f"Feature {path.stem} has no implementationCommit")
 
-profile = manifest.get("workflowProfile", "FULL")
 try:
-    required_artifacts = required_artifacts_for_profile(profile)
+    required_artifacts = required_artifacts_for_manifest(manifest)
 except ValueError as error:
-    raise SystemExit(f"Feature {path.stem} has invalid workflowProfile: {profile}") from error
+    raise SystemExit(
+        f"Feature {expected_feature} has invalid workflowProfile: {manifest.get('workflowProfile')}"
+    ) from error
 
 for artifact_name in required_artifacts:
     artifact_path = manifest.get("artifacts", {}).get(artifact_name)
     if not artifact_path or not Path(artifact_path).is_file():
         raise SystemExit(
-            f"Feature {path.stem} has missing {artifact_name} artifact: {artifact_path}"
+            f"Feature {expected_feature} has missing {artifact_name} artifact: {artifact_path}"
         )
+    if artifact_name == "plan":
+        validate_plan_document(Path(artifact_path))
 
 print(f"COMMIT\t{implementation_commit}")
 for task in manifest.get("verification", {}).get("requiredHarnessTasks", []):
@@ -207,8 +222,8 @@ case "$TASK" in
       echo "Invalid Feature ID: $feature_id" >&2
       exit 1
     fi
-    python3 scripts/screenshot_validator.py validate-manifest \
-      "docs/harness/features/$feature_id.json"
+    manifest_path="$(resolve_manifest_path "$feature_id")"
+    python3 scripts/screenshot_validator.py validate-manifest "$manifest_path"
     ;;
   schedule)
     feature_id="${2:-}"
@@ -220,11 +235,7 @@ case "$TASK" in
       echo "Invalid Feature ID: $feature_id" >&2
       exit 1
     fi
-    manifest_path="docs/harness/features/$feature_id.json"
-    if [[ ! -f "$manifest_path" ]]; then
-      echo "Feature Manifest not found: $manifest_path" >&2
-      exit 1
-    fi
+    manifest_path="$(resolve_manifest_path "$feature_id")"
     python3 scripts/harness_scheduler.py schedule "$manifest_path"
     ;;
   *)

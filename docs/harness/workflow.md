@@ -1,6 +1,6 @@
 # Workflow
 
-Liora Harness v3 把 Feature Gate 状态机与可选的 Task Execution DAG 分层。角色可以由
+Liora Harness v4 把 Feature Gate 状态机与可选的 Task Execution DAG 分层。角色可以由
 不同 AI 编码 Agent、人类或脚本承担；Gate、授权和交接规则不依赖具体 Runtime。
 
 ## Direct Execution
@@ -27,8 +27,8 @@ INTENT
   -> DONE
 ```
 
-保留 Product Request、Feature Spec、必要的 Architecture Note、Test Plan、RED Run
-Report、Verification Run Report 和独立 Review Report。
+唯一 Feature Plan 在不同章节中承载 Intent、规则、架构设计和测试映射；RED、Verification
+和独立 Review 仍保存为独立、不可覆盖的 Evidence。
 
 ### LIGHTWEIGHT
 
@@ -44,7 +44,7 @@ INTENT
   -> DONE
 ```
 
-一份 Change Spec 合并意图、范围、设计决策、验收规则和测试计划。若实施中
+一份精简 Feature Plan 合并意图、范围、设计决策、验收规则和测试计划。若实施中
 出现架构、安全、权限、依赖、持久数据或重大行为决策，升级为 `FULL` 并增加 `revision`。
 
 ### FAST
@@ -60,7 +60,7 @@ INTENT
   -> DONE
 ```
 
-一份 Change Record 记录意图、精确范围、回滚方式、验证命令和 Review 风险判定。涉及
+一份最小 Feature Plan 记录意图、精确范围、回滚方式、验证命令和 Review 风险判定。涉及
 源码行为、依赖或版本、权限或安全、持久数据、协议或治理规则时必须升级为
 `LIGHTWEIGHT` 或 `FULL`。Review 判定为 required 时走 `APPROVED` 后再 `DONE`。
 
@@ -81,19 +81,20 @@ BLOCKED       -- 阻塞解除 ----------> previousStatus
 
 ## Transition Rules
 
-1. `docs/harness/features/<feature>.json` 是唯一控制面状态源。
+1. 每个 Feature 只有一个 Manifest；schema v3 位于
+   `docs/harness/features/<feature>/manifest.json`，schema v1/v2 可继续使用平铺路径。
 2. 只有 Root Workflow Coordinator 可以修改 Feature `status`、`previousStatus`、
    `currentRole`、`revision`、产物引用与 Task 状态。
 3. Coordinator 只能在当前 Profile 的退出 Gate 满足后推进状态。
 4. 内容作者不得把自己的工作标记为通过，也不得裁决最终 Review。
 5. 上游语义变化会使下游产物失效；必须回退状态并增加 `revision`。
 6. RED、验证和审查必须绑定 Feature Revision 与 Git Commit。
-7. 历史 Manifest v1 保持 `FULL + legacy sequential`；只有 v2 可以声明 Profile 或
+7. 历史 Manifest v1 保持 `FULL + legacy sequential`；v2/v3 可以声明 Profile 或
    Execution DAG。
 
 ## Task Execution DAG
 
-Manifest v2 可选声明 `execution`。缺少该字段时仍按所选 Profile 串行执行。
+Manifest v2/v3 可选声明 `execution`。缺少该字段时仍按所选 Profile 串行执行。
 
 ### Fan-out
 
@@ -136,10 +137,9 @@ Join 必须显式依赖其所有直接子 Task，只在依赖全部终止后 Rea
 
 ### Planning
 
-- `FULL`：Product Planner、Architecture、Test Designer 分别完成 Request、Spec/Architecture
-  和 Test Plan。
-- `LIGHTWEIGHT`：Change Planner 完成 Change Spec。
-- `FAST`：Change Executor 先完成 Change Record，并证明符合 FAST 资格。
+- schema v3：Product、Architecture、Test Worker 返回结构化结论，由 `plan-integrator`
+  fan-in 到唯一 `plan.md`；串行时也只更新这一个 Plan。
+- schema v1/v2：继续使用各自历史 Profile 规划产物，不要求迁移。
 
 ### Test First
 

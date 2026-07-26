@@ -13,6 +13,20 @@ Role 不授予 Feature Gate 控制权。
 Role 的写范围绑定依赖 Worker 写 Scope 的并集；不存在跳过 Role 校验的无限写权限。
 Role 允许读取仓库内容仍受 Task Scope 限制。
 
+## Plan Integrator Agent
+
+Stable Role ID: `plan-integrator`
+
+schema v3 使用。接收产品、架构与测试角色的结构化结论，将它们合并成当前 Feature 唯一的
+规划文档：
+
+```text
+docs/harness/features/<feature>/plan.md
+```
+
+只负责消除重复、标明冲突并保持各章节完整，不替代各专业角色作出新的产品或架构决定。
+Manifest、Run、Review 与截图证据仍是独立控制或证据文件。
+
 ## Workflow Coordinator Agent
 
 Stable Role ID: `workflow-coordinator`
@@ -27,7 +41,8 @@ Stable Role ID: `workflow-coordinator`
 允许写入：
 
 ```text
-docs/harness/features/<feature>.json
+docs/harness/features/<feature>/manifest.json       # schema v3
+docs/harness/features/<feature>.json                # schema v1/v2
 ```
 
 Coordinator 是 Manifest 控制面的唯一写者。它不决定产品内容，不写实现，不代替独立
@@ -37,7 +52,8 @@ Review，也不得静默降低 P1/P2 Finding。
 
 Stable Role ID: `product-planner`
 
-`FULL` Profile 使用。输出：
+参与 schema v3 时返回结构化产品结论，由 Plan Integrator 合并；历史 schema v1/v2 `FULL`
+输出：
 
 ```text
 docs/harness/requests/<feature>.md
@@ -49,7 +65,8 @@ docs/harness/requests/<feature>.md
 
 Stable Role ID: `architecture`
 
-`FULL` Profile 使用。输出：
+参与 schema v3 时返回结构化规格/架构结论，由 Plan Integrator 合并；历史 schema v1/v2
+`FULL` 输出：
 
 ```text
 docs/harness/specs/<feature>.spec.md
@@ -64,7 +81,8 @@ docs/harness/architecture/<feature>.arch.md
 
 Stable Role ID: `change-planner`
 
-`LIGHTWEIGHT` Profile 使用。允许写入：
+schema v3 返回结构化变更计划，由 Plan Integrator 合并；历史 schema v2 `LIGHTWEIGHT`
+允许写入：
 
 ```text
 docs/harness/changes/<feature>.change-spec.md
@@ -77,7 +95,8 @@ Change Spec 必须合并意图、范围、设计、稳定规则 ID、测试计�
 
 Stable Role ID: `change-executor`
 
-`FAST` Profile 的规划与执行角色。允许写入：
+`FAST` Profile 的规划与执行角色。schema v3 的规划结论由 Plan Integrator 合并；历史
+schema v2 允许写入：
 
 ```text
 docs/harness/changes/<feature>.change-record.md
@@ -134,11 +153,13 @@ docs/harness/review-checklist.md
 
 Stable Role ID: `test-designer`
 
-`FULL` Profile 使用。输出：
+参与 schema v3 时返回结构化测试结论，并可写当前 Bundle 的 `screenshot-plan.json`；历史
+schema v1/v2 `FULL` 输出：
 
 ```text
 docs/harness/test-plans/<feature>.test.md
 docs/harness/screenshot-plans/<feature>.json
+docs/harness/features/<feature>/screenshot-plan.json
 ```
 
 只设计测试及规则映射，不写测试代码或产品实现。UI Feature 同时输出 Screenshot Plan，
@@ -177,6 +198,8 @@ Stable Role ID: `harness-runner`
 ```text
 docs/harness/runs/<feature>.<run-id>.run.md
 docs/harness/screenshots/<feature>/<run-id>/**
+docs/harness/features/<feature>/evidence/runs/<run-id>.md
+docs/harness/features/<feature>/evidence/screenshots/<run-id>/**
 ```
 
 不修改实现，不把失败包装成成功。单个 Gate 的多个命令和 Worker 结果合并到一份 Run
@@ -192,6 +215,7 @@ Stable Role ID: `review`
 
 ```text
 docs/harness/reviews/<feature>.<review-id>.review.md
+docs/harness/features/<feature>/evidence/reviews/<review-id>.md
 ```
 
 只审查 Manifest 指向的 Integration Commit 和产物，不直接重写实现。Review Agent 必须

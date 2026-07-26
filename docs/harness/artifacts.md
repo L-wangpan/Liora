@@ -1,7 +1,8 @@
 # Artifacts
 
 Feature Manifest 是控制面；Markdown 是人类可读内容面；Harness 命令和 Run/Review
-Report 是 Gate 证据。Harness v3 按 Gate 聚合持久证据，不按 Agent 数量生成文件。
+Report 是 Gate 证据。Harness v4 将每个新 Feature 的规划聚合为一份 Plan，并按 Gate 聚合
+不可变证据，不按 Agent 数量生成文件。
 
 ## Directory Layout
 
@@ -9,24 +10,24 @@ Report 是 Gate 证据。Harness v3 按 Gate 聚合持久证据，不按 Agent �
 HARNESS.md
 docs/harness/
   architecture/android-architecture.md
-  architecture/<feature>.arch.md
-  changes/<feature>.change-spec.md
-  changes/<feature>.change-record.md
-  features/<feature>.json
-  requests/<feature>.md
-  specs/<feature>.spec.md
-  test-plans/<feature>.test.md
-  screenshot-plans/<feature>.json
-  screenshots/<feature>/<run-id>/<scenario>.png
-  screenshots/<feature>/<run-id>/<scenario>.xml
-  screenshots/<feature>/<run-id>/evidence.json
-  runs/<feature>.<run-id>.run.md
-  reviews/<feature>.<review-id>.review.md
+  features/<feature>/
+    manifest.json
+    plan.md
+    screenshot-plan.json                 # UI only
+    evidence/
+      runs/<run-id>.md
+      reviews/<review-id>.md
+      screenshots/<run-id>/
+        evidence.json
+        <scenario>.png
+        <scenario>.xml
   templates/
   decision-log.md
 ```
 
-`changes/` 按需创建。历史目录和报告不迁移、不删除。
+schema v1/v2 的 `features/*.json`、`requests/`、`specs/`、`changes/`、`test-plans/`、
+`screenshot-plans/`、`screenshots/`、`runs/` 和 `reviews/` 保持兼容；历史目录和报告不
+批量迁移、不删除。
 
 ## Feature Manifest Versions
 
@@ -46,27 +47,27 @@ docs/harness/
 所有 Manifest 都必须保留身份、Revision、Feature 状态、当前 Role、产物引用、
 `baseCommit`、`implementationCommit`、验证选择器和 blockers。
 
-## Profile Artifacts
+### Schema v3
+
+Manifest 必须位于 `features/<feature>/manifest.json`，且 `artifacts` 只允许 `plan`、
+`latestRun` 和 `latestReview`。Plan 必须位于同一 Bundle。UI Screenshot Plan 与全部新证据
+也位于 Bundle 内。若平铺和 Bundle Manifest 使用相同 Feature ID，协议拒绝歧义。
+
+## Schema v3 Profile Artifacts
 
 | Profile | 规划产物 | 执行证据 | Review |
 | --- | --- | --- | --- |
-| `FULL` | Request、Spec、必要的 Architecture Note、Test Plan | 适用的 RED、Verification Run Report | 必须 |
-| `LIGHTWEIGHT` | Change Spec | Verification Run Report；适用时 RED | 必须 |
-| `FAST` | Change Record | Verification Run Report | 按 `reviewRequired` |
+| `FULL` | 完整 Feature Plan | 适用的 RED、Verification Run Report | 必须 |
+| `LIGHTWEIGHT` | 精简 Feature Plan | Verification Run Report；适用时 RED | 必须 |
+| `FAST` | 最小 Feature Plan | Verification Run Report | 按 `reviewRequired` |
 
-### Change Spec
-
-合并 Request、Spec、Architecture 和 Test Plan，但不能省略它们提供的关键信息：意图、
-范围、非目标、设计、稳定规则 ID、测试映射、风险和回滚。
-
-### Change Record
-
-证明 FAST 资格，记录精确 Diff Scope、风险、回滚、机械验证、Review 判定和最终结果。
-执行中一旦触发升级条件，必须升级 Profile。
+Profile 不通过新增文件表达差异：FULL 填写全部设计细节；LIGHTWEIGHT/FAST 可以将不适用
+章节标为 N/A，但不能省略意图、范围、规则、风险、验证与回滚。FAST 还必须证明资格并
+记录 `reviewRequired`。
 
 ## Execution DAG
 
-v2 `execution` 包含：
+v2/v3 `execution` 包含：
 
 ```json
 {
@@ -110,7 +111,7 @@ Review 等产物型 Role 绑定当前 Feature 路径；Integration Role 绑定�
 
 必须持久化：
 
-1. 当前 Profile 的规划产物。
+1. 当前 Manifest 的规划产物；schema v3 固定为一份 Plan。
 2. 适用的 RED Run Report。
 3. 绑定 Integration Commit 的 Verification Run Report。
 4. 适用的独立 Review Report。
@@ -142,7 +143,7 @@ family-task-v1.20260725T110000Z.review.md
 
 ## Artifact Rules
 
-1. 上游产物路径保持稳定；语义变化增加 Manifest Revision。
+1. Plan 路径保持稳定；语义变化增加 Manifest Revision。
 2. Run/Review Report 只新增、不覆盖，失败结果也归档。
 3. RED、Verify 和 Review 绑定 Feature Revision 与 Git Commit。
 4. Worker 输出先汇入唯一 Integration Commit。
@@ -151,3 +152,5 @@ family-task-v1.20260725T110000Z.review.md
 7. Android Feature 和 Module 遵守 Architecture Baseline。
 8. Screenshot Plan 只声明场景、设备与自动断言；视觉审批结论只进入独立 Review Report。
 9. Screenshot Plan 和证据路径不得使用符号链接；证据元数据必须绑定当前 Integration Commit。
+10. “一份完整文件”只适用于规划内容；Manifest 与 Run/Review/Screenshot Evidence 不得合并
+    进 Plan。
