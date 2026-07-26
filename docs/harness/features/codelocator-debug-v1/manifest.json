@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 3,
+  "featureId": "codelocator-debug-v1",
+  "displayName": "CodeLocator Debug v1",
+  "revision": 1,
+  "status": "IMPLEMENTED",
+  "previousStatus": "TEST_READY",
+  "currentRole": "harness-runner",
+  "currentRoleDisplayName": "Harness Runner Agent",
+  "artifacts": {
+    "plan": "docs/harness/features/codelocator-debug-v1/plan.md",
+    "latestRun": null,
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": "155991f4696bbfad3ee8a082daac096357dd1b3e",
+    "implementationCommit": null
+  },
+  "verification": {
+    "requiredHarnessTasks": [
+      "unit",
+      "build"
+    ],
+    "requiredTestClasses": []
+  },
+  "blockers": [],
+  "execution": null,
+  "workflowProfile": "FULL"
+}

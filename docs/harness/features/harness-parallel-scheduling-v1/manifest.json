@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 3,
+  "featureId": "harness-parallel-scheduling-v1",
+  "displayName": "Harness Parallel Scheduling v1",
+  "revision": 1,
+  "status": "DONE",
+  "previousStatus": "APPROVED",
+  "currentRole": "workflow-coordinator",
+  "currentRoleDisplayName": "Workflow Coordinator Agent",
+  "workflowProfile": "FULL",
+  "artifacts": {
+    "plan": "docs/harness/features/harness-parallel-scheduling-v1/plan.md",
+    "latestRun": "docs/harness/features/harness-parallel-scheduling-v1/evidence/runs/harness-parallel-scheduling-v1.20260725T-governance-verified.run.md",
+    "latestReview": "docs/harness/features/harness-parallel-scheduling-v1/evidence/reviews/harness-parallel-scheduling-v1.20260725T-governance-approved.review.md"
+  },
+  "provenance": {
+    "baseCommit": "1ad9fa9b2959290e26c8278415c7c5413acf3d48",
+    "implementationCommit": "1e880614a41bd5e8dd4dc89942eb06d17a5ad4d0"
+  },
+  "verification": {
+    "requiredHarnessTasks": [
+      "protocol",
+      "scheduler-test"
+    ],
+    "requiredTestClasses": []
+  },
+  "execution": null,
+  "blockers": []
+}

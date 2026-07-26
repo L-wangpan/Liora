@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 3,
+  "featureId": "harness-no-confirmation-v1",
+  "displayName": "Harness No Confirmation v1",
+  "revision": 1,
+  "status": "DONE",
+  "previousStatus": "APPROVED",
+  "currentRole": "workflow-coordinator",
+  "currentRoleDisplayName": "Workflow Coordinator Agent",
+  "workflowProfile": "FULL",
+  "artifacts": {
+    "plan": "docs/harness/features/harness-no-confirmation-v1/plan.md",
+    "latestRun": "docs/harness/features/harness-no-confirmation-v1/evidence/runs/harness-no-confirmation-v1.20260725T-adapter-verified.run.md",
+    "latestReview": "docs/harness/features/harness-no-confirmation-v1/evidence/reviews/harness-no-confirmation-v1.20260725T-approved.review.md"
+  },
+  "provenance": {
+    "baseCommit": "d282035e90c25c289139ed91615fd906998e043c",
+    "implementationCommit": "c841f9d832db74fe04f15e2884749de27fdb7300"
+  },
+  "verification": {
+    "requiredHarnessTasks": [
+      "protocol",
+      "scheduler-test"
+    ],
+    "requiredTestClasses": []
+  },
+  "execution": null,
+  "blockers": []
+}

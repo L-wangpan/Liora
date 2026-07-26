@@ -1,0 +1,582 @@
+{
+  "schemaVersion": 1,
+  "featureCount": 12,
+  "features": [
+    {
+      "featureId": "architecture-coding-standards-v1",
+      "originalSchemaVersion": 1,
+      "stableFields": {
+        "featureId": "architecture-coding-standards-v1",
+        "displayName": "Android Kotlin MVI Coding Standards",
+        "revision": 1,
+        "workflowProfile": "FULL",
+        "status": "DONE",
+        "previousStatus": "APPROVED",
+        "currentRole": "workflow-coordinator",
+        "currentRoleDisplayName": "Workflow Coordinator Agent",
+        "provenance": {
+          "baseCommit": "8bd224e5e32923e846e48661db3e3ebcbe08ed1b",
+          "implementationCommit": "1b55e1baeaabd910f7df04487afa0d8ab5790a35"
+        },
+        "verification": {
+          "requiredHarnessTasks": [
+            "protocol"
+          ],
+          "requiredTestClasses": []
+        },
+        "blockers": []
+      },
+      "sourceArtifactSha256": {
+        "docs/harness/requests/architecture-coding-standards-v1.md": "bf1f00c7ad7ca389a7252890c4ded716c636bfffc9d0e018656c58d8c3e38de4",
+        "docs/harness/specs/architecture-coding-standards-v1.spec.md": "018e7b7b2d73af5412fdd2b228bda487b3fecc72bd56eabb15488f109ff44e60",
+        "docs/harness/architecture/architecture-coding-standards-v1.arch.md": "4fdc492e62a69565eb26dad5ccf3918d7a64df61cd3d90948a999e8a01d0065c",
+        "docs/harness/test-plans/architecture-coding-standards-v1.test.md": "702e244a7e4d9122dd761678077aaac1e388b50b3f03c740f68d189febd0cf49"
+      },
+      "legacyExecutionArchived": false
+    },
+    {
+      "featureId": "build-dependency-catalog-v1",
+      "originalSchemaVersion": 1,
+      "stableFields": {
+        "featureId": "build-dependency-catalog-v1",
+        "displayName": "Centralized Gradle Dependency Catalog",
+        "revision": 2,
+        "workflowProfile": "FULL",
+        "status": "DONE",
+        "previousStatus": "APPROVED",
+        "currentRole": "workflow-coordinator",
+        "currentRoleDisplayName": "Workflow Coordinator Agent",
+        "provenance": {
+          "baseCommit": "8bd224e5e32923e846e48661db3e3ebcbe08ed1b",
+          "implementationCommit": "6ce7683f0ab0cb5b965da1dd415ea92fa4986970"
+        },
+        "verification": {
+          "requiredHarnessTasks": [
+            "unit",
+            "build"
+          ],
+          "requiredTestClasses": [
+            "com.lwangpan.liora.build.DependencyCatalogStructureTest"
+          ]
+        },
+        "blockers": []
+      },
+      "sourceArtifactSha256": {
+        "docs/harness/requests/build-dependency-catalog-v1.md": "54c1d751c7e1ff0339ddec569627fbd7811989c18f671ef4b8a2c848f083a763",
+        "docs/harness/specs/build-dependency-catalog-v1.spec.md": "859337e44171339e7aa8347c0418722fa66f0b46e71af9437c8a39221bbe5a09",
+        "docs/harness/architecture/build-dependency-catalog-v1.arch.md": "2e84d1fa1d2004689d912b9fdd0bbcc54e66bf210c413fc042024482a074ec9f",
+        "docs/harness/test-plans/build-dependency-catalog-v1.test.md": "12c05b13dcab8832ef06baa27a4d2eba522753c4347c4c78ce02bc154e5f0de6"
+      },
+      "legacyExecutionArchived": false
+    },
+    {
+      "featureId": "codelocator-debug-v1",
+      "originalSchemaVersion": 1,
+      "stableFields": {
+        "featureId": "codelocator-debug-v1",
+        "displayName": "CodeLocator Debug v1",
+        "revision": 1,
+        "workflowProfile": "FULL",
+        "status": "IMPLEMENTED",
+        "previousStatus": "TEST_READY",
+        "currentRole": "harness-runner",
+        "currentRoleDisplayName": "Harness Runner Agent",
+        "provenance": {
+          "baseCommit": "155991f4696bbfad3ee8a082daac096357dd1b3e",
+          "implementationCommit": null
+        },
+        "verification": {
+          "requiredHarnessTasks": [
+            "unit",
+            "build"
+          ],
+          "requiredTestClasses": []
+        },
+        "blockers": []
+      },
+      "sourceArtifactSha256": {
+        "docs/harness/requests/codelocator-debug-v1.md": "3892e1d82308e235c3fec3f737155f3927251bb345605ef19d28ebc2bf769794",
+        "docs/harness/specs/codelocator-debug-v1.spec.md": "8a528b304aff777abb2280368d7fbafc4f2d429393752143dba5238add5f7ec0",
+        "docs/harness/architecture/codelocator-debug-v1.arch.md": "51eeb752879254206b4ba6f13cc0b9990ed7df7ffab7b0fe3ffa5fb2b50c5ddf",
+        "docs/harness/test-plans/codelocator-debug-v1.test.md": "8c01acd9ebe9d6d6dc08aaca56c81b6aefc62795a1a70c94d2654e6c75b2a261"
+      },
+      "legacyExecutionArchived": false
+    },
+    {
+      "featureId": "deepseek-chat-v1",
+      "originalSchemaVersion": 2,
+      "stableFields": {
+        "featureId": "deepseek-chat-v1",
+        "displayName": "DeepSeek Chat Assistant",
+        "revision": 2,
+        "workflowProfile": "FULL",
+        "status": "DONE",
+        "previousStatus": "APPROVED",
+        "currentRole": "workflow-coordinator",
+        "currentRoleDisplayName": "Workflow Coordinator Agent",
+        "provenance": {
+          "baseCommit": "b8f69c8d82edb8bb1117bed5764afe72277df78a",
+          "implementationCommit": "31f0572f3f2815666eafe4b0f9a7bb3ace52d07e"
+        },
+        "verification": {
+          "uiChange": true,
+          "screenshotPlan": "docs/harness/screenshot-plans/deepseek-chat-v1.json",
+          "screenshotRunId": "20260726T122806Z",
+          "requiredHarnessTasks": [
+            "protocol",
+            "unit",
+            "build",
+            "screenshot-test"
+          ],
+          "requiredTestClasses": [
+            "com.lwangpan.liora.deepseek.DeepSeekReducerTest",
+            "com.lwangpan.liora.deepseek.DeepSeekRepositoryTest",
+            "com.lwangpan.liora.deepseek.DeepSeekStreamParserTest",
+            "com.lwangpan.liora.deepseek.DeepSeekUiContractTest",
+            "com.lwangpan.liora.network.OkHttpNetworkClientTest"
+          ]
+        },
+        "blockers": []
+      },
+      "sourceArtifactSha256": {
+        "docs/harness/requests/deepseek-chat-v1.md": "226cbb9562aa0ed62c0d9b372aab827e59f212b7c5dd4d1f001c039108741fca",
+        "docs/harness/specs/deepseek-chat-v1.spec.md": "f1ac6fce11e5352b4934d783260d1726334901f72be906318a11099ed4276713",
+        "docs/harness/architecture/deepseek-chat-v1.arch.md": "78e8c3cd78f82aaf2c717309ab5cb696c828612daa651aefdf9bf442f4d09cc7",
+        "docs/harness/test-plans/deepseek-chat-v1.test.md": "0ccb0341dc06f06fef8346349c4dd5d41f5ca664463fa21e15bbc8d1a39b43e4"
+      },
+      "legacyExecutionArchived": false
+    },
+    {
+      "featureId": "family-hub-ui-v1",
+      "originalSchemaVersion": 1,
+      "stableFields": {
+        "featureId": "family-hub-ui-v1",
+        "displayName": "Family Hub UI v1",
+        "revision": 10,
+        "workflowProfile": "FULL",
+        "status": "VERIFIED",
+        "previousStatus": "IMPLEMENTED",
+        "currentRole": "review",
+        "currentRoleDisplayName": "Review Agent",
+        "provenance": {
+          "baseCommit": "5b75b43",
+          "implementationCommit": "14390d281bc3bd0006c0a593ddd96c36835a7bf8"
+        },
+        "verification": {
+          "requiredHarnessTasks": [
+            "unit",
+            "build"
+          ],
+          "requiredTestClasses": [
+            "com.lwangpan.liora.familyhub.FamilyHubReducerTest",
+            "com.lwangpan.liora.familyhub.FamilyHubRepositoryTest"
+          ]
+        },
+        "blockers": []
+      },
+      "sourceArtifactSha256": {
+        "docs/harness/requests/family-hub-ui-v1.md": "8ebe8606474a8d17f1d3e1faccf22253f9e5f62858c4a65ce82a1a07d3ac08fe",
+        "docs/harness/specs/family-hub-ui-v1.spec.md": "33d491fef9be6e508bcf9753cb02d6e3bda35ea83817f5a9164a97ac7697ea78",
+        "docs/harness/architecture/family-hub-ui-v1.arch.md": "f23b28ec5664d862654090c7d93063019cde78f9bb24829c1abf1c8984d4552f",
+        "docs/harness/test-plans/family-hub-ui-v1.test.md": "0d46b58f67cdaf511c0edcdddf7fbe4c715e32a796f4a6aa693556607b758797"
+      },
+      "legacyExecutionArchived": false
+    },
+    {
+      "featureId": "family-task-v1",
+      "originalSchemaVersion": 1,
+      "stableFields": {
+        "featureId": "family-task-v1",
+        "displayName": "FamilyTask v1",
+        "revision": 1,
+        "workflowProfile": "FULL",
+        "status": "TEST_READY",
+        "previousStatus": "SPEC_READY",
+        "currentRole": "implementation",
+        "currentRoleDisplayName": "Implementation Agent",
+        "provenance": {
+          "baseCommit": null,
+          "implementationCommit": null
+        },
+        "verification": {
+          "requiredHarnessTasks": [
+            "unit",
+            "build"
+          ],
+          "requiredTestClasses": [
+            "com.lwangpan.liora.familytask.FamilyTaskTest"
+          ]
+        },
+        "blockers": [
+          "进入 RED_CONFIRMED 前需要先创建 Git 初始基线。"
+        ]
+      },
+      "sourceArtifactSha256": {
+        "docs/harness/requests/family-task-v1.md": "f69ce2f6796082f38722a2e549219eb0fa290e1c376d7cfd464a78d26cc1b38a",
+        "docs/harness/specs/family-task-v1.spec.md": "2b24240bd8527db94e4a3a76537bdd565a2735bd1be26962fc09cf12eda7efc0",
+        "docs/harness/architecture/family-task-v1.arch.md": "2a47c009adbe81f0bd91a34090edbf9f4d5236cfe9f1312346458fe458c718d7",
+        "docs/harness/test-plans/family-task-v1.test.md": "c044e24e7925d91dcfd6187bdbba0cfb341eb150e3f0ec9cdeff7739de398f12"
+      },
+      "legacyExecutionArchived": false
+    },
+    {
+      "featureId": "harness-no-confirmation-v1",
+      "originalSchemaVersion": 2,
+      "stableFields": {
+        "featureId": "harness-no-confirmation-v1",
+        "displayName": "Harness No Confirmation v1",
+        "revision": 1,
+        "workflowProfile": "FULL",
+        "status": "DONE",
+        "previousStatus": "APPROVED",
+        "currentRole": "workflow-coordinator",
+        "currentRoleDisplayName": "Workflow Coordinator Agent",
+        "provenance": {
+          "baseCommit": "d282035e90c25c289139ed91615fd906998e043c",
+          "implementationCommit": "c841f9d832db74fe04f15e2884749de27fdb7300"
+        },
+        "verification": {
+          "requiredHarnessTasks": [
+            "protocol",
+            "scheduler-test"
+          ],
+          "requiredTestClasses": []
+        },
+        "blockers": []
+      },
+      "sourceArtifactSha256": {
+        "docs/harness/requests/harness-no-confirmation-v1.md": "b76c73b8eb63ebabd4d0fef9fd73a176266dfe974675ce4c01fe45ce5e6b525c",
+        "docs/harness/specs/harness-no-confirmation-v1.spec.md": "8f78c0e707732716a428d1bfaf118c4c6f80fd29b6b9f871f11e31ffc46e52c9",
+        "docs/harness/architecture/harness-no-confirmation-v1.arch.md": "60ac6358d301c28d6830c31674e964fe0e4175e4406ec662b12cc54c57a2d65c",
+        "docs/harness/test-plans/harness-no-confirmation-v1.test.md": "71901f24b086f73b56c988f14f31e5250fd6a5c608acb6b789344b02e23852ea"
+      },
+      "legacyExecutionArchived": true
+    },
+    {
+      "featureId": "harness-parallel-scheduling-v1",
+      "originalSchemaVersion": 2,
+      "stableFields": {
+        "featureId": "harness-parallel-scheduling-v1",
+        "displayName": "Harness Parallel Scheduling v1",
+        "revision": 1,
+        "workflowProfile": "FULL",
+        "status": "DONE",
+        "previousStatus": "APPROVED",
+        "currentRole": "workflow-coordinator",
+        "currentRoleDisplayName": "Workflow Coordinator Agent",
+        "provenance": {
+          "baseCommit": "1ad9fa9b2959290e26c8278415c7c5413acf3d48",
+          "implementationCommit": "1e880614a41bd5e8dd4dc89942eb06d17a5ad4d0"
+        },
+        "verification": {
+          "requiredHarnessTasks": [
+            "protocol",
+            "scheduler-test"
+          ],
+          "requiredTestClasses": []
+        },
+        "blockers": []
+      },
+      "sourceArtifactSha256": {
+        "docs/harness/requests/harness-parallel-scheduling-v1.md": "666425655518e9be8d099b51ae13588d519547f916b2172157c311f4d60f422f",
+        "docs/harness/specs/harness-parallel-scheduling-v1.spec.md": "fe229396f6834896bfc13d8aad490ef3b46b947e4dc913360bcd70bc490c9465",
+        "docs/harness/architecture/harness-parallel-scheduling-v1.arch.md": "a58116bb7e1d3d90ea32e9752603c6ff18b9045aece1b0f361f088bc44520cca",
+        "docs/harness/test-plans/harness-parallel-scheduling-v1.test.md": "779abcace983e15eff15c9599ed27fd7a5783944dd4895e65c7d451695c7034a"
+      },
+      "legacyExecutionArchived": true
+    },
+    {
+      "featureId": "harness-screenshot-verification-v1",
+      "originalSchemaVersion": 2,
+      "stableFields": {
+        "featureId": "harness-screenshot-verification-v1",
+        "displayName": "Harness Screenshot Verification v1",
+        "revision": 1,
+        "workflowProfile": "FULL",
+        "status": "DONE",
+        "previousStatus": "APPROVED",
+        "currentRole": "workflow-coordinator",
+        "currentRoleDisplayName": "Workflow Coordinator Agent",
+        "provenance": {
+          "baseCommit": "b8f69c8d82edb8bb1117bed5764afe72277df78a",
+          "implementationCommit": "a9a4ddd234f7c080bb9e17affdba03cc644bf71f"
+        },
+        "verification": {
+          "uiChange": false,
+          "screenshotPlan": null,
+          "screenshotRunId": null,
+          "requiredHarnessTasks": [
+            "protocol",
+            "screenshot-validator-test"
+          ],
+          "requiredTestClasses": []
+        },
+        "blockers": []
+      },
+      "sourceArtifactSha256": {
+        "docs/harness/requests/harness-screenshot-verification-v1.md": "0a806c8cfe8a66019bc75b62f8d595ed8c3ad983aec8565349b9bebf575c417c",
+        "docs/harness/specs/harness-screenshot-verification-v1.spec.md": "4afca535963b16205d875901d2543b0ede29f664666ccce70ead534c9765ae89",
+        "docs/harness/architecture/harness-screenshot-verification-v1.arch.md": "36c827aa8566778b05fa8283d8f4ba07a8b321cc8b829690225750e27f6b7e45",
+        "docs/harness/test-plans/harness-screenshot-verification-v1.test.md": "e60dd315aa82a10336170355bcb02b4ed71fb462037a6cb35f23881d79e8e66e"
+      },
+      "legacyExecutionArchived": false
+    },
+    {
+      "featureId": "macos-one-click-setup-v1",
+      "originalSchemaVersion": 2,
+      "stableFields": {
+        "featureId": "macos-one-click-setup-v1",
+        "displayName": "macOS One-click Setup v1",
+        "revision": 1,
+        "workflowProfile": "LIGHTWEIGHT",
+        "status": "DONE",
+        "previousStatus": "APPROVED",
+        "currentRole": "workflow-coordinator",
+        "currentRoleDisplayName": "Workflow Coordinator Agent",
+        "provenance": {
+          "baseCommit": "64946b3b09451570e5029ee4f9e474642b2fcd49",
+          "implementationCommit": "3b26c0ee0ba6cca70409546770987e80dd67e9bb"
+        },
+        "verification": {
+          "uiChange": false,
+          "screenshotPlan": null,
+          "screenshotRunId": null,
+          "requiredHarnessTasks": [
+            "protocol",
+            "build"
+          ],
+          "requiredTestClasses": []
+        },
+        "blockers": []
+      },
+      "sourceArtifactSha256": {
+        "docs/harness/changes/macos-one-click-setup-v1.change-spec.md": "eb5d4f6b0a4eb1377237a36e902cb625737d899dd269826e84e256b625003346"
+      },
+      "legacyExecutionArchived": false
+    },
+    {
+      "featureId": "nanobanana-image-v1",
+      "originalSchemaVersion": 2,
+      "stableFields": {
+        "featureId": "nanobanana-image-v1",
+        "displayName": "NanoBanana AI Image",
+        "revision": 2,
+        "workflowProfile": "FULL",
+        "status": "SPEC_READY",
+        "previousStatus": "RED_CONFIRMED",
+        "currentRole": "test-designer",
+        "currentRoleDisplayName": "Test Designer Agent",
+        "provenance": {
+          "baseCommit": null,
+          "implementationCommit": null
+        },
+        "verification": {
+          "requiredHarnessTasks": [
+            "protocol",
+            "unit",
+            "build"
+          ],
+          "requiredTestClasses": [
+            "com.lwangpan.liora.nanobanana.NanoBananaReducerTest",
+            "com.lwangpan.liora.nanobanana.NanoBananaRepositoryTest",
+            "com.lwangpan.liora.network.OkHttpNetworkClientTest"
+          ]
+        },
+        "blockers": []
+      },
+      "sourceArtifactSha256": {
+        "docs/harness/requests/nanobanana-image-v1.md": "91b20d3ed494410a746e9e7145847b7d0fb12af37ab04d7e6ed29442826f0a81",
+        "docs/harness/specs/nanobanana-image-v1.spec.md": "bbb8771aab8194b11b5025445557f6f37d5a50adca5370b760da30c87a50afdf",
+        "docs/harness/architecture/nanobanana-image-v1.arch.md": "cf10858ee6c102714fccbe856a1091da1be0fc98172602eeba08f6df33c325fd",
+        "docs/harness/test-plans/nanobanana-image-v1.test.md": "5f61c978822799bf51ec2e68f7517c19e629ada8ac4fe1c0816d38a622473e3f"
+      },
+      "legacyExecutionArchived": false
+    },
+    {
+      "featureId": "readme-project-capabilities-v1",
+      "originalSchemaVersion": 2,
+      "stableFields": {
+        "featureId": "readme-project-capabilities-v1",
+        "displayName": "README Project Capabilities v1",
+        "revision": 1,
+        "workflowProfile": "FAST",
+        "status": "DONE",
+        "previousStatus": "VERIFIED",
+        "currentRole": "workflow-coordinator",
+        "currentRoleDisplayName": "Workflow Coordinator Agent",
+        "provenance": {
+          "baseCommit": "1b85304b65abe445308d1f426175233f2783fe08",
+          "implementationCommit": "de1ba5c95021d8f8166935e0b8f118c93e03a40c"
+        },
+        "verification": {
+          "uiChange": false,
+          "screenshotPlan": null,
+          "screenshotRunId": null,
+          "requiredHarnessTasks": [
+            "protocol",
+            "build"
+          ],
+          "requiredTestClasses": []
+        },
+        "blockers": []
+      },
+      "sourceArtifactSha256": {
+        "docs/harness/changes/readme-project-capabilities-v1.change-record.md": "c1ca0c55a1503119fe49dac43cc19b34e7f9610d9750a6ea5fb656940f377c5e"
+      },
+      "legacyExecutionArchived": false
+    }
+  ],
+  "pathMap": {
+    "docs/harness/features/architecture-coding-standards-v1.json": "docs/harness/features/architecture-coding-standards-v1/manifest.json",
+    "docs/harness/requests/architecture-coding-standards-v1.md": "docs/harness/features/architecture-coding-standards-v1/plan.md",
+    "docs/harness/specs/architecture-coding-standards-v1.spec.md": "docs/harness/features/architecture-coding-standards-v1/plan.md",
+    "docs/harness/architecture/architecture-coding-standards-v1.arch.md": "docs/harness/features/architecture-coding-standards-v1/plan.md",
+    "docs/harness/test-plans/architecture-coding-standards-v1.test.md": "docs/harness/features/architecture-coding-standards-v1/plan.md",
+    "docs/harness/reviews/architecture-coding-standards-v1.20260725T062002Z.review.md": "docs/harness/features/architecture-coding-standards-v1/evidence/reviews/architecture-coding-standards-v1.20260725T062002Z.review.md",
+    "docs/harness/reviews/architecture-coding-standards-v1.20260725T063027Z.review.md": "docs/harness/features/architecture-coding-standards-v1/evidence/reviews/architecture-coding-standards-v1.20260725T063027Z.review.md",
+    "docs/harness/runs/architecture-coding-standards-v1.20260725T053723Z-red.run.md": "docs/harness/features/architecture-coding-standards-v1/evidence/runs/architecture-coding-standards-v1.20260725T053723Z-red.run.md",
+    "docs/harness/runs/architecture-coding-standards-v1.20260725T061501Z-verified.run.md": "docs/harness/features/architecture-coding-standards-v1/evidence/runs/architecture-coding-standards-v1.20260725T061501Z-verified.run.md",
+    "docs/harness/runs/architecture-coding-standards-v1.20260725T062520Z-verified.run.md": "docs/harness/features/architecture-coding-standards-v1/evidence/runs/architecture-coding-standards-v1.20260725T062520Z-verified.run.md",
+    "docs/harness/features/build-dependency-catalog-v1.json": "docs/harness/features/build-dependency-catalog-v1/manifest.json",
+    "docs/harness/requests/build-dependency-catalog-v1.md": "docs/harness/features/build-dependency-catalog-v1/plan.md",
+    "docs/harness/specs/build-dependency-catalog-v1.spec.md": "docs/harness/features/build-dependency-catalog-v1/plan.md",
+    "docs/harness/architecture/build-dependency-catalog-v1.arch.md": "docs/harness/features/build-dependency-catalog-v1/plan.md",
+    "docs/harness/test-plans/build-dependency-catalog-v1.test.md": "docs/harness/features/build-dependency-catalog-v1/plan.md",
+    "docs/harness/reviews/build-dependency-catalog-v1.20260725T060813Z.review.md": "docs/harness/features/build-dependency-catalog-v1/evidence/reviews/build-dependency-catalog-v1.20260725T060813Z.review.md",
+    "docs/harness/runs/build-dependency-catalog-v1.20260725T052028Z-red.run.md": "docs/harness/features/build-dependency-catalog-v1/evidence/runs/build-dependency-catalog-v1.20260725T052028Z-red.run.md",
+    "docs/harness/runs/build-dependency-catalog-v1.20260725T052821Z-red.run.md": "docs/harness/features/build-dependency-catalog-v1/evidence/runs/build-dependency-catalog-v1.20260725T052821Z-red.run.md",
+    "docs/harness/runs/build-dependency-catalog-v1.20260725T060319Z-verified.run.md": "docs/harness/features/build-dependency-catalog-v1/evidence/runs/build-dependency-catalog-v1.20260725T060319Z-verified.run.md",
+    "docs/harness/features/codelocator-debug-v1.json": "docs/harness/features/codelocator-debug-v1/manifest.json",
+    "docs/harness/requests/codelocator-debug-v1.md": "docs/harness/features/codelocator-debug-v1/plan.md",
+    "docs/harness/specs/codelocator-debug-v1.spec.md": "docs/harness/features/codelocator-debug-v1/plan.md",
+    "docs/harness/architecture/codelocator-debug-v1.arch.md": "docs/harness/features/codelocator-debug-v1/plan.md",
+    "docs/harness/test-plans/codelocator-debug-v1.test.md": "docs/harness/features/codelocator-debug-v1/plan.md",
+    "docs/harness/features/deepseek-chat-v1.json": "docs/harness/features/deepseek-chat-v1/manifest.json",
+    "docs/harness/requests/deepseek-chat-v1.md": "docs/harness/features/deepseek-chat-v1/plan.md",
+    "docs/harness/specs/deepseek-chat-v1.spec.md": "docs/harness/features/deepseek-chat-v1/plan.md",
+    "docs/harness/architecture/deepseek-chat-v1.arch.md": "docs/harness/features/deepseek-chat-v1/plan.md",
+    "docs/harness/test-plans/deepseek-chat-v1.test.md": "docs/harness/features/deepseek-chat-v1/plan.md",
+    "docs/harness/reviews/deepseek-chat-v1.20260726T120058Z-user-findings.review.md": "docs/harness/features/deepseek-chat-v1/evidence/reviews/deepseek-chat-v1.20260726T120058Z-user-findings.review.md",
+    "docs/harness/reviews/deepseek-chat-v1.20260726T122434Z-ime-finding.review.md": "docs/harness/features/deepseek-chat-v1/evidence/reviews/deepseek-chat-v1.20260726T122434Z-ime-finding.review.md",
+    "docs/harness/reviews/deepseek-chat-v1.20260726T122440Z-independent.review.md": "docs/harness/features/deepseek-chat-v1/evidence/reviews/deepseek-chat-v1.20260726T122440Z-independent.review.md",
+    "docs/harness/reviews/deepseek-chat-v1.20260726T123342Z-final-independent.review.md": "docs/harness/features/deepseek-chat-v1/evidence/reviews/deepseek-chat-v1.20260726T123342Z-final-independent.review.md",
+    "docs/harness/runs/deepseek-chat-v1.20260726T-red.run.md": "docs/harness/features/deepseek-chat-v1/evidence/runs/deepseek-chat-v1.20260726T-red.run.md",
+    "docs/harness/runs/deepseek-chat-v1.20260726T-text-only-red.run.md": "docs/harness/features/deepseek-chat-v1/evidence/runs/deepseek-chat-v1.20260726T-text-only-red.run.md",
+    "docs/harness/runs/deepseek-chat-v1.20260726T064606Z.run.md": "docs/harness/features/deepseek-chat-v1/evidence/runs/deepseek-chat-v1.20260726T064606Z.run.md",
+    "docs/harness/runs/deepseek-chat-v1.20260726T115850Z-verify.run.md": "docs/harness/features/deepseek-chat-v1/evidence/runs/deepseek-chat-v1.20260726T115850Z-verify.run.md",
+    "docs/harness/runs/deepseek-chat-v1.20260726T121750Z-rework-verify.run.md": "docs/harness/features/deepseek-chat-v1/evidence/runs/deepseek-chat-v1.20260726T121750Z-rework-verify.run.md",
+    "docs/harness/runs/deepseek-chat-v1.20260726T122806Z-ime-verify.run.md": "docs/harness/features/deepseek-chat-v1/evidence/runs/deepseek-chat-v1.20260726T122806Z-ime-verify.run.md",
+    "docs/harness/screenshot-plans/deepseek-chat-v1.json": "docs/harness/features/deepseek-chat-v1/screenshot-plan.json",
+    "docs/harness/features/family-hub-ui-v1.json": "docs/harness/features/family-hub-ui-v1/manifest.json",
+    "docs/harness/requests/family-hub-ui-v1.md": "docs/harness/features/family-hub-ui-v1/plan.md",
+    "docs/harness/specs/family-hub-ui-v1.spec.md": "docs/harness/features/family-hub-ui-v1/plan.md",
+    "docs/harness/architecture/family-hub-ui-v1.arch.md": "docs/harness/features/family-hub-ui-v1/plan.md",
+    "docs/harness/test-plans/family-hub-ui-v1.test.md": "docs/harness/features/family-hub-ui-v1/plan.md",
+    "docs/harness/reviews/family-hub-ui-v1.20260725T-visual-gap.review.md": "docs/harness/features/family-hub-ui-v1/evidence/reviews/family-hub-ui-v1.20260725T-visual-gap.review.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-child-growth-profile.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-child-growth-profile.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-device-visual.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-device-visual.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-drawer-gesture-fix.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-drawer-gesture-fix.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-follow-drawer.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-follow-drawer.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-generic-copy-launcher.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-generic-copy-launcher.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-icon-label-alignment.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-icon-label-alignment.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-picker-refresh-fix.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-picker-refresh-fix.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-profile-exit.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-profile-exit.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-profile-top-spacing.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-profile-top-spacing.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-red.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-red.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-spacing-adjustment.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-spacing-adjustment.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-task-details.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-task-details.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-task-drawer.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-task-drawer.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-ui-alignment.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-ui-alignment.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260725T-visual-system.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260725T-visual-system.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260726T-backup-cover.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260726T-backup-cover.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260726T-device-backup-pass.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260726T-device-backup-pass.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260726T-growth-details-tags.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260726T-growth-details-tags.run.md",
+    "docs/harness/runs/family-hub-ui-v1.20260726T-reminder-calendar.run.md": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260726T-reminder-calendar.run.md",
+    "docs/harness/features/family-task-v1.json": "docs/harness/features/family-task-v1/manifest.json",
+    "docs/harness/requests/family-task-v1.md": "docs/harness/features/family-task-v1/plan.md",
+    "docs/harness/specs/family-task-v1.spec.md": "docs/harness/features/family-task-v1/plan.md",
+    "docs/harness/architecture/family-task-v1.arch.md": "docs/harness/features/family-task-v1/plan.md",
+    "docs/harness/test-plans/family-task-v1.test.md": "docs/harness/features/family-task-v1/plan.md",
+    "docs/harness/reviews/family-task-v1.review.md": "docs/harness/features/family-task-v1/evidence/reviews/family-task-v1.review.md",
+    "docs/harness/runs/family-task-v1.run.md": "docs/harness/features/family-task-v1/evidence/runs/family-task-v1.run.md",
+    "docs/harness/features/harness-no-confirmation-v1.json": "docs/harness/features/harness-no-confirmation-v1/manifest.json",
+    "docs/harness/requests/harness-no-confirmation-v1.md": "docs/harness/features/harness-no-confirmation-v1/plan.md",
+    "docs/harness/specs/harness-no-confirmation-v1.spec.md": "docs/harness/features/harness-no-confirmation-v1/plan.md",
+    "docs/harness/architecture/harness-no-confirmation-v1.arch.md": "docs/harness/features/harness-no-confirmation-v1/plan.md",
+    "docs/harness/test-plans/harness-no-confirmation-v1.test.md": "docs/harness/features/harness-no-confirmation-v1/plan.md",
+    "docs/harness/reviews/harness-no-confirmation-v1.20260725T-approved.review.md": "docs/harness/features/harness-no-confirmation-v1/evidence/reviews/harness-no-confirmation-v1.20260725T-approved.review.md",
+    "docs/harness/reviews/harness-no-confirmation-v1.20260725T-independent.review.md": "docs/harness/features/harness-no-confirmation-v1/evidence/reviews/harness-no-confirmation-v1.20260725T-independent.review.md",
+    "docs/harness/runs/harness-no-confirmation-v1.20260725T-adapter-verified.run.md": "docs/harness/features/harness-no-confirmation-v1/evidence/runs/harness-no-confirmation-v1.20260725T-adapter-verified.run.md",
+    "docs/harness/runs/harness-no-confirmation-v1.20260725T-red.run.md": "docs/harness/features/harness-no-confirmation-v1/evidence/runs/harness-no-confirmation-v1.20260725T-red.run.md",
+    "docs/harness/runs/harness-no-confirmation-v1.20260725T-verified.run.md": "docs/harness/features/harness-no-confirmation-v1/evidence/runs/harness-no-confirmation-v1.20260725T-verified.run.md",
+    "docs/harness/features/harness-parallel-scheduling-v1.json": "docs/harness/features/harness-parallel-scheduling-v1/manifest.json",
+    "docs/harness/requests/harness-parallel-scheduling-v1.md": "docs/harness/features/harness-parallel-scheduling-v1/plan.md",
+    "docs/harness/specs/harness-parallel-scheduling-v1.spec.md": "docs/harness/features/harness-parallel-scheduling-v1/plan.md",
+    "docs/harness/architecture/harness-parallel-scheduling-v1.arch.md": "docs/harness/features/harness-parallel-scheduling-v1/plan.md",
+    "docs/harness/test-plans/harness-parallel-scheduling-v1.test.md": "docs/harness/features/harness-parallel-scheduling-v1/plan.md",
+    "docs/harness/reviews/harness-parallel-scheduling-v1.20260725T-approved.review.md": "docs/harness/features/harness-parallel-scheduling-v1/evidence/reviews/harness-parallel-scheduling-v1.20260725T-approved.review.md",
+    "docs/harness/reviews/harness-parallel-scheduling-v1.20260725T-final-independent.review.md": "docs/harness/features/harness-parallel-scheduling-v1/evidence/reviews/harness-parallel-scheduling-v1.20260725T-final-independent.review.md",
+    "docs/harness/reviews/harness-parallel-scheduling-v1.20260725T-fixes-independent.review.md": "docs/harness/features/harness-parallel-scheduling-v1/evidence/reviews/harness-parallel-scheduling-v1.20260725T-fixes-independent.review.md",
+    "docs/harness/reviews/harness-parallel-scheduling-v1.20260725T-governance-approved.review.md": "docs/harness/features/harness-parallel-scheduling-v1/evidence/reviews/harness-parallel-scheduling-v1.20260725T-governance-approved.review.md",
+    "docs/harness/reviews/harness-parallel-scheduling-v1.20260725T-independent.review.md": "docs/harness/features/harness-parallel-scheduling-v1/evidence/reviews/harness-parallel-scheduling-v1.20260725T-independent.review.md",
+    "docs/harness/runs/harness-parallel-scheduling-v1.20260725T-control-plane-verified.run.md": "docs/harness/features/harness-parallel-scheduling-v1/evidence/runs/harness-parallel-scheduling-v1.20260725T-control-plane-verified.run.md",
+    "docs/harness/runs/harness-parallel-scheduling-v1.20260725T-fixes-verified.run.md": "docs/harness/features/harness-parallel-scheduling-v1/evidence/runs/harness-parallel-scheduling-v1.20260725T-fixes-verified.run.md",
+    "docs/harness/runs/harness-parallel-scheduling-v1.20260725T-governance-verified.run.md": "docs/harness/features/harness-parallel-scheduling-v1/evidence/runs/harness-parallel-scheduling-v1.20260725T-governance-verified.run.md",
+    "docs/harness/runs/harness-parallel-scheduling-v1.20260725T-red.run.md": "docs/harness/features/harness-parallel-scheduling-v1/evidence/runs/harness-parallel-scheduling-v1.20260725T-red.run.md",
+    "docs/harness/runs/harness-parallel-scheduling-v1.20260725T-role-risk-verified.run.md": "docs/harness/features/harness-parallel-scheduling-v1/evidence/runs/harness-parallel-scheduling-v1.20260725T-role-risk-verified.run.md",
+    "docs/harness/runs/harness-parallel-scheduling-v1.20260725T-verified.run.md": "docs/harness/features/harness-parallel-scheduling-v1/evidence/runs/harness-parallel-scheduling-v1.20260725T-verified.run.md",
+    "docs/harness/features/harness-screenshot-verification-v1.json": "docs/harness/features/harness-screenshot-verification-v1/manifest.json",
+    "docs/harness/requests/harness-screenshot-verification-v1.md": "docs/harness/features/harness-screenshot-verification-v1/plan.md",
+    "docs/harness/specs/harness-screenshot-verification-v1.spec.md": "docs/harness/features/harness-screenshot-verification-v1/plan.md",
+    "docs/harness/architecture/harness-screenshot-verification-v1.arch.md": "docs/harness/features/harness-screenshot-verification-v1/plan.md",
+    "docs/harness/test-plans/harness-screenshot-verification-v1.test.md": "docs/harness/features/harness-screenshot-verification-v1/plan.md",
+    "docs/harness/reviews/harness-screenshot-verification-v1.20260726T-final-independent.review.md": "docs/harness/features/harness-screenshot-verification-v1/evidence/reviews/harness-screenshot-verification-v1.20260726T-final-independent.review.md",
+    "docs/harness/reviews/harness-screenshot-verification-v1.20260726T-fix-independent.review.md": "docs/harness/features/harness-screenshot-verification-v1/evidence/reviews/harness-screenshot-verification-v1.20260726T-fix-independent.review.md",
+    "docs/harness/reviews/harness-screenshot-verification-v1.20260726T-independent.review.md": "docs/harness/features/harness-screenshot-verification-v1/evidence/reviews/harness-screenshot-verification-v1.20260726T-independent.review.md",
+    "docs/harness/runs/harness-screenshot-verification-v1.20260726T070107Z-red.run.md": "docs/harness/features/harness-screenshot-verification-v1/evidence/runs/harness-screenshot-verification-v1.20260726T070107Z-red.run.md",
+    "docs/harness/runs/harness-screenshot-verification-v1.20260726T070415Z-verify.run.md": "docs/harness/features/harness-screenshot-verification-v1/evidence/runs/harness-screenshot-verification-v1.20260726T070415Z-verify.run.md",
+    "docs/harness/runs/harness-screenshot-verification-v1.20260726T072411Z-reverify.run.md": "docs/harness/features/harness-screenshot-verification-v1/evidence/runs/harness-screenshot-verification-v1.20260726T072411Z-reverify.run.md",
+    "docs/harness/runs/harness-screenshot-verification-v1.20260726T073223Z-final-verify.run.md": "docs/harness/features/harness-screenshot-verification-v1/evidence/runs/harness-screenshot-verification-v1.20260726T073223Z-final-verify.run.md",
+    "docs/harness/features/macos-one-click-setup-v1.json": "docs/harness/features/macos-one-click-setup-v1/manifest.json",
+    "docs/harness/changes/macos-one-click-setup-v1.change-spec.md": "docs/harness/features/macos-one-click-setup-v1/plan.md",
+    "docs/harness/reviews/macos-one-click-setup-v1.20260726T-final-independent.review.md": "docs/harness/features/macos-one-click-setup-v1/evidence/reviews/macos-one-click-setup-v1.20260726T-final-independent.review.md",
+    "docs/harness/reviews/macos-one-click-setup-v1.20260726T-final-rereview.review.md": "docs/harness/features/macos-one-click-setup-v1/evidence/reviews/macos-one-click-setup-v1.20260726T-final-rereview.review.md",
+    "docs/harness/runs/macos-one-click-setup-v1.20260726T134945Z.run.md": "docs/harness/features/macos-one-click-setup-v1/evidence/runs/macos-one-click-setup-v1.20260726T134945Z.run.md",
+    "docs/harness/runs/macos-one-click-setup-v1.20260726T140108Z-final.run.md": "docs/harness/features/macos-one-click-setup-v1/evidence/runs/macos-one-click-setup-v1.20260726T140108Z-final.run.md",
+    "docs/harness/features/nanobanana-image-v1.json": "docs/harness/features/nanobanana-image-v1/manifest.json",
+    "docs/harness/requests/nanobanana-image-v1.md": "docs/harness/features/nanobanana-image-v1/plan.md",
+    "docs/harness/specs/nanobanana-image-v1.spec.md": "docs/harness/features/nanobanana-image-v1/plan.md",
+    "docs/harness/architecture/nanobanana-image-v1.arch.md": "docs/harness/features/nanobanana-image-v1/plan.md",
+    "docs/harness/test-plans/nanobanana-image-v1.test.md": "docs/harness/features/nanobanana-image-v1/plan.md",
+    "docs/harness/runs/nanobanana-image-v1.20260726T-red.run.md": "docs/harness/features/nanobanana-image-v1/evidence/runs/nanobanana-image-v1.20260726T-red.run.md",
+    "docs/harness/features/readme-project-capabilities-v1.json": "docs/harness/features/readme-project-capabilities-v1/manifest.json",
+    "docs/harness/changes/readme-project-capabilities-v1.change-record.md": "docs/harness/features/readme-project-capabilities-v1/plan.md",
+    "docs/harness/runs/readme-project-capabilities-v1.20260726T143746Z.run.md": "docs/harness/features/readme-project-capabilities-v1/evidence/runs/readme-project-capabilities-v1.20260726T143746Z.run.md",
+    "docs/harness/screenshots/deepseek-chat-v1/20260726T121750Z/chat-reply-default.png": "docs/harness/features/deepseek-chat-v1/evidence/screenshots/20260726T121750Z/chat-reply-default.png",
+    "docs/harness/screenshots/deepseek-chat-v1/20260726T121750Z/chat-reply-default.xml": "docs/harness/features/deepseek-chat-v1/evidence/screenshots/20260726T121750Z/chat-reply-default.xml",
+    "docs/harness/screenshots/deepseek-chat-v1/20260726T121750Z/evidence.json": "docs/harness/features/deepseek-chat-v1/evidence/screenshots/20260726T121750Z/evidence.json",
+    "docs/harness/screenshots/deepseek-chat-v1/20260726T121750Z/history-large-font.png": "docs/harness/features/deepseek-chat-v1/evidence/screenshots/20260726T121750Z/history-large-font.png",
+    "docs/harness/screenshots/deepseek-chat-v1/20260726T121750Z/history-large-font.xml": "docs/harness/features/deepseek-chat-v1/evidence/screenshots/20260726T121750Z/history-large-font.xml",
+    "docs/harness/screenshots/deepseek-chat-v1/20260726T122806Z/chat-reply-default.png": "docs/harness/features/deepseek-chat-v1/evidence/screenshots/20260726T122806Z/chat-reply-default.png",
+    "docs/harness/screenshots/deepseek-chat-v1/20260726T122806Z/chat-reply-default.xml": "docs/harness/features/deepseek-chat-v1/evidence/screenshots/20260726T122806Z/chat-reply-default.xml",
+    "docs/harness/screenshots/deepseek-chat-v1/20260726T122806Z/evidence.json": "docs/harness/features/deepseek-chat-v1/evidence/screenshots/20260726T122806Z/evidence.json",
+    "docs/harness/screenshots/deepseek-chat-v1/20260726T122806Z/history-large-font.png": "docs/harness/features/deepseek-chat-v1/evidence/screenshots/20260726T122806Z/history-large-font.png",
+    "docs/harness/screenshots/deepseek-chat-v1/20260726T122806Z/history-large-font.xml": "docs/harness/features/deepseek-chat-v1/evidence/screenshots/20260726T122806Z/history-large-font.xml",
+    "docs/harness/screenshots/deepseek-chat-v1/20260726T122806Z/keyboard-visible-default.png": "docs/harness/features/deepseek-chat-v1/evidence/screenshots/20260726T122806Z/keyboard-visible-default.png",
+    "docs/harness/screenshots/deepseek-chat-v1/20260726T122806Z/keyboard-visible-default.xml": "docs/harness/features/deepseek-chat-v1/evidence/screenshots/20260726T122806Z/keyboard-visible-default.xml",
+    "docs/harness/screenshots/family-hub-ui-v1-backup-restore.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-backup-restore.png",
+    "docs/harness/screenshots/family-hub-ui-v1-growth-detail.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-growth-detail.png",
+    "docs/harness/screenshots/family-hub-ui-v1-growth.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-growth.png",
+    "docs/harness/screenshots/family-hub-ui-v1-home.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-home.png",
+    "docs/harness/screenshots/family-hub-ui-v1-launcher.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-launcher.png",
+    "docs/harness/screenshots/family-hub-ui-v1-plan.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-plan.png",
+    "docs/harness/screenshots/family-hub-ui-v1-profile.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-profile.png",
+    "docs/harness/screenshots/family-hub-ui-v1-task-category.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-task-category.png",
+    "docs/harness/screenshots/family-hub-ui-v1-task-create.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-task-create.png",
+    "docs/harness/screenshots/family-hub-ui-v1-task-detail.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-task-detail.png",
+    "docs/harness/screenshots/family-hub-ui-v1-task-drawer-half.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-task-drawer-half.png",
+    "docs/harness/screenshots/family-hub-ui-v1-task-drawer.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-task-drawer.png",
+    "docs/harness/screenshots/family-hub-ui-v1-task-reminder.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-task-reminder.png",
+    "docs/harness/screenshots/family-hub-ui-v1-task-tags.png": "docs/harness/features/family-hub-ui-v1/evidence/screenshots/legacy-unbound/family-hub-ui-v1-task-tags.png"
+  }
+}

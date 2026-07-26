@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 3,
+  "featureId": "macos-one-click-setup-v1",
+  "displayName": "macOS One-click Setup v1",
+  "revision": 1,
+  "workflowProfile": "LIGHTWEIGHT",
+  "status": "DONE",
+  "previousStatus": "APPROVED",
+  "currentRole": "workflow-coordinator",
+  "currentRoleDisplayName": "Workflow Coordinator Agent",
+  "artifacts": {
+    "plan": "docs/harness/features/macos-one-click-setup-v1/plan.md",
+    "latestRun": "docs/harness/features/macos-one-click-setup-v1/evidence/runs/macos-one-click-setup-v1.20260726T140108Z-final.run.md",
+    "latestReview": "docs/harness/features/macos-one-click-setup-v1/evidence/reviews/macos-one-click-setup-v1.20260726T-final-rereview.review.md"
+  },
+  "provenance": {
+    "baseCommit": "64946b3b09451570e5029ee4f9e474642b2fcd49",
+    "implementationCommit": "3b26c0ee0ba6cca70409546770987e80dd67e9bb"
+  },
+  "verification": {
+    "uiChange": false,
+    "screenshotPlan": null,
+    "screenshotRunId": null,
+    "requiredHarnessTasks": [
+      "protocol",
+      "build"
+    ],
+    "requiredTestClasses": []
+  },
+  "execution": null,
+  "blockers": []
+}

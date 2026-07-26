@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 3,
+  "featureId": "nanobanana-image-v1",
+  "displayName": "NanoBanana AI Image",
+  "revision": 2,
+  "workflowProfile": "FULL",
+  "status": "SPEC_READY",
+  "previousStatus": "RED_CONFIRMED",
+  "currentRole": "test-designer",
+  "currentRoleDisplayName": "Test Designer Agent",
+  "artifacts": {
+    "plan": "docs/harness/features/nanobanana-image-v1/plan.md",
+    "latestRun": "docs/harness/features/nanobanana-image-v1/evidence/runs/nanobanana-image-v1.20260726T-red.run.md",
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": null,
+    "implementationCommit": null
+  },
+  "verification": {
+    "requiredHarnessTasks": [
+      "protocol",
+      "unit",
+      "build"
+    ],
+    "requiredTestClasses": [
+      "com.lwangpan.liora.nanobanana.NanoBananaReducerTest",
+      "com.lwangpan.liora.nanobanana.NanoBananaRepositoryTest",
+      "com.lwangpan.liora.network.OkHttpNetworkClientTest"
+    ]
+  },
+  "execution": null,
+  "blockers": []
+}

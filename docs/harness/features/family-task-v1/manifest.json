@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 3,
+  "featureId": "family-task-v1",
+  "displayName": "FamilyTask v1",
+  "revision": 1,
+  "status": "TEST_READY",
+  "previousStatus": "SPEC_READY",
+  "currentRole": "implementation",
+  "currentRoleDisplayName": "Implementation Agent",
+  "artifacts": {
+    "plan": "docs/harness/features/family-task-v1/plan.md",
+    "latestRun": null,
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": null,
+    "implementationCommit": null
+  },
+  "verification": {
+    "requiredHarnessTasks": [
+      "unit",
+      "build"
+    ],
+    "requiredTestClasses": [
+      "com.lwangpan.liora.familytask.FamilyTaskTest"
+    ]
+  },
+  "blockers": [
+    "进入 RED_CONFIRMED 前需要先创建 Git 初始基线。"
+  ],
+  "execution": null,
+  "workflowProfile": "FULL"
+}
