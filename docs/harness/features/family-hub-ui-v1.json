@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "featureId": "family-hub-ui-v1",
   "displayName": "Family Hub UI v1",
-  "revision": 9,
+  "revision": 10,
   "status": "VERIFIED",
   "previousStatus": "IMPLEMENTED",
   "currentRole": "review",
@@ -12,12 +12,12 @@
     "spec": "docs/harness/specs/family-hub-ui-v1.spec.md",
     "architecture": "docs/harness/architecture/family-hub-ui-v1.arch.md",
     "testPlan": "docs/harness/test-plans/family-hub-ui-v1.test.md",
-    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260726T-device-backup-pass.run.md",
+    "latestRun": "docs/harness/runs/family-hub-ui-v1.20260726T-reminder-calendar.run.md",
     "latestReview": null
   },
   "provenance": {
-    "baseCommit": "6534856",
-    "implementationCommit": "90fc604a87993a9dd04466750ef4fc6cf18df0bd"
+    "baseCommit": "5b75b43",
+    "implementationCommit": "14390d281bc3bd0006c0a593ddd96c36835a7bf8"
   },
   "verification": {
     "requiredHarnessTasks": [
