@@ -397,6 +397,93 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(("changeSpec",), scheduler.required_artifacts_for_profile("LIGHTWEIGHT"))
         self.assertEqual(("changeRecord",), scheduler.required_artifacts_for_profile("FAST"))
 
+    def test_schema_v3_uses_single_plan_for_every_profile(self):
+        for profile in ("FULL", "LIGHTWEIGHT", "FAST"):
+            value = manifest([])
+            value.update(
+                schemaVersion=3,
+                featureId="bundle-v1",
+                workflowProfile=profile,
+                artifacts={
+                    "plan": "docs/harness/features/bundle-v1/plan.md",
+                    "latestRun": None,
+                    "latestReview": None,
+                },
+            )
+            normalized = scheduler.validate_manifest(
+                value,
+                Path("docs/harness/features/bundle-v1/manifest.json"),
+            )
+            self.assertEqual(("plan",), scheduler.required_artifacts_for_manifest(normalized))
+
+    def test_schema_v3_manifest_identity_and_plan_path_are_strict(self):
+        value = manifest([])
+        value.update(
+            schemaVersion=3,
+            featureId="bundle-v1",
+            artifacts={
+                "plan": "docs/harness/features/bundle-v1/plan.md",
+                "latestRun": None,
+                "latestReview": None,
+            },
+        )
+        scheduler.validate_manifest(
+            value,
+            Path("docs/harness/features/bundle-v1/manifest.json"),
+        )
+        value["artifacts"]["plan"] = "docs/harness/features/other/plan.md"
+        self.assert_invalid(value, "artifacts.plan must be")
+
+    def test_bundle_manifest_discovery_and_duplicate_rejection(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary) / "features"
+            bundle = directory / "bundle-v1"
+            bundle.mkdir(parents=True)
+            value = manifest([])
+            value.update(
+                schemaVersion=3,
+                featureId="bundle-v1",
+                artifacts={
+                    "plan": "docs/harness/features/bundle-v1/plan.md",
+                    "latestRun": None,
+                    "latestReview": None,
+                },
+            )
+            (bundle / "manifest.json").write_text(json.dumps(value), encoding="utf-8")
+            self.assertEqual(
+                bundle / "manifest.json",
+                scheduler.find_manifest_path(directory, "bundle-v1"),
+            )
+            (directory / "bundle-v1.json").write_text(json.dumps(manifest([])), encoding="utf-8")
+            with self.assertRaisesRegex(scheduler.HarnessError, "Duplicate Feature Manifest"):
+                scheduler.find_manifest_path(directory, "bundle-v1")
+
+    def test_plan_integrator_can_only_write_bundle_plan(self):
+        value = manifest(
+            [
+                task(
+                    "plan",
+                    role="plan-integrator",
+                    writeScopes=["docs/harness/features/bundle-v1/plan.md"],
+                )
+            ]
+        )
+        value.update(
+            schemaVersion=3,
+            featureId="bundle-v1",
+            artifacts={
+                "plan": "docs/harness/features/bundle-v1/plan.md",
+                "latestRun": None,
+                "latestReview": None,
+            },
+        )
+        scheduler.validate_manifest(
+            value,
+            Path("docs/harness/features/bundle-v1/manifest.json"),
+        )
+        value["execution"]["tasks"][0]["writeScopes"] = ["docs/harness/features/other/plan.md"]
+        self.assert_invalid(value, "outside role permission")
+
     def test_role_catalog_matches_validator(self):
         role_ids = set(
             scheduler.re.findall(

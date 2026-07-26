@@ -234,6 +234,47 @@ class ScreenshotValidatorTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn('"scenariosValidated": 2', result.stdout)
 
+    def test_schema_v3_ui_manifest_uses_bundle_paths(self):
+        feature_id = "bundle-v1"
+        run_id = "run-1"
+        bundle = self.root / f"docs/harness/features/{feature_id}"
+        evidence = bundle / f"evidence/screenshots/{run_id}"
+        evidence.mkdir(parents=True)
+        plan_path = bundle / "screenshot-plan.json"
+        plan = self.plan()
+        plan["featureId"] = feature_id
+        plan_path.write_text(json.dumps(plan), encoding="utf-8")
+        (evidence / "evidence.json").write_text(json.dumps({
+            "schemaVersion": 1,
+            "featureId": feature_id,
+            "runId": run_id,
+            "sourceCommit": self.source_commit,
+        }), encoding="utf-8")
+        for scenario in plan["scenarios"]:
+            write_png(evidence / scenario["screenshot"], 320, 480)
+            write_hierarchy(evidence / scenario["hierarchy"])
+        manifest_path = bundle / "manifest.json"
+        manifest_path.write_text(json.dumps({
+            "schemaVersion": 3,
+            "featureId": feature_id,
+            "provenance": {"implementationCommit": self.source_commit},
+            "verification": {
+                "uiChange": True,
+                "screenshotPlan": f"docs/harness/features/{feature_id}/screenshot-plan.json",
+                "screenshotRunId": run_id,
+                "requiredHarnessTasks": ["screenshot-test"],
+            },
+        }), encoding="utf-8")
+        result = subprocess.run(
+            ["python3", str(SCRIPT), "validate-manifest", str(manifest_path),
+             "--root", str(self.root)],
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn('"scenariosValidated": 2', result.stdout)
+
     def test_truncated_png_is_rejected(self):
         plan = self.plan()
         self.plan_path.write_text(json.dumps(plan), encoding="utf-8")
