@@ -4,18 +4,18 @@
   "displayName": "Harness Feature Bundles v1",
   "revision": 1,
   "workflowProfile": "FULL",
-  "status": "CHANGES_REQUIRED",
-  "previousStatus": "VERIFIED",
-  "currentRole": "implementation",
-  "currentRoleDisplayName": "Implementation Agent",
+  "status": "DONE",
+  "previousStatus": "APPROVED",
+  "currentRole": "workflow-coordinator",
+  "currentRoleDisplayName": "Workflow Coordinator Agent",
   "artifacts": {
     "plan": "docs/harness/features/harness-feature-bundles-v1/plan.md",
-    "latestRun": "docs/harness/features/harness-feature-bundles-v1/evidence/runs/20260726T151039Z.md",
-    "latestReview": "docs/harness/features/harness-feature-bundles-v1/evidence/reviews/20260726T151809Z-changes-required.md"
+    "latestRun": "docs/harness/features/harness-feature-bundles-v1/evidence/runs/20260726T151922Z.md",
+    "latestReview": "docs/harness/features/harness-feature-bundles-v1/evidence/reviews/20260726T152135Z-final.md"
   },
   "provenance": {
     "baseCommit": "db46fabf02367c27843d3d960d49f315b145cd79",
-    "implementationCommit": "80dd3e35208e8cec0805886409876f0c21d91dfb"
+    "implementationCommit": "0a3ccdf3d6eb34f673d1851778655b77bafe231c"
   },
   "verification": {
     "uiChange": false,

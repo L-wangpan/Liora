@@ -90,4 +90,6 @@ Validator 18 项中 1 项因只接受旧 Plan 路径而失败；旧测试全部�
 
 首个 Integration Commit `80dd3e35208e8cec0805886409876f0c21d91dfb` 通过 Verification，
 独立 Review 随后发现 Evidence Scope、symlink 防护和文档一致性问题。修复已增加两组回归
-测试；新的 Integration Commit、复验与最终 Review 待写入。
+测试。修复后的 Integration Commit 为 `0a3ccdf3d6eb34f673d1851778655b77bafe231c`；36 项
+Scheduler、18 项 Screenshot Validator、Protocol、Unit、Build 与 Verify 全部通过。最终独立
+Review 为 `APPROVED`，无残留 Finding。
