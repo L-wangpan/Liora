@@ -4,10 +4,10 @@
   "displayName": "README Project Capabilities v1",
   "revision": 1,
   "workflowProfile": "FAST",
-  "status": "CHANGE_READY",
-  "previousStatus": "INTENT",
-  "currentRole": "change-executor",
-  "currentRoleDisplayName": "Change Executor Agent",
+  "status": "DONE",
+  "previousStatus": "VERIFIED",
+  "currentRole": "workflow-coordinator",
+  "currentRoleDisplayName": "Workflow Coordinator Agent",
   "artifacts": {
     "request": null,
     "spec": null,
@@ -15,12 +15,12 @@
     "testPlan": null,
     "changeSpec": null,
     "changeRecord": "docs/harness/changes/readme-project-capabilities-v1.change-record.md",
-    "latestRun": null,
+    "latestRun": "docs/harness/runs/readme-project-capabilities-v1.20260726T143746Z.run.md",
     "latestReview": null
   },
   "provenance": {
     "baseCommit": "1b85304b65abe445308d1f426175233f2783fe08",
-    "implementationCommit": null
+    "implementationCommit": "de1ba5c95021d8f8166935e0b8f118c93e03a40c"
   },
   "verification": {
     "uiChange": false,

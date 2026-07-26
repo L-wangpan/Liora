@@ -45,7 +45,7 @@
 
 ## Result
 
-- Integration commit: Pending implementation.
-- Verification run: Pending implementation.
+- Integration commit: `de1ba5c95021d8f8166935e0b8f118c93e03a40c`。
+- Verification run: `docs/harness/runs/readme-project-capabilities-v1.20260726T143746Z.run.md`，PASS。
 - Review report or N/A reason: N/A，`reviewRequired: false`。
-- Blockers: None.
+- Blockers: None. README 相对链接、Harness Protocol 与 Debug APK 构建均通过。
