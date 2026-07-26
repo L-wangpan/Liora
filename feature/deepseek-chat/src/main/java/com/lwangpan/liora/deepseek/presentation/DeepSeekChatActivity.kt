@@ -110,14 +110,16 @@ class DeepSeekChatActivity : ComponentActivity() {
         val root = findViewById<View>(R.id.deepseek_root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             view.setPadding(
                 resources.getDimensionPixelSize(R.dimen.secondary_page_horizontal_padding),
                 bars.top + resources.getDimensionPixelSize(R.dimen.secondary_page_top_spacing),
                 resources.getDimensionPixelSize(R.dimen.secondary_page_horizontal_padding),
-                bars.bottom,
+                maxOf(bars.bottom, ime.bottom),
             )
             insets
         }
+        ViewCompat.requestApplyInsets(root)
     }
 
     private fun render(state: DeepSeekUiState) {

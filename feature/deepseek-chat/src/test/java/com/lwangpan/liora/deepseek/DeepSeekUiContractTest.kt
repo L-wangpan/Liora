@@ -24,5 +24,14 @@ class DeepSeekUiContractTest {
         assertTrue(strings.contains("deepseek_message_generating"))
     }
 
+    @Test fun rootInsetsKeepComposerAboveSoftwareKeyboard() {
+        val activity = projectFile(
+            "src/main/java/com/lwangpan/liora/deepseek/presentation/DeepSeekChatActivity.kt",
+        ).readText()
+
+        assertTrue(activity.contains("WindowInsetsCompat.Type.ime()"))
+        assertTrue(activity.contains("maxOf(bars.bottom, ime.bottom)"))
+    }
+
     private fun projectFile(path: String): File = File(System.getProperty("user.dir"), path)
 }

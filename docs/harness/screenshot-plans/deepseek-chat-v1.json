@@ -61,6 +61,29 @@
           "viewIds": ["android:id/alertTitle", "deepseek_history_list"]
         }
       ]
+    },
+    {
+      "id": "keyboard-visible-default",
+      "description": "软键盘显示时输入区整体位于键盘上方且输入框与发送按钮完整可用",
+      "deviceProfile": "compact-default",
+      "screenshot": "keyboard-visible-default.png",
+      "hierarchy": "keyboard-visible-default.xml",
+      "checks": [
+        {
+          "type": "withinViewport",
+          "viewIds": ["deepseek_composer", "deepseek_input", "deepseek_send"]
+        },
+        {
+          "type": "aligned",
+          "axis": "centerY",
+          "tolerancePx": 8,
+          "viewIds": ["deepseek_input", "deepseek_send"]
+        },
+        {
+          "type": "noOverlap",
+          "viewIds": ["deepseek_input", "deepseek_send"]
+        }
+      ]
     }
   ]
 }
