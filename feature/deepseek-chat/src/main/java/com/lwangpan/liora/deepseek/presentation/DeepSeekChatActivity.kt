@@ -7,6 +7,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -69,12 +70,13 @@ class DeepSeekChatActivity : ComponentActivity() {
     private lateinit var messages: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
-    private lateinit var send: TextView
+    private lateinit var send: ImageButton
     private lateinit var status: TextView
     private val messageTextViews = mutableMapOf<String, TextView>()
     private var renderedThreadId: String? = null
     private var renderedMessageShape: List<MessageShape> = emptyList()
     private var latestState = DeepSeekUiState()
+    private var historyDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -134,8 +136,11 @@ class DeepSeekChatActivity : ComponentActivity() {
             getString(R.string.deepseek_new_thread_title)
         } ?: getString(R.string.deepseek_title)
         val shape = thread?.messages.orEmpty().map(MessageShape::from)
-        if (state.activeThreadId != renderedThreadId || shape != renderedMessageShape) {
-            rebuildMessages(thread?.messages.orEmpty())
+        if (state.activeThreadId != renderedThreadId ||
+            shape != renderedMessageShape ||
+            previousState.responseState != state.responseState
+        ) {
+            rebuildMessages(thread?.messages.orEmpty(), state.responseState)
             renderedThreadId = state.activeThreadId
             renderedMessageShape = shape
         } else {
@@ -162,14 +167,17 @@ class DeepSeekChatActivity : ComponentActivity() {
         textId?.let(status::setText)
     }
 
-    private fun rebuildMessages(values: List<ChatMessage>) {
+    private fun rebuildMessages(values: List<ChatMessage>, responseState: ChatResponseState) {
         messages.removeAllViews()
         messageTextViews.clear()
         if (values.isEmpty()) {
             messages.addView(welcomePanel())
             return
         }
-        values.forEach { messages.addView(messageRow(it)) }
+        val lastAssistantIndex = values.indexOfLast { it.role == ChatRole.ASSISTANT }
+        values.forEachIndexed { index, message ->
+            messages.addView(messageRow(message, responseState, index == lastAssistantIndex))
+        }
     }
 
     private fun welcomePanel(): View = LinearLayout(this).apply {
@@ -206,7 +214,11 @@ class DeepSeekChatActivity : ComponentActivity() {
         }
     }
 
-    private fun messageRow(message: ChatMessage): View = LinearLayout(this).apply {
+    private fun messageRow(
+        message: ChatMessage,
+        responseState: ChatResponseState,
+        isLatestAssistant: Boolean,
+    ): View = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = if (message.role == ChatRole.USER) Gravity.END else Gravity.START
         if (message.role == ChatRole.ASSISTANT) {
@@ -219,12 +231,16 @@ class DeepSeekChatActivity : ComponentActivity() {
                 contentDescription = getString(R.string.deepseek_assistant_avatar_description)
             }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(8) })
         }
-        addView(messageBubble(message))
+        addView(messageBubble(message, responseState, isLatestAssistant))
     }.also {
         it.layoutParams = matchWrap().apply { bottomMargin = dp(14) }
     }
 
-    private fun messageBubble(message: ChatMessage): View = LinearLayout(this).apply {
+    private fun messageBubble(
+        message: ChatMessage,
+        responseState: ChatResponseState,
+        isLatestAssistant: Boolean,
+    ): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(14), dp(11), dp(14), dp(11))
         background = getDrawable(
@@ -239,6 +255,14 @@ class DeepSeekChatActivity : ComponentActivity() {
         }
         messageTextViews[message.id] = messageText
         addView(messageText)
+        if (message.status == ChatDeliveryStatus.STREAMING && isLatestAssistant) {
+            inlineStatusText(responseState)?.let { statusText ->
+                addView(label(statusText, 12f).apply {
+                    setTextColor(getColor(R.color.deepseek_teal))
+                    setPadding(0, dp(7), 0, 0)
+                })
+            }
+        }
         when (message.status) {
             ChatDeliveryStatus.FAILED -> {
                 addView(label(message.errorMessage.orEmpty(), 12f).apply {
@@ -266,18 +290,27 @@ class DeepSeekChatActivity : ComponentActivity() {
         else -> ""
     }
 
+    private fun inlineStatusText(responseState: ChatResponseState): String? = when (responseState) {
+        ChatResponseState.Idle -> null
+        ChatResponseState.Connecting -> getString(R.string.deepseek_message_sending)
+        ChatResponseState.Waiting -> getString(R.string.deepseek_message_waiting)
+        ChatResponseState.Generating -> getString(R.string.deepseek_message_generating)
+        ChatResponseState.TakingLonger -> getString(R.string.deepseek_message_taking_longer)
+    }
+
     private fun showHistory() {
         val threads = latestState.threads
         if (threads.isEmpty()) return
-        val labels = threads.map { thread ->
-            val title = thread.title.ifBlank { getString(R.string.deepseek_new_thread_title) }
-            getString(R.string.deepseek_history_item, title, formatTime(thread.updatedAtMillis))
-        }.toTypedArray()
-        AlertDialog.Builder(this)
+        val list = LinearLayout(this).apply {
+            id = R.id.deepseek_history_list
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+            threads.forEach { thread -> addView(historyThreadRow(thread)) }
+        }
+        val scrollView = ScrollView(this).apply { addView(list) }
+        historyDialog = AlertDialog.Builder(this)
             .setTitle(R.string.deepseek_history)
-            .setItems(labels) { _, index ->
-                viewModel.accept(DeepSeekIntent.ThreadSelected(threads[index].id))
-            }
+            .setView(scrollView)
             .setPositiveButton(R.string.deepseek_new_chat) { _, _ ->
                 viewModel.accept(DeepSeekIntent.NewThreadRequested)
             }
@@ -285,8 +318,45 @@ class DeepSeekChatActivity : ComponentActivity() {
                 viewModel.accept(DeepSeekIntent.ClearCurrentRequested)
             }
             .setNegativeButton(android.R.string.cancel, null)
-            .show()
+            .create()
+            .also { dialog ->
+                dialog.setOnDismissListener { historyDialog = null }
+                dialog.show()
+            }
     }
+
+    private fun historyThreadRow(thread: com.lwangpan.liora.deepseek.domain.ChatThread): View =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            isClickable = true
+            isFocusable = true
+            setPadding(dp(16), dp(13), dp(16), dp(13))
+            val isActive = thread.id == latestState.activeThreadId
+            addView(label(thread.title.ifBlank { getString(R.string.deepseek_new_thread_title) }, 16f).apply {
+                setTypeface(typeface, if (isActive) Typeface.BOLD else Typeface.NORMAL)
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            addView(label(
+                if (isActive) {
+                    getString(
+                        R.string.deepseek_history_item,
+                        getString(R.string.deepseek_history_current),
+                        formatTime(thread.updatedAtMillis),
+                    )
+                } else {
+                    getString(R.string.deepseek_history_date, formatTime(thread.updatedAtMillis))
+                },
+                12f,
+            ).apply {
+                setTextColor(getColor(if (isActive) R.color.deepseek_teal else R.color.deepseek_muted))
+                maxLines = 2
+            }, matchWrap().apply { topMargin = dp(3) })
+            setOnClickListener {
+                viewModel.accept(DeepSeekIntent.ThreadSelected(thread.id))
+                historyDialog?.dismiss()
+            }
+        }
 
     private fun formatTime(value: Long): String =
         DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(value))

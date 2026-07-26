@@ -120,14 +120,21 @@ internal object DeepSeekHistoryJsonCodec {
                     messages = buildList {
                         for (messageIndex in 0 until messages.length()) {
                             val message = messages.getJSONObject(messageIndex)
+                            val role = ChatRole.valueOf(message.getString("role"))
+                            val text = message.optString("text")
+                            val storedStatus = runCatching {
+                                ChatDeliveryStatus.valueOf(message.optString("status"))
+                            }.getOrDefault(ChatDeliveryStatus.COMPLETE)
                             add(ChatMessage(
                                 id = message.getString("id"),
-                                role = ChatRole.valueOf(message.getString("role")),
-                                text = message.optString("text"),
+                                role = role,
+                                text = text,
                                 createdAtMillis = message.getLong("createdAtMillis"),
-                                status = runCatching {
-                                    ChatDeliveryStatus.valueOf(message.optString("status"))
-                                }.getOrDefault(ChatDeliveryStatus.COMPLETE),
+                                status = if (
+                                    role == ChatRole.ASSISTANT &&
+                                    text.isBlank() &&
+                                    storedStatus == ChatDeliveryStatus.COMPLETE
+                                ) ChatDeliveryStatus.INTERRUPTED else storedStatus,
                                 errorMessage = message.optString("errorMessage").ifBlank { null },
                             ))
                         }

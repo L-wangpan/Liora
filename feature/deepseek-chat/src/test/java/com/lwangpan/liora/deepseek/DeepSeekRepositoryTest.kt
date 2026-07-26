@@ -4,6 +4,7 @@ import com.lwangpan.liora.deepseek.data.DeepSeekChatRepository
 import com.lwangpan.liora.deepseek.data.DeepSeekHistoryDataSource
 import com.lwangpan.liora.deepseek.data.DeepSeekHistoryJsonCodec
 import com.lwangpan.liora.deepseek.data.DeepSeekRemoteDataSource
+import com.lwangpan.liora.deepseek.domain.ChatDeliveryStatus
 import com.lwangpan.liora.deepseek.domain.ChatMessage
 import com.lwangpan.liora.deepseek.domain.ChatRole
 import com.lwangpan.liora.deepseek.domain.ChatThread
@@ -58,6 +59,22 @@ class DeepSeekRepositoryTest {
         assertFalse(remote.called)
     }
 
+    @Test fun trailingAssistantPlaceholderDoesNotSuppressRequest() = runTest {
+        val remote = FakeRemote(flowOf(DeepSeekStreamEvent.Content("OK"), DeepSeekStreamEvent.Completed))
+        val repository = DeepSeekChatRepository(FakeHistory(), remote)
+
+        val events = repository.streamReply(listOf(
+            message("user", ChatRole.USER, "Reply with OK"),
+            message("placeholder", ChatRole.ASSISTANT, ""),
+        )).toList()
+
+        assertEquals(listOf(
+            DeepSeekStreamEvent.Content("OK"),
+            DeepSeekStreamEvent.Completed,
+        ), events)
+        assertEquals(listOf(PromptMessage(ChatRole.USER, "Reply with OK")), remote.received)
+    }
+
     private fun thread(id: String, updatedAt: Long) = ChatThread(
         id = id,
         title = id,
@@ -83,6 +100,14 @@ class DeepSeekRepositoryTest {
 
         assertEquals("保留文字", decoded.single().messages.single().text)
         assertFalse(encoded.contains("imagePath"))
+    }
+
+    @Test fun emptyCompletedAssistantFromBrokenBuildIsRestoredAsInterrupted() {
+        val stored = """[{"id":"thread","title":"旧对话","createdAtMillis":1,"updatedAtMillis":2,"messages":[{"id":"assistant","role":"ASSISTANT","text":"","createdAtMillis":1,"status":"COMPLETE","errorMessage":""}]}]"""
+
+        val decoded = DeepSeekHistoryJsonCodec.decode(stored)
+
+        assertEquals(ChatDeliveryStatus.INTERRUPTED, decoded.single().messages.single().status)
     }
 
     private class FakeHistory(

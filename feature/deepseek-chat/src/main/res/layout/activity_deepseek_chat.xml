@@ -51,13 +51,14 @@
 
         <TextView
             android:id="@+id/deepseek_history"
-            android:layout_width="@dimen/secondary_page_back_size"
+            android:layout_width="56dp"
             android:layout_height="@dimen/secondary_page_back_size"
             android:contentDescription="@string/deepseek_history"
             android:gravity="end|center_vertical"
-            android:text="@string/deepseek_history_icon"
-            android:textColor="@color/deepseek_ink"
-            android:textSize="24sp" />
+            android:text="@string/deepseek_history_label"
+            android:textColor="@color/deepseek_teal"
+            android:textSize="14sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <TextView
@@ -123,16 +124,15 @@
                 android:textColorHint="@color/deepseek_muted"
                 android:textSize="16sp" />
 
-            <TextView
+            <ImageButton
                 android:id="@+id/deepseek_send"
-                android:layout_width="44dp"
-                android:layout_height="44dp"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:background="@drawable/deepseek_send_background"
                 android:contentDescription="@string/deepseek_send"
-                android:gravity="center"
-                android:text="@string/deepseek_send_icon"
-                android:textColor="@color/deepseek_surface"
-                android:textSize="23sp" />
+                android:padding="12dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/deepseek_send_icon" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

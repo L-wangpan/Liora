@@ -1,5 +1,6 @@
 package com.lwangpan.liora.deepseek.data
 
+import com.lwangpan.liora.deepseek.domain.ChatRole
 import com.lwangpan.liora.deepseek.domain.ChatThread
 import com.lwangpan.liora.deepseek.domain.DeepSeekStreamEvent
 import com.lwangpan.liora.deepseek.domain.PromptMessage
@@ -29,7 +30,7 @@ class DeepSeekChatRepository(
         val prompts = messages.mapNotNull { message ->
             message.text.trim().takeIf(String::isNotEmpty)?.let { PromptMessage(message.role, it) }
         }
-        if (messages.lastOrNull()?.text?.isBlank() != false) return flowOf(DeepSeekStreamEvent.Completed)
+        if (prompts.lastOrNull()?.role != ChatRole.USER) return flowOf(DeepSeekStreamEvent.Completed)
         return remote.stream(prompts)
     }
 }

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "featureId": "deepseek-chat-v1",
+  "deviceProfiles": [
+    {
+      "id": "compact-default",
+      "widthPx": 1080,
+      "heightPx": 2400,
+      "densityDpi": 450,
+      "fontScale": 1.0,
+      "locale": "zh-CN",
+      "coverageTags": ["compact"]
+    },
+    {
+      "id": "compact-large-font",
+      "widthPx": 1080,
+      "heightPx": 2400,
+      "densityDpi": 450,
+      "fontScale": 1.3,
+      "locale": "zh-CN",
+      "coverageTags": ["large-font"]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "chat-reply-default",
+      "description": "紧凑屏下展示文字回复、明确的对话入口和未截断发送按钮",
+      "deviceProfile": "compact-default",
+      "screenshot": "chat-reply-default.png",
+      "hierarchy": "chat-reply-default.xml",
+      "checks": [
+        {
+          "type": "withinViewport",
+          "viewIds": ["deepseek_title", "deepseek_history", "deepseek_input", "deepseek_send"]
+        },
+        {
+          "type": "aligned",
+          "axis": "centerY",
+          "tolerancePx": 8,
+          "viewIds": ["deepseek_input", "deepseek_send"]
+        },
+        {
+          "type": "noOverlap",
+          "viewIds": ["deepseek_input", "deepseek_send"]
+        }
+      ]
+    },
+    {
+      "id": "history-large-font",
+      "description": "大字体下历史会话列表展示标题、更新时间和当前会话标记",
+      "deviceProfile": "compact-large-font",
+      "screenshot": "history-large-font.png",
+      "hierarchy": "history-large-font.xml",
+      "checks": [
+        {
+          "type": "withinViewport",
+          "viewIds": ["android:id/alertTitle", "deepseek_history_list"]
+        },
+        {
+          "type": "noOverlap",
+          "viewIds": ["android:id/alertTitle", "deepseek_history_list"]
+        }
+      ]
+    }
+  ]
+}
