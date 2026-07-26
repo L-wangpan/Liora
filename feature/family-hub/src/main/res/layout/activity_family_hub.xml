@@ -702,6 +702,34 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="26dp"
+                    android:text="@string/hub_profile_backup_title" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/hub_card"
+                    android:orientation="vertical"
+                    android:padding="8dp">
+
+                    <LinearLayout android:id="@+id/profile_export" style="@style/HubProfileRow">
+                        <ImageView style="@style/HubProfileRowIcon" android:src="@drawable/ic_hub_record" />
+                        <TextView style="@style/HubProfileRowLabel" android:text="@string/hub_profile_export" />
+                        <ImageView style="@style/HubProfileRowChevron" android:src="@drawable/ic_hub_chevron" />
+                    </LinearLayout>
+
+                    <LinearLayout android:id="@+id/profile_import" style="@style/HubProfileRow">
+                        <ImageView style="@style/HubProfileRowIcon" android:src="@drawable/ic_hub_plan" />
+                        <TextView style="@style/HubProfileRowLabel" android:text="@string/hub_profile_import" />
+                        <ImageView style="@style/HubProfileRowChevron" android:src="@drawable/ic_hub_chevron" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <TextView
+                    style="@style/HubSectionTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="26dp"
                     android:text="@string/hub_profile_settings" />
 
                 <LinearLayout

@@ -36,6 +36,9 @@ Test Strategy: Reducer/Store/Repository JVM 测试，Activity 启动设备测试
 12. 任务与成长记录复用同一个详情表单 Host 和媒体选择能力，但通过显式编辑器类型返回各自
     的 MVI Intent；Activity 不直接写 Repository，标签规范化与目录合并由 Domain/ViewModel
     边界完成。
+13. 备份文件使用版本化 ZIP 容器：JSON 清单只保存领域数据和包内媒体引用，媒体文件作为独立
+    Entry 存储；导入服务负责校验与复制到应用私有目录，ViewModel 只接收平台无关快照并执行
+    合并 Intent。系统文件 URI、ZIP I/O 和 FileProvider 均限制在 Android Data/UI 边界。
 
 ## Extraction Triggers
 

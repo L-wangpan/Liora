@@ -12,6 +12,15 @@ object FamilyHubRules {
         .filter(String::isNotEmpty)
         .distinctBy(String::lowercase)
 
+    fun mergeSnapshots(local: FamilyHubSnapshot, imported: FamilyHubSnapshot): FamilyHubSnapshot =
+        FamilyHubSnapshot(
+            tasks = local.tasks + imported.tasks.filter { candidate -> local.tasks.none { it.id == candidate.id } },
+            growthRecords = local.growthRecords + imported.growthRecords.filter { candidate ->
+                local.growthRecords.none { it.id == candidate.id }
+            },
+            taskTags = normalizedTags(local.taskTags + imported.taskTags + imported.tasks.flatMap { it.tags }),
+        )
+
     fun sortedTasks(tasks: List<FamilyTask>, today: LocalDate): List<FamilyTask> =
         tasks.sortedWith(
             compareBy<FamilyTask> { it.status == TaskStatus.DONE }

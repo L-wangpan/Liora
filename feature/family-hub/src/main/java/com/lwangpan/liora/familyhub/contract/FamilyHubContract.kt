@@ -1,6 +1,7 @@
 package com.lwangpan.liora.familyhub.contract
 
 import com.lwangpan.liora.familyhub.domain.FamilyTask
+import com.lwangpan.liora.familyhub.domain.FamilyHubSnapshot
 import com.lwangpan.liora.familyhub.domain.GrowthRecord
 import com.lwangpan.liora.familyhub.domain.HubDestination
 import com.lwangpan.liora.familyhub.domain.TaskCategory
@@ -67,6 +68,7 @@ sealed interface FamilyHubIntent {
         val attachments: List<TaskAttachment>,
     ) : FamilyHubIntent
     data class DeleteGrowthRecord(val id: String) : FamilyHubIntent
+    data class ImportSnapshot(val snapshot: FamilyHubSnapshot) : FamilyHubIntent
 }
 
 sealed interface FamilyHubEffect {

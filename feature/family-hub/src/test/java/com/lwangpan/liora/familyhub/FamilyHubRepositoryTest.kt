@@ -95,6 +95,25 @@ class FamilyHubRepositoryTest {
     }
 
     @Test
+    fun importedSnapshotAddsNewIdsAndKeepsLocalConflicts() {
+        val local = FamilyHubSnapshot(
+            tasks = listOf(FamilyTask("same", "本机版本")),
+            taskTags = listOf("家庭", "Study"),
+        )
+        val imported = FamilyHubSnapshot(
+            tasks = listOf(FamilyTask("same", "备份版本"), FamilyTask("new", "新增任务", tags = listOf("旅行"))),
+            growthRecords = listOf(GrowthRecord("growth", "成长", date = LocalDate.of(2026, 7, 26))),
+            taskTags = listOf("study", "旅行"),
+        )
+
+        val merged = FamilyHubRules.mergeSnapshots(local, imported)
+
+        assertEquals(listOf("本机版本", "新增任务"), merged.tasks.map { it.title })
+        assertEquals(listOf("成长"), merged.growthRecords.map { it.title })
+        assertEquals(listOf("家庭", "Study", "旅行"), merged.taskTags)
+    }
+
+    @Test
     fun replacePublishesBeforeDiskWriteCompletes() = runTest {
         val writeGate = CompletableDeferred<Unit>()
         val expected = FamilyHubSnapshot(tasks = listOf(FamilyTask("instant", "立即刷新")))

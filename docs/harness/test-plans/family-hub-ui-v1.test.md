@@ -38,12 +38,17 @@ com.lwangpan.liora.familyhub.FamilyHubRepositoryTest
 | `HUB-T19` | `HUB-CHILD-BIRTHDAY-01` | 下次生日处理生日当天和跨年 | JVM |
 | `HUB-T20` | `HUB-TASK-TAG-02` | 标签去空白、忽略空值并按大小写去重 | JVM |
 | `HUB-T21` | `HUB-GROWTH-DETAIL-01` | 成长详情、附件和标签集合随完整快照往返 | JVM |
+| `HUB-T22` | `HUB-RESTORE-01` | 导入合并按 ID 保留本机版本并去重标签 | JVM |
+| `HUB-T23` | `HUB-BACKUP-01` | 单文件备份往返保留完整字段和媒体 | 设备测试 |
 | `HUB-A01` | Android Integration | Activity 可启动并显示首页 | 设备测试 |
 | `HUB-A02` | Android Integration | 任务详情和完整编辑表单可打开 | 设备测试 |
 | `HUB-A03` | `HUB-PROFILE-01` | 我的家庭页面可显示动态概览和分组入口 | 设备测试 |
 | `HUB-A04` | `HUB-GROWTH-PAGE-01` | 成长页显示孩子资料、动态年龄和时间线 | 设备测试 |
 | `HUB-A05` | `HUB-GROWTH-DETAIL-01` | 时间线可打开成长详情并进入完整编辑表单 | 设备测试 |
 | `HUB-A06` | `HUB-TASK-TAG-01` | 任务编辑器可选择已有标签和创建标签 | 设备测试 |
+| `HUB-A07` | `HUB-GROWTH-COVER-01` | 成长首图显示，缺图时稳定回退默认封面 | 设备测试 |
+| `HUB-A08` | `HUB-BACKUP-01` | 系统文件选择器可导出单文件备份 | 设备测试 |
+| `HUB-A09` | `HUB-RESTORE-02` | 导入后立即刷新且重启应用仍保留 | 设备测试 |
 
 ## Not Tested In This Version
 

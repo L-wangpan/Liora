@@ -22,16 +22,22 @@ class PreferencesFamilyHubDataSource(
 ) : FamilyHubDataSource {
     override suspend fun read(): FamilyHubSnapshot = withContext(ioDispatcher) {
         val raw = preferences.getString(KEY_SNAPSHOT, null) ?: return@withContext FamilyHubSnapshot()
-        decode(JSONObject(raw))
+        FamilyHubSnapshotJsonCodec.decode(JSONObject(raw))
     }
 
     override suspend fun write(snapshot: FamilyHubSnapshot) = withContext(ioDispatcher) {
-        check(preferences.edit().putString(KEY_SNAPSHOT, encode(snapshot).toString()).commit()) {
+        check(preferences.edit().putString(KEY_SNAPSHOT, FamilyHubSnapshotJsonCodec.encode(snapshot).toString()).commit()) {
             "无法保存家庭数据"
         }
     }
 
-    private fun encode(snapshot: FamilyHubSnapshot): JSONObject = JSONObject().apply {
+    private companion object {
+        const val KEY_SNAPSHOT = "family_hub_snapshot"
+    }
+}
+
+internal object FamilyHubSnapshotJsonCodec {
+    fun encode(snapshot: FamilyHubSnapshot): JSONObject = JSONObject().apply {
         put("tasks", JSONArray().apply {
             snapshot.tasks.forEach { task ->
                 put(JSONObject().apply {
@@ -78,7 +84,7 @@ class PreferencesFamilyHubDataSource(
         }
     }
 
-    private fun decode(json: JSONObject): FamilyHubSnapshot {
+    fun decode(json: JSONObject): FamilyHubSnapshot {
         val tasksJson = json.optJSONArray("tasks") ?: JSONArray()
         val tasks = buildList {
             for (index in 0 until tasksJson.length()) {
@@ -140,7 +146,4 @@ class PreferencesFamilyHubDataSource(
         }
     }
 
-    private companion object {
-        const val KEY_SNAPSHOT = "family_hub_snapshot"
-    }
 }

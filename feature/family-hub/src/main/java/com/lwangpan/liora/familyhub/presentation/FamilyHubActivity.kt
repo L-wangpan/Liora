@@ -5,6 +5,7 @@ import android.animation.ValueAnimator
 import android.content.pm.ApplicationInfo
 import android.app.Activity
 import android.graphics.Rect
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -34,9 +35,11 @@ import com.lwangpan.liora.familyhub.contract.FamilyHubEffect
 import com.lwangpan.liora.familyhub.contract.FamilyHubIntent
 import com.lwangpan.liora.familyhub.contract.FamilyHubUiState
 import com.lwangpan.liora.familyhub.data.FamilyHubRepository
+import com.lwangpan.liora.familyhub.data.FamilyHubBackupService
 import com.lwangpan.liora.familyhub.data.PreferencesFamilyHubDataSource
 import com.lwangpan.liora.familyhub.data.PreviewFamilyHubDataSource
 import com.lwangpan.liora.familyhub.domain.FamilyTask
+import com.lwangpan.liora.familyhub.domain.FamilyHubSnapshot
 import com.lwangpan.liora.familyhub.domain.FamilyHubRules
 import com.lwangpan.liora.familyhub.domain.GrowthRecord
 import com.lwangpan.liora.familyhub.domain.GrowthRecordType
@@ -60,6 +63,14 @@ class FamilyHubActivity : ComponentActivity() {
     private var drawerDragProgress = 0f
     private var drawerAnimator: ValueAnimator? = null
     private var latestTaskTags: List<String> = emptyList()
+    private var latestSnapshot = FamilyHubSnapshot()
+    private val backupService by lazy { FamilyHubBackupService(this, Dispatchers.IO) }
+    private val exportBackup = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri -> uri?.let(::writeBackup) }
+    private val importBackup = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let(::readBackup) }
     private val exitPolicy = RepeatBackExitPolicy(
         nowMillis = SystemClock::elapsedRealtime,
         repeatWindowMillis = EXIT_REPEAT_WINDOW_MS,
@@ -190,6 +201,15 @@ class FamilyHubActivity : ComponentActivity() {
         findViewById<View>(R.id.add_growth).setOnClickListener {
             taskEditor.launch(TaskDetailActivity.growthIntent(this, startEditing = true))
         }
+        findViewById<View>(R.id.profile_export).setOnClickListener {
+            exportBackup.launch(getString(
+                R.string.hub_backup_file_name,
+                LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE),
+            ))
+        }
+        findViewById<View>(R.id.profile_import).setOnClickListener {
+            importBackup.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+        }
         listOf(
             R.id.profile_family_info,
             R.id.profile_members,
@@ -215,6 +235,7 @@ class FamilyHubActivity : ComponentActivity() {
                 updateFilters(state.filter)
                 renderHome(state)
                 latestTaskTags = (state.taskTags + state.tasks.flatMap { it.tags }).distinct()
+                latestSnapshot = FamilyHubSnapshot(state.tasks, state.growthRecords, latestTaskTags)
                 renderTasks(state.visibleTasks)
                 renderGrowth(state.growthRecords)
                 renderProfile(state)
@@ -482,6 +503,22 @@ class FamilyHubActivity : ComponentActivity() {
             state.growthRecords.size.toString()
     }
 
+    private fun writeBackup(uri: Uri) {
+        lifecycleScope.launch {
+            runCatching { backupService.export(latestSnapshot, uri) }
+                .onSuccess { Toast.makeText(this@FamilyHubActivity, getString(R.string.hub_backup_exported, it.mediaCount), Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(this@FamilyHubActivity, R.string.hub_backup_export_failed, Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    private fun readBackup(uri: Uri) {
+        lifecycleScope.launch {
+            runCatching { backupService.import(uri) }
+                .onSuccess { viewModel.accept(FamilyHubIntent.ImportSnapshot(it)) }
+                .onFailure { Toast.makeText(this@FamilyHubActivity, R.string.hub_backup_import_failed, Toast.LENGTH_LONG).show() }
+        }
+    }
+
     private fun taskRow(task: FamilyTask, compact: Boolean): View {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -681,8 +718,18 @@ class FamilyHubActivity : ComponentActivity() {
                         else -> R.drawable.hub_thumb_green
                     },
                 )
-                setPadding(dp(22), dp(16), dp(22), dp(16))
-                setImageResource(R.drawable.ic_hub_growth)
+                val firstImage = record.attachments.firstOrNull { it.type == com.lwangpan.liora.familyhub.domain.TaskAttachmentType.IMAGE }
+                if (firstImage == null || runCatching {
+                        setImageURI(Uri.parse(firstImage.uri))
+                        drawable != null
+                    }.getOrDefault(false).not()) {
+                    setPadding(dp(22), dp(16), dp(22), dp(16))
+                    setImageResource(R.drawable.ic_hub_growth)
+                } else {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    clipToOutline = true
+                    setPadding(0, 0, 0, 0)
+                }
                 contentDescription = getString(R.string.hub_growth_illustration)
             })
         })

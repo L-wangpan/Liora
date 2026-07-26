@@ -119,6 +119,9 @@ class FamilyHubViewModel(
             is FamilyHubIntent.DeleteGrowthRecord -> updateSnapshot(
                 successMessage = "成长记录已删除",
             ) { copy(growthRecords = growthRecords.filterNot { it.id == intent.id }) }
+            is FamilyHubIntent.ImportSnapshot -> updateSnapshot("备份已导入") {
+                FamilyHubRules.mergeSnapshots(this, intent.snapshot)
+            }
         }
     }
 
