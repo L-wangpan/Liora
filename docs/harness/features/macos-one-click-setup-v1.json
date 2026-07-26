@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 2,
+  "featureId": "macos-one-click-setup-v1",
+  "displayName": "macOS One-click Setup v1",
+  "revision": 1,
+  "workflowProfile": "LIGHTWEIGHT",
+  "status": "CHANGE_READY",
+  "previousStatus": "INTENT",
+  "currentRole": "implementation",
+  "currentRoleDisplayName": "Implementation Agent",
+  "artifacts": {
+    "request": null,
+    "spec": null,
+    "architecture": null,
+    "testPlan": null,
+    "changeSpec": "docs/harness/changes/macos-one-click-setup-v1.change-spec.md",
+    "changeRecord": null,
+    "latestRun": null,
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": "64946b3b09451570e5029ee4f9e474642b2fcd49",
+    "implementationCommit": null
+  },
+  "verification": {
+    "uiChange": false,
+    "screenshotPlan": null,
+    "screenshotRunId": null,
+    "requiredHarnessTasks": [
+      "protocol",
+      "build"
+    ],
+    "requiredTestClasses": []
+  },
+  "execution": null,
+  "blockers": []
+}
