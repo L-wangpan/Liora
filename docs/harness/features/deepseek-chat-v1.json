@@ -4,10 +4,10 @@
   "displayName": "DeepSeek Chat Assistant",
   "revision": 2,
   "workflowProfile": "FULL",
-  "status": "RED_CONFIRMED",
-  "previousStatus": "TEST_READY",
-  "currentRole": "implementation",
-  "currentRoleDisplayName": "Implementation Agent",
+  "status": "DONE",
+  "previousStatus": "APPROVED",
+  "currentRole": "workflow-coordinator",
+  "currentRoleDisplayName": "Workflow Coordinator Agent",
   "artifacts": {
     "request": "docs/harness/requests/deepseek-chat-v1.md",
     "spec": "docs/harness/specs/deepseek-chat-v1.spec.md",
@@ -15,19 +15,23 @@
     "testPlan": "docs/harness/test-plans/deepseek-chat-v1.test.md",
     "changeSpec": null,
     "changeRecord": null,
-    "latestRun": "docs/harness/runs/deepseek-chat-v1.20260726T-text-only-red.run.md",
-    "latestReview": null
+    "latestRun": "docs/harness/runs/deepseek-chat-v1.20260726T122806Z-ime-verify.run.md",
+    "latestReview": "docs/harness/reviews/deepseek-chat-v1.20260726T123342Z-final-independent.review.md"
   },
   "provenance": {
     "baseCommit": "b8f69c8d82edb8bb1117bed5764afe72277df78a",
-    "implementationCommit": null
+    "implementationCommit": "31f0572f3f2815666eafe4b0f9a7bb3ace52d07e"
   },
   "verification": {
-    "requiredHarnessTasks": ["protocol", "unit", "build"],
+    "uiChange": true,
+    "screenshotPlan": "docs/harness/screenshot-plans/deepseek-chat-v1.json",
+    "screenshotRunId": "20260726T122806Z",
+    "requiredHarnessTasks": ["protocol", "unit", "build", "screenshot-test"],
     "requiredTestClasses": [
       "com.lwangpan.liora.deepseek.DeepSeekReducerTest",
       "com.lwangpan.liora.deepseek.DeepSeekRepositoryTest",
       "com.lwangpan.liora.deepseek.DeepSeekStreamParserTest",
+      "com.lwangpan.liora.deepseek.DeepSeekUiContractTest",
       "com.lwangpan.liora.network.OkHttpNetworkClientTest"
     ]
   },
