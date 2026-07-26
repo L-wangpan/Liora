@@ -43,6 +43,7 @@ import com.lwangpan.liora.nanobanana.data.PreferencesNanoBananaHistoryDataSource
 import com.lwangpan.liora.nanobanana.domain.ImageGenerationRecord
 import com.lwangpan.liora.nanobanana.domain.ImageGenerationStatus
 import com.lwangpan.liora.network.OkHttpNetworkClient
+import com.lwangpan.liora.image.NetworkImageView
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -126,6 +127,8 @@ class NanoBananaActivity : ComponentActivity() {
             return
         }
         val old = host.getChildAt(0)
+        old?.isEnabled = false
+        old?.isClickable = false
         content.alpha = 0f
         content.translationX = dp(18).toFloat()
         host.addView(content)
@@ -182,13 +185,12 @@ class NanoBananaActivity : ComponentActivity() {
     private fun historyCard(record: ImageGenerationRecord): View = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         setPadding(dp(12), dp(12), dp(14), dp(12)); background = getDrawable(R.drawable.hub_card)
-        val thumbnail = ImageView(this@NanoBananaActivity).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
+        val thumbnail = NetworkImageView(this@NanoBananaActivity).apply {
             setBackgroundColor(getColor(R.color.hub_sage))
             contentDescription = getString(R.string.nano_history_image)
+            setImageUrl(record.imageUrl)
         }
         addView(thumbnail, LinearLayout.LayoutParams(dp(108), dp(108)))
-        record.imageUrl?.let { loadInto(it, thumbnail) }
         addView(LinearLayout(this@NanoBananaActivity).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), 0, 0, 0)

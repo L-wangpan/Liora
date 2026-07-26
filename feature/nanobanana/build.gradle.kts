@@ -32,6 +32,7 @@ android {
 
 dependencies {
     implementation(project(":core:network"))
+    implementation(project(":core:image"))
     implementation(project(":service:utility-navigation-api"))
     implementation(libs.androidx.activity)
     implementation(libs.androidx.lifecycle.runtime)
