@@ -24,6 +24,7 @@ APPROVED / CHANGES_REQUIRED
 
 - Verdict：PASS / FINDING / N/A
 - Reviewed Scenarios：
+- Evidence Run ID / Source Commit binding：
 - Clipping / truncation：
 - Alignment / spacing：
 - Overlap / viewport / system bars：

@@ -124,6 +124,10 @@ PY
     return 1
   fi
 
+  # Do not trust a Feature-controlled task list before validating whether the
+  # Feature is a UI change and therefore must run the screenshot Gate.
+  python3 scripts/screenshot_validator.py validate-manifest "$manifest_path"
+
   local test_class
   while IFS= read -r test_class; do
     [[ -z "$test_class" ]] && continue

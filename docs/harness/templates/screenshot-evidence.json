@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "featureId": "<feature>",
+  "runId": "<run-id>",
+  "sourceCommit": "<40-character-integration-commit>"
+}

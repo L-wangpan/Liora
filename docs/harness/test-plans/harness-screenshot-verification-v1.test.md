@@ -25,6 +25,11 @@ screenshot-validator-test
 | HSV-T008 | HSV-001 | 非 UI 与历史 Manifest 保持兼容 |
 | HSV-T009 | HSV-005 | verify 可调度 `screenshot-test <feature>` |
 | HSV-T010 | HSV-006/007 | 模板和 Review Checklist 要求截图索引及视觉结论 |
+| HSV-T011 | HSV-004 | 截断、CRC 错误或不可解压 PNG 失败 |
+| HSV-T012 | HSV-007 | Scenario 重复使用证据文件名失败 |
+| HSV-T013 | HSV-007 | Evidence Metadata 与当前 Run/Commit 不一致失败 |
+| HSV-T014 | HSV-007 | Plan、证据目录或证据文件经过符号链接失败 |
+| HSV-T015 | HSV-005 | UI Feature 删除 Screenshot Task/Plan 时 `verify` 仍强制失败 |
 
 ## RED Expectation
 

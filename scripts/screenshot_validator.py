@@ -9,12 +9,15 @@ import re
 import struct
 import sys
 import xml.etree.ElementTree as ET
+import zlib
 from itertools import combinations
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 
 FEATURE_ID = re.compile(r"^[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?$")
+RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+COMMIT_ID = re.compile(r"^[0-9a-f]{40}$")
 BOUNDS = re.compile(r"^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$")
 AXES = {"left", "right", "top", "bottom", "centerX", "centerY"}
 CHECK_TYPES = {"withinViewport", "aligned", "noOverlap"}
@@ -65,12 +68,28 @@ def _repo_path(root: Path, value: Any, label: str, prefix: str) -> Path:
     pure = PurePosixPath(raw)
     if pure.is_absolute() or ".." in pure.parts or "\\" in raw or not raw.startswith(prefix):
         raise ScreenshotValidationError(f"{label} has unsafe path: {raw}")
-    resolved = (root / pure).resolve()
+    lexical = root / pure
+    current = root.resolve()
+    for part in pure.parts:
+        current /= part
+        if current.is_symlink():
+            raise ScreenshotValidationError(f"{label} must not use symlinks: {raw}")
+    resolved = lexical.resolve()
+    allowed = (root / PurePosixPath(prefix)).resolve()
     try:
         resolved.relative_to(root.resolve())
+        resolved.relative_to(allowed)
     except ValueError as error:
-        raise ScreenshotValidationError(f"{label} escapes repository: {raw}") from error
+        raise ScreenshotValidationError(f"{label} escapes allowed directory: {raw}") from error
     return resolved
+
+
+def _evidence_filename(value: Any, label: str, suffix: str) -> str:
+    raw = _non_empty_string(value, label)
+    pure = PurePosixPath(raw)
+    if len(pure.parts) != 1 or pure.name in {".", ".."} or pure.suffix.lower() != suffix:
+        raise ScreenshotValidationError(f"{label} must be a {suffix} filename without directories")
+    return raw
 
 
 def _load_json(path: Path, label: str) -> dict[str, Any]:
@@ -109,6 +128,10 @@ def validate_manifest_declaration(
             raise ScreenshotValidationError(
                 f"{manifest_path}: non-UI feature must set screenshotPlan to null"
             )
+        if verification.get("screenshotRunId") is not None:
+            raise ScreenshotValidationError(
+                f"{manifest_path}: non-UI feature must set screenshotRunId to null"
+            )
         return None
 
     if "screenshot-test" not in required_tasks:
@@ -125,7 +148,31 @@ def validate_manifest_declaration(
     plan_path = _repo_path(root, plan_value, "verification.screenshotPlan", "docs/harness/screenshot-plans/")
     if not plan_path.is_file():
         raise ScreenshotValidationError(f"Screenshot Plan not found: {plan_value}")
-    return validate_plan(plan_path, root=root, structure_only=structure_only, expected_feature=feature_id)
+    run_id = verification.get("screenshotRunId")
+    if structure_only:
+        if run_id is not None and (not isinstance(run_id, str) or not RUN_ID.fullmatch(run_id)):
+            raise ScreenshotValidationError(
+                f"{manifest_path}: verification.screenshotRunId is invalid"
+            )
+    elif not isinstance(run_id, str) or not RUN_ID.fullmatch(run_id):
+        raise ScreenshotValidationError(
+            f"{manifest_path}: UI feature requires a valid screenshotRunId"
+        )
+    source_commit = manifest.get("provenance", {}).get("implementationCommit")
+    if not structure_only and (
+        not isinstance(source_commit, str) or not COMMIT_ID.fullmatch(source_commit)
+    ):
+        raise ScreenshotValidationError(
+            f"{manifest_path}: UI evidence requires a full implementationCommit"
+        )
+    return validate_plan(
+        plan_path,
+        root=root,
+        structure_only=structure_only,
+        expected_feature=feature_id,
+        evidence_run_id=run_id,
+        source_commit=source_commit,
+    )
 
 
 def _validate_profile(raw: Any, index: int) -> dict[str, Any]:
@@ -144,6 +191,15 @@ def _validate_profile(raw: Any, index: int) -> dict[str, Any]:
     tags = profile.get("coverageTags")
     if not isinstance(tags, list) or not tags or not all(isinstance(tag, str) and tag for tag in tags):
         raise ScreenshotValidationError(f"profile {profile_id} coverageTags must contain strings")
+    width_dp = profile["widthPx"] * 160 / profile["densityDpi"]
+    if "compact" in tags and width_dp > 600:
+        raise ScreenshotValidationError(
+            f"profile {profile_id} tagged compact is {width_dp:g}dp wide"
+        )
+    if "large-font" in tags and font_scale < 1.3:
+        raise ScreenshotValidationError(
+            f"profile {profile_id} tagged large-font must use fontScale >= 1.3"
+        )
     return profile
 
 
@@ -177,7 +233,7 @@ def _validate_check(raw: Any, label: str) -> dict[str, Any]:
     return check
 
 
-def _validate_scenario(raw: Any, index: int, profiles: set[str], root: Path, feature_id: str) -> dict[str, Any]:
+def _validate_scenario(raw: Any, index: int, profiles: set[str]) -> dict[str, Any]:
     scenario = _object(raw, f"scenarios[{index}]")
     _reject_unknown(scenario, SCENARIO_KEYS, f"scenarios[{index}]")
     scenario_id = _non_empty_string(scenario.get("id"), f"scenarios[{index}].id")
@@ -187,11 +243,8 @@ def _validate_scenario(raw: Any, index: int, profiles: set[str], root: Path, fea
     profile = _non_empty_string(scenario.get("deviceProfile"), f"scenario {scenario_id} deviceProfile")
     if profile not in profiles:
         raise ScreenshotValidationError(f"scenario {scenario_id} references unknown profile: {profile}")
-    evidence_prefix = f"docs/harness/screenshots/{feature_id}/"
-    screenshot = _repo_path(root, scenario.get("screenshot"), f"scenario {scenario_id} screenshot", evidence_prefix)
-    hierarchy = _repo_path(root, scenario.get("hierarchy"), f"scenario {scenario_id} hierarchy", evidence_prefix)
-    if screenshot.suffix.lower() != ".png" or hierarchy.suffix.lower() != ".xml":
-        raise ScreenshotValidationError(f"scenario {scenario_id} requires .png screenshot and .xml hierarchy")
+    _evidence_filename(scenario.get("screenshot"), f"scenario {scenario_id} screenshot", ".png")
+    _evidence_filename(scenario.get("hierarchy"), f"scenario {scenario_id} hierarchy", ".xml")
     checks = scenario.get("checks")
     if not isinstance(checks, list) or not checks:
         raise ScreenshotValidationError(f"scenario {scenario_id} checks must not be empty")
@@ -202,12 +255,54 @@ def _validate_scenario(raw: Any, index: int, profiles: set[str], root: Path, fea
 
 def _png_size(path: Path) -> tuple[int, int]:
     try:
-        header = path.read_bytes()[:24]
+        content = path.read_bytes()
     except OSError as error:
         raise ScreenshotValidationError(f"Cannot read screenshot {path}: {error}") from error
-    if len(header) < 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
+    if len(content) < 8 or content[:8] != b"\x89PNG\r\n\x1a\n":
         raise ScreenshotValidationError(f"Invalid PNG header: {path}")
-    return struct.unpack(">II", header[16:24])
+    offset = 8
+    dimensions: tuple[int, int] | None = None
+    idat_parts: list[bytes] = []
+    has_iend = False
+    chunk_index = 0
+    while offset < len(content):
+        if offset + 12 > len(content):
+            raise ScreenshotValidationError(f"Truncated PNG chunk: {path}")
+        length = struct.unpack(">I", content[offset : offset + 4])[0]
+        chunk_type = content[offset + 4 : offset + 8]
+        end = offset + 12 + length
+        if end > len(content):
+            raise ScreenshotValidationError(f"Truncated PNG chunk data: {path}")
+        data = content[offset + 8 : offset + 8 + length]
+        expected_crc = struct.unpack(">I", content[offset + 8 + length : end])[0]
+        actual_crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
+        if actual_crc != expected_crc:
+            raise ScreenshotValidationError(f"Invalid PNG CRC: {path}")
+        if chunk_index == 0 and (chunk_type != b"IHDR" or length != 13):
+            raise ScreenshotValidationError(f"PNG must start with one IHDR chunk: {path}")
+        if chunk_type == b"IHDR":
+            if dimensions is not None or length != 13:
+                raise ScreenshotValidationError(f"PNG has invalid duplicate IHDR: {path}")
+            dimensions = struct.unpack(">II", data[:8])
+        elif chunk_type == b"IDAT":
+            idat_parts.append(data)
+        elif chunk_type == b"IEND":
+            if length != 0 or end != len(content):
+                raise ScreenshotValidationError(f"PNG has invalid IEND or trailing data: {path}")
+            has_iend = True
+            offset = end
+            break
+        offset = end
+        chunk_index += 1
+    if dimensions is None or not idat_parts or not has_iend:
+        raise ScreenshotValidationError(f"PNG is incomplete (IHDR/IDAT/IEND required): {path}")
+    try:
+        decoded = zlib.decompress(b"".join(idat_parts))
+    except zlib.error as error:
+        raise ScreenshotValidationError(f"PNG has invalid compressed image data: {path}") from error
+    if not decoded:
+        raise ScreenshotValidationError(f"PNG has empty image data: {path}")
+    return dimensions
 
 
 def _parse_bounds(raw: str, label: str) -> tuple[int, int, int, int]:
@@ -276,10 +371,23 @@ def _overlap(left: tuple[int, int, int, int], right: tuple[int, int, int, int]) 
     return min(left[2], right[2]) > max(left[0], right[0]) and min(left[3], right[3]) > max(left[1], right[1])
 
 
-def _validate_evidence(scenario: dict[str, Any], profile: dict[str, Any], root: Path) -> None:
+def _validate_evidence(
+    scenario: dict[str, Any], profile: dict[str, Any], evidence_dir: Path
+) -> None:
     scenario_id = scenario["id"]
-    screenshot = root / PurePosixPath(scenario["screenshot"])
-    hierarchy = root / PurePosixPath(scenario["hierarchy"])
+    screenshot = evidence_dir / scenario["screenshot"]
+    hierarchy = evidence_dir / scenario["hierarchy"]
+    for path, label in ((screenshot, "screenshot"), (hierarchy, "hierarchy")):
+        if path.is_symlink():
+            raise ScreenshotValidationError(
+                f"scenario {scenario_id} {label} must not be a symlink: {path.name}"
+            )
+        try:
+            path.resolve().relative_to(evidence_dir.resolve())
+        except ValueError as error:
+            raise ScreenshotValidationError(
+                f"scenario {scenario_id} {label} escapes evidence directory"
+            ) from error
     if not screenshot.is_file():
         raise ScreenshotValidationError(f"scenario {scenario_id} screenshot not found: {scenario['screenshot']}")
     if not hierarchy.is_file():
@@ -308,7 +416,42 @@ def _validate_evidence(scenario: dict[str, Any], profile: dict[str, Any], root: 
                     )
 
 
-def validate_plan(path: Path, root: Path, structure_only: bool = False, expected_feature: str | None = None) -> dict[str, Any]:
+def _validate_evidence_binding(
+    root: Path, feature_id: str, run_id: str, source_commit: str
+) -> Path:
+    relative_dir = f"docs/harness/screenshots/{feature_id}/{run_id}"
+    evidence_dir = _repo_path(
+        root, relative_dir, "Screenshot evidence directory", f"docs/harness/screenshots/{feature_id}/"
+    )
+    if not evidence_dir.is_dir():
+        raise ScreenshotValidationError(f"Screenshot evidence directory not found: {relative_dir}")
+    metadata_path = _repo_path(
+        root,
+        f"{relative_dir}/evidence.json",
+        "Screenshot evidence metadata",
+        f"docs/harness/screenshots/{feature_id}/",
+    )
+    metadata = _load_json(metadata_path, "Screenshot evidence metadata")
+    _reject_unknown(metadata, {"schemaVersion", "featureId", "runId", "sourceCommit"}, "Screenshot evidence metadata")
+    expected = {
+        "schemaVersion": 1,
+        "featureId": feature_id,
+        "runId": run_id,
+        "sourceCommit": source_commit,
+    }
+    if metadata != expected:
+        raise ScreenshotValidationError("Screenshot evidence metadata does not match Feature run/commit")
+    return evidence_dir
+
+
+def validate_plan(
+    path: Path,
+    root: Path,
+    structure_only: bool = False,
+    expected_feature: str | None = None,
+    evidence_run_id: str | None = None,
+    source_commit: str | None = None,
+) -> dict[str, Any]:
     plan = _load_json(path, "Screenshot Plan")
     _reject_unknown(plan, PLAN_KEYS, "Screenshot Plan")
     if plan.get("schemaVersion") != 1:
@@ -336,19 +479,40 @@ def validate_plan(path: Path, root: Path, structure_only: bool = False, expected
     scenarios = []
     scenario_ids: set[str] = set()
     used_profiles: set[str] = set()
+    screenshot_names: set[str] = set()
+    hierarchy_names: set[str] = set()
     for index, raw in enumerate(raw_scenarios):
-        scenario = _validate_scenario(raw, index, set(profiles), root, feature_id)
+        scenario = _validate_scenario(raw, index, set(profiles))
         if scenario["id"] in scenario_ids:
             raise ScreenshotValidationError(f"Duplicate Scenario ID: {scenario['id']}")
         scenario_ids.add(scenario["id"])
         used_profiles.add(scenario["deviceProfile"])
+        if scenario["screenshot"] in screenshot_names:
+            raise ScreenshotValidationError(
+                f"Screenshot filename is reused across Scenarios: {scenario['screenshot']}"
+            )
+        if scenario["hierarchy"] in hierarchy_names:
+            raise ScreenshotValidationError(
+                f"Hierarchy filename is reused across Scenarios: {scenario['hierarchy']}"
+            )
+        screenshot_names.add(scenario["screenshot"])
+        hierarchy_names.add(scenario["hierarchy"])
         scenarios.append(scenario)
     unused = sorted(set(profiles).difference(used_profiles))
     if unused:
         raise ScreenshotValidationError(f"Device Profile has no Scenario: {unused[0]}")
     if not structure_only:
+        if evidence_run_id is None or source_commit is None:
+            raise ScreenshotValidationError(
+                "Evidence validation requires run ID and source commit binding"
+            )
+        evidence_dir = _validate_evidence_binding(
+            root, feature_id, evidence_run_id, source_commit
+        )
         for scenario in scenarios:
-            _validate_evidence(scenario, profiles[scenario["deviceProfile"]], root)
+            _validate_evidence(
+                scenario, profiles[scenario["deviceProfile"]], evidence_dir
+            )
     return {
         "featureId": feature_id,
         "profilesValidated": len(profiles),
@@ -375,6 +539,8 @@ def main() -> int:
     plan_parser.add_argument("plan", type=Path)
     plan_parser.add_argument("--root", type=Path, default=Path.cwd())
     plan_parser.add_argument("--structure-only", action="store_true")
+    plan_parser.add_argument("--run-id")
+    plan_parser.add_argument("--source-commit")
     manifest_parser = subparsers.add_parser("validate-manifest")
     manifest_parser.add_argument("manifest", type=Path)
     manifest_parser.add_argument("--root", type=Path, default=Path.cwd())
@@ -386,7 +552,13 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.command == "validate-plan":
-            result = validate_plan(args.plan, args.root.resolve(), args.structure_only)
+            result = validate_plan(
+                args.plan,
+                args.root.resolve(),
+                args.structure_only,
+                evidence_run_id=args.run_id,
+                source_commit=args.source_commit,
+            )
         elif args.command == "validate-manifest":
             manifest = _load_json(args.manifest, "Feature Manifest")
             result = validate_manifest_declaration(

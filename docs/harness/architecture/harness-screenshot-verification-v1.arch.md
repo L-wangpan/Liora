@@ -21,10 +21,11 @@ Liora 当前 UI 主要是 XML/View；Compose Preview Screenshot Testing 不能�
 ## Components
 
 1. Feature Manifest：声明是否触达 UI 与 Screenshot Plan 路径。
-2. Screenshot Plan：声明 Profile、Scenario、证据路径与几何断言。
-3. `screenshot_validator.py`：无第三方依赖地校验结构、PNG 元数据和 hierarchy bounds。
-4. Harness Runner：执行 `screenshot-test` 并把结果归档到一份 Run Report。
-5. Review Agent：查看实际图片并记录 Visual Layout 结论。
+2. Screenshot Plan：声明 Profile、Scenario、唯一证据文件名与几何断言。
+3. Evidence Bundle：以 `evidence.json` 把无符号链接的 Run 目录绑定到 Integration Commit。
+4. `screenshot_validator.py`：无第三方依赖地校验结构、完整 PNG 和 hierarchy bounds。
+5. Harness Runner：执行 `screenshot-test` 并把结果归档到一份 Run Report。
+6. Review Agent：查看实际图片并记录 Visual Layout 结论。
 
 ## Trade-offs
 

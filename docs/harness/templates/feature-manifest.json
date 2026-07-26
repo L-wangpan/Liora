@@ -25,6 +25,7 @@
   "verification": {
     "uiChange": false,
     "screenshotPlan": null,
+    "screenshotRunId": null,
     "requiredHarnessTasks": [
       "unit",
       "build"

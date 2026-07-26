@@ -14,29 +14,32 @@ Schema v2 的 `verification` 可声明 `uiChange` 与 `screenshotPlan`。`uiChan
 ### HSV-002 — Screenshot Plan Contract
 
 Plan 使用 schema v1，绑定 Feature ID，声明 Device Profile 和 Scenario。每个 Scenario 必须引用
-一个 Profile、一张 PNG、一个 UIAutomator XML hierarchy，并至少声明一个自动 Check。
+一个 Profile、唯一的 PNG/XML 文件名，并至少声明一个自动 Check。
 Plan 只描述测试输入与断言，不保存审批结论。
 
 ### HSV-003 — Required Responsive Coverage
 
 UI Feature 的全部 Scenario 合计必须使用带 `compact` 标签的 Profile 和带 `large-font` 标签的
 Profile，且每个声明的 Profile 至少被一个 Scenario 使用。Profile 记录像素尺寸、density、
-font scale、locale 和 coverage tags。
+font scale、locale 和 coverage tags。`compact` 的逻辑宽度不得超过 600dp，`large-font` 的
+font scale 不得低于 1.3。
 
 ### HSV-004 — Automatic Validation
 
 1. PNG IHDR 尺寸必须与 Profile 一致。
-2. hierarchy 中所有具有有效 `bounds` 的 Node 必须具有正面积且位于视口内。
-3. `withinViewport` 要求指定 resource ID 存在且不越界。
-4. `aligned` 按 left/right/top/bottom/centerX/centerY 检查同组元素，偏差不得超过 tolerance。
-5. `noOverlap` 要求指定元素两两不产生正面积交集。
-6. 缺失、重复或非法 resource ID、路径越界和未知 Check 必须失败。
+2. PNG 必须具有完整、CRC 正确且可解压的 IHDR/IDAT/IEND Chunk。
+3. hierarchy 中所有具有有效 `bounds` 的 Node 必须具有正面积且位于视口内。
+4. `withinViewport` 要求指定 resource ID 存在且不越界。
+5. `aligned` 按 left/right/top/bottom/centerX/centerY 检查同组元素，偏差不得超过 tolerance。
+6. `noOverlap` 要求指定元素两两不产生正面积交集。
+7. 缺失、重复或非法 resource ID、证据文件名、路径越界和未知 Check 必须失败。
 
 ### HSV-005 — Gate Integration
 
 `scripts/harness.sh screenshot-test <feature>` 执行完整证据校验；`protocol` 只校验 Manifest 与
 Plan 结构，允许规划阶段尚未生成截图。`verify` 遇到 required task `screenshot-test` 时必须
-传递当前 Feature ID。
+传递当前 Feature ID；在读取 Feature 自列 Task 前还必须无条件校验 UI 声明，防止删 Task
+绕过 Gate。
 
 ### HSV-006 — Visual Review
 
@@ -45,8 +48,10 @@ Plan 结构，允许规划阶段尚未生成截图。`verify` 遇到 required ta
 
 ### HSV-007 — Evidence Lifecycle
 
-长期证据位于 `docs/harness/screenshots/<feature>/<run-id>/`；Run Report 建立 Scenario 到截图、
-hierarchy 和命令结果的索引。临时采集文件不因 Agent 数量重复归档。
+长期证据位于 `docs/harness/screenshots/<feature>/<run-id>/`；目录不得经过符号链接，并包含
+绑定 Feature、Run ID、Integration Commit 的 `evidence.json`。Manifest 的 `screenshotRunId`
+选择当前证据包；Run Report 建立 Scenario 到截图、hierarchy 和命令结果的索引。不同
+Scenario 不得复用同一 PNG/XML，临时采集文件不因 Agent 数量重复归档。
 
 ### HSV-008 — Framework Compatibility
 

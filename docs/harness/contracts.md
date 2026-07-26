@@ -158,14 +158,17 @@ scripts/harness.sh verify <feature>
 
 ### Screenshot Evidence Contract
 
-1. Schema v2 UI Feature 在 `verification` 中声明 `uiChange: true`、Screenshot Plan 路径，
-   并把 `screenshot-test` 加入 `requiredHarnessTasks`；缺省 `uiChange: false` 兼容历史清单。
+1. Schema v2 UI Feature 在 `verification` 中声明 `uiChange: true`、Screenshot Plan 路径、
+   `screenshotRunId`，并把 `screenshot-test` 加入 `requiredHarnessTasks`；Verify 在信任 Task
+   列表前无条件校验这些声明，缺省 `uiChange: false` 兼容历史清单。
 2. Plan 必须覆盖紧凑屏和大字体，证据位于
    `docs/harness/screenshots/<feature>/<run-id>/`。
 3. 自动 Gate 检查 PNG 尺寸、hierarchy 视口边界、必需元素、对齐和禁止重叠。
 4. 自动 Gate 通过后，独立 Review 仍须查看实际图片并判断文本/图标截断、视觉对齐、
    非预期重叠、裁切和系统栏遮挡。
 5. 非 UI 变更使用 `uiChange: false` 与 `screenshotPlan: null`，不生成占位截图。
+6. 每个 Scenario 使用唯一 PNG/XML 文件名；证据目录包含 `evidence.json`，其 Feature、Run ID
+   和 Source Commit 必须与 Manifest 一致。Plan 与证据路径不得包含或经过符号链接。
 
 ## Review Gate
 

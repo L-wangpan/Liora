@@ -19,6 +19,7 @@ docs/harness/
   screenshot-plans/<feature>.json
   screenshots/<feature>/<run-id>/<scenario>.png
   screenshots/<feature>/<run-id>/<scenario>.xml
+  screenshots/<feature>/<run-id>/evidence.json
   runs/<feature>.<run-id>.run.md
   reviews/<feature>.<review-id>.review.md
   templates/
@@ -123,7 +124,8 @@ Review 等产物型 Role 绑定当前 Feature 路径；Integration Role 绑定�
 
 UI Feature 只持久化 Screenshot Plan 指定的 Gate 截图和 hierarchy；调试过程的重复截图、
 缩略图和 Agent 中间文件不进入仓库。Run Report 是截图证据索引，图片文件本身不得嵌入
-Manifest。
+Manifest。`evidence.json` 绑定 `featureId`、`runId` 与 `sourceCommit`，Manifest 只通过
+`screenshotRunId` 选择证据包；不同 Scenario 的 PNG/XML 文件名必须唯一。
 
 中间结果若包含未解决假设、失败或安全风险，必须合并进当前 Gate 产物，不能随聊天消失。
 
@@ -148,3 +150,4 @@ family-task-v1.20260725T110000Z.review.md
 6. Agent 入口文件只能指向 `HARNESS.md`，不得复制协议。
 7. Android Feature 和 Module 遵守 Architecture Baseline。
 8. Screenshot Plan 只声明场景、设备与自动断言；视觉审批结论只进入独立 Review Report。
+9. Screenshot Plan 和证据路径不得使用符号链接；证据元数据必须绑定当前 Integration Commit。

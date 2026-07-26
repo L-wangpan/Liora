@@ -26,8 +26,8 @@
       "id": "example-default",
       "description": "关键页面默认状态",
       "deviceProfile": "compact-default",
-      "screenshot": "docs/harness/screenshots/<feature>/<run-id>/example-default.png",
-      "hierarchy": "docs/harness/screenshots/<feature>/<run-id>/example-default.xml",
+      "screenshot": "example-default.png",
+      "hierarchy": "example-default.xml",
       "checks": [
         {
           "type": "withinViewport",
@@ -49,8 +49,8 @@
       "id": "example-large-font",
       "description": "关键页面大字体状态",
       "deviceProfile": "compact-large-font",
-      "screenshot": "docs/harness/screenshots/<feature>/<run-id>/example-large-font.png",
-      "hierarchy": "docs/harness/screenshots/<feature>/<run-id>/example-large-font.xml",
+      "screenshot": "example-large-font.png",
+      "hierarchy": "example-large-font.xml",
       "checks": [
         {
           "type": "withinViewport",

@@ -94,6 +94,8 @@ Android 类别适用于产品代码 Diff；Harness Governance 类别适用于 `H
 - [ ] Screenshot Scenario 覆盖 `compact` 与 `large-font`，以及 Feature Spec 适用的长文本、
   横竖屏、RTL、深色模式和系统栏模式。
 - [ ] 每张 PNG 的设备尺寸、density、font scale 与 locale 和 Profile 一致。
+- [ ] 每个 Scenario 使用唯一 PNG/XML；`screenshotRunId` 与 `evidence.json` 绑定当前
+  Integration Commit，Plan 和证据路径未经过符号链接。
 - [ ] 用户可见文本、图标和交互控件无截断、非预期省略或视口越界。
 - [ ] 同组元素的边缘、中心线、文本基线和间距符合设计意图，无肉眼可见错位。
 - [ ] 无非预期重叠、滚动容器裁切、键盘遮挡或状态栏/导航栏遮挡。

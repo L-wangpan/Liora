@@ -26,6 +26,8 @@ Required Test Classes：
   横竖屏和系统栏场景。
 - Capture Method：设备测试 / UIAutomator / ADB + 可复现导航步骤。
 - Automatic Checks：`withinViewport` / `aligned` / `noOverlap`。
+- Evidence Binding：每次 Run 使用唯一 `screenshotRunId` 和 `evidence.json` 绑定 Integration
+  Commit；不同 Scenario 不复用 PNG/XML。
 
 ## Not Tested In This Version
 
