@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 3,
+  "featureId": "harness-all-feature-migration-v1",
+  "displayName": "Harness All Feature Migration v1",
+  "revision": 1,
+  "workflowProfile": "FULL",
+  "status": "TEST_READY",
+  "previousStatus": "SPEC_READY",
+  "currentRole": "harness-runner",
+  "currentRoleDisplayName": "Harness Runner Agent",
+  "artifacts": {
+    "plan": "docs/harness/features/harness-all-feature-migration-v1/plan.md",
+    "latestRun": null,
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": "7067ccf500f49d5c98a3ce1a5206d87e0733c8b5",
+    "implementationCommit": null
+  },
+  "verification": {
+    "uiChange": false,
+    "screenshotPlan": null,
+    "screenshotRunId": null,
+    "requiredHarnessTasks": [
+      "protocol",
+      "scheduler-test",
+      "screenshot-validator-test"
+    ],
+    "requiredTestClasses": []
+  },
+  "execution": null,
+  "blockers": []
+}
