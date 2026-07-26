@@ -88,6 +88,7 @@ scripts/harness.sh verify <feature>
 
 ## Reference
 
+- Harness v4 可编辑流程图：[`diagrams/harness-v4-flow.drawio`](diagrams/harness-v4-flow.drawio)
 - 工作流与 Profile：[`workflow.md`](workflow.md)
 - 角色和并行授权：[`roles.md`](roles.md)
 - Gate 与 Task Contract：[`contracts.md`](contracts.md)
