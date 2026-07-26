@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 2,
+  "featureId": "harness-feature-bundles-v1",
+  "displayName": "Harness Feature Bundles v1",
+  "revision": 1,
+  "workflowProfile": "FULL",
+  "status": "TEST_READY",
+  "previousStatus": "SPEC_READY",
+  "currentRole": "test-designer",
+  "currentRoleDisplayName": "Test Designer Agent",
+  "artifacts": {
+    "request": "docs/harness/requests/harness-feature-bundles-v1.md",
+    "spec": "docs/harness/specs/harness-feature-bundles-v1.spec.md",
+    "architecture": "docs/harness/architecture/harness-feature-bundles-v1.arch.md",
+    "testPlan": "docs/harness/test-plans/harness-feature-bundles-v1.test.md",
+    "changeSpec": null,
+    "changeRecord": null,
+    "latestRun": null,
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": "db46fabf02367c27843d3d960d49f315b145cd79",
+    "implementationCommit": null
+  },
+  "verification": {
+    "uiChange": false,
+    "screenshotPlan": null,
+    "screenshotRunId": null,
+    "requiredHarnessTasks": [
+      "protocol",
+      "scheduler-test",
+      "screenshot-validator-test",
+      "unit",
+      "build"
+    ],
+    "requiredTestClasses": []
+  },
+  "execution": null,
+  "blockers": []
+}
