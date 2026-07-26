@@ -7,6 +7,11 @@ import java.time.temporal.TemporalAdjusters
 object FamilyHubRules {
     fun isValidTitle(title: String): Boolean = title.trim().isNotEmpty()
 
+    fun normalizedTags(tags: List<String>): List<String> = tags
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .distinctBy(String::lowercase)
+
     fun sortedTasks(tasks: List<FamilyTask>, today: LocalDate): List<FamilyTask> =
         tasks.sortedWith(
             compareBy<FamilyTask> { it.status == TaskStatus.DONE }

@@ -106,4 +106,25 @@
     <string name="hub_task_image_attachment">任务图片</string>
     <string name="hub_task_video_attachment">任务视频，点击播放</string>
     <string name="hub_task_media_unavailable">暂时无法打开这个附件</string>
+    <string name="hub_task_tags_label">任务标签</string>
+    <string name="hub_task_add_tag">＋ 新建标签</string>
+    <string name="hub_task_tag_hint">输入标签名称</string>
+    <string name="hub_task_add_tag_title">新建任务标签</string>
+    <string name="hub_task_cancel">取消</string>
+    <string name="hub_task_add_tag_confirm">添加</string>
+    <string name="hub_task_tag_family">家庭</string>
+    <string name="hub_task_tag_child">孩子</string>
+    <string name="hub_task_tag_important">重要</string>
+    <string name="hub_task_tag_shopping">采购</string>
+    <string name="hub_task_tag_learning">学习</string>
+    <string name="hub_growth_detail_title">成长详情</string>
+    <string name="hub_growth_create_title">添加成长记录</string>
+    <string name="hub_growth_edit_title">编辑成长记录</string>
+    <string name="hub_growth_title_label">记录标题</string>
+    <string name="hub_growth_title_hint">写下值得记住的小瞬间</string>
+    <string name="hub_growth_details_label">记录详情</string>
+    <string name="hub_growth_details_hint">补充当时发生的事情和你的感受</string>
+    <string name="hub_growth_type_label">记录类型</string>
+    <string name="hub_growth_save">保存记录</string>
+    <string name="hub_growth_edit">编辑记录</string>
 </resources>

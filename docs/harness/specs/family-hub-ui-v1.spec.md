@@ -18,6 +18,7 @@ docs/harness/requests/family-hub-ui-v1.md
 6. `dueDate: LocalDate?`
 7. `details: String`
 8. `attachments: List<TaskAttachment>`
+9. `tags: List<String>`
 
 ### TaskAttachment
 
@@ -30,6 +31,8 @@ docs/harness/requests/family-hub-ui-v1.md
 2. `title: String`
 3. `type: GrowthRecordType`
 4. `date: LocalDate`
+5. `details: String`
+6. `attachments: List<TaskAttachment>`
 
 ### ChildProfile
 
@@ -40,7 +43,7 @@ docs/harness/requests/family-hub-ui-v1.md
 ### FamilyHubState
 
 显式表示 `Loading`、`Empty`、`Content` 和 `Error`；`Content` 包含任务、成长记录、筛选条件
-和当前底部导航目的地的完整不可变快照。
+、可复用任务标签和当前底部导航目的地的完整不可变快照。
 
 ## Rules
 
@@ -84,6 +87,13 @@ docs/harness/requests/family-hub-ui-v1.md
 31. `HUB-CHILD-BIRTHDAY-01`：成长页展示距离下一次生日的自然日数量；生日当天显示“今天”。
 32. `HUB-GROWTH-PAGE-01`：成长页使用孩子资料概览卡、生日/年龄/下次生日数据卡和带类型、
     完整日期的成长时间线。
+33. `HUB-GROWTH-SPACING-01`：成长页标题区域使用独立顶部间距，不得紧贴系统状态栏。
+34. `HUB-GROWTH-DETAIL-01`：点击成长时间线记录进入二级详情页，展示日期、标题、类型、详情
+    和全部媒体附件；新建与编辑复用同一完整表单。
+35. `HUB-GROWTH-COMPAT-01`：旧成长记录缺少详情或附件时按空值读取。
+36. `HUB-TASK-TAG-01`：任务表单允许多选已有标签，并允许创建自定义标签；自定义标签自动选中。
+37. `HUB-TASK-TAG-02`：标签保存前去除首尾空白、忽略空标签，并按大小写不敏感去重。
+38. `HUB-TASK-TAG-03`：已使用和新建的标签进入可复用标签集合，保存后立即随任务快照刷新并持久化。
 
 ## Boundary Cases
 
@@ -101,6 +111,8 @@ docs/harness/requests/family-hub-ui-v1.md
 12. 第一次返回后打开并关闭任务抽屉。
 13. 当前日期早于生日。
 14. 生日当天以及跨年的下一次生日计算。
+15. 自定义标签为空、与已有标签仅大小写不同或包含首尾空白。
+16. 旧成长记录没有详情和附件。
 
 ## Android Integration
 

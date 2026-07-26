@@ -24,6 +24,7 @@ data class FamilyTask(
     val dueDate: LocalDate? = null,
     val details: String = "",
     val attachments: List<TaskAttachment> = emptyList(),
+    val tags: List<String> = emptyList(),
 )
 
 enum class GrowthRecordType { MILESTONE, HABIT, LEARNING, FAMILY_ACTIVITY, REVIEW }
@@ -33,11 +34,14 @@ data class GrowthRecord(
     val title: String,
     val type: GrowthRecordType = GrowthRecordType.MILESTONE,
     val date: LocalDate,
+    val details: String = "",
+    val attachments: List<TaskAttachment> = emptyList(),
 )
 
 data class FamilyHubSnapshot(
     val tasks: List<FamilyTask> = emptyList(),
     val growthRecords: List<GrowthRecord> = emptyList(),
+    val taskTags: List<String> = emptyList(),
 )
 
 enum class TaskFilter { TODAY, WEEK, ALL }

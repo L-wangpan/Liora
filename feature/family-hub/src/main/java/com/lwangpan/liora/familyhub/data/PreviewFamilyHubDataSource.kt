@@ -20,6 +20,7 @@ internal class PreviewFamilyHubDataSource(
                 category = TaskCategory.HOME,
                 priority = TaskPriority.HIGH,
                 dueDate = today,
+                tags = listOf("家庭", "采购"),
             ),
             FamilyTask(
                 id = "preview-task-2",
@@ -33,6 +34,7 @@ internal class PreviewFamilyHubDataSource(
                 category = TaskCategory.CHILD,
                 priority = TaskPriority.HIGH,
                 dueDate = today.plusDays(2),
+                tags = listOf("孩子", "重要"),
             ),
             FamilyTask(
                 id = "preview-task-4",
@@ -55,20 +57,24 @@ internal class PreviewFamilyHubDataSource(
                 title = "第一次独立读完绘本",
                 type = GrowthRecordType.MILESTONE,
                 date = today.minusDays(1),
+                details = "优优今天自己挑了一本最喜欢的绘本，从第一页认真读到了最后一页。",
             ),
             GrowthRecord(
                 id = "preview-growth-2",
                 title = "连续早睡 7 天",
                 type = GrowthRecordType.HABIT,
                 date = today.minusDays(4),
+                details = "连续一周在约定时间上床，早晨起床也更轻松了。",
             ),
             GrowthRecord(
                 id = "preview-growth-3",
                 title = "周末自然观察",
                 type = GrowthRecordType.FAMILY_ACTIVITY,
                 date = today.minusDays(6),
+                details = "在公园里观察树叶、昆虫和光影，把发现画进了自然笔记。",
             ),
         ),
+        taskTags = listOf("家庭", "孩子", "重要", "采购", "学习"),
     )
 
     override suspend fun read(): FamilyHubSnapshot = snapshot

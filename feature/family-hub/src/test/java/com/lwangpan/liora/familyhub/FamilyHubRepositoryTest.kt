@@ -3,7 +3,10 @@ package com.lwangpan.liora.familyhub
 import com.lwangpan.liora.familyhub.data.FamilyHubDataSource
 import com.lwangpan.liora.familyhub.data.FamilyHubRepository
 import com.lwangpan.liora.familyhub.domain.FamilyHubSnapshot
+import com.lwangpan.liora.familyhub.domain.FamilyHubRules
 import com.lwangpan.liora.familyhub.domain.FamilyTask
+import com.lwangpan.liora.familyhub.domain.GrowthRecord
+import com.lwangpan.liora.familyhub.domain.GrowthRecordType
 import com.lwangpan.liora.familyhub.domain.TaskAttachment
 import com.lwangpan.liora.familyhub.domain.TaskAttachmentType
 import com.lwangpan.liora.familyhub.domain.TaskCategory
@@ -55,15 +58,40 @@ class FamilyHubRepositoryTest {
                 TaskAttachment("content://gallery/photo/1", TaskAttachmentType.IMAGE),
                 TaskAttachment("content://gallery/video/2", TaskAttachmentType.VIDEO),
             ),
+            tags = listOf("孩子", "露营"),
+        )
+        val expectedGrowth = GrowthRecord(
+            id = "growth-detail",
+            title = "第一次独立读完绘本",
+            type = GrowthRecordType.MILESTONE,
+            date = LocalDate.of(2026, 7, 24),
+            details = "从第一页认真读到了最后一页",
+            attachments = listOf(
+                TaskAttachment("content://gallery/photo/growth", TaskAttachmentType.IMAGE),
+            ),
         )
         val source = FakeDataSource()
         val repository = FamilyHubRepository(source)
 
-        repository.replace(FamilyHubSnapshot(tasks = listOf(expectedTask)))
+        repository.replace(FamilyHubSnapshot(
+            tasks = listOf(expectedTask),
+            growthRecords = listOf(expectedGrowth),
+            taskTags = listOf("孩子", "露营"),
+        ))
         val restoredRepository = FamilyHubRepository(source)
         restoredRepository.load()
 
         assertEquals(expectedTask, restoredRepository.observe().first().tasks.single())
+        assertEquals(expectedGrowth, restoredRepository.observe().first().growthRecords.single())
+        assertEquals(listOf("孩子", "露营"), restoredRepository.observe().first().taskTags)
+    }
+
+    @Test
+    fun tagsAreTrimmedAndDeduplicatedCaseInsensitively() {
+        assertEquals(
+            listOf("家庭", "Study"),
+            FamilyHubRules.normalizedTags(listOf(" 家庭 ", "", "Study", "study")),
+        )
     }
 
     @Test

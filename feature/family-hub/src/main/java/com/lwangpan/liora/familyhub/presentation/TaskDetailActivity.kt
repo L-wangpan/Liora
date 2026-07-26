@@ -1,6 +1,7 @@
 package com.lwangpan.liora.familyhub.presentation
 
 import android.app.DatePickerDialog
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -24,6 +25,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.lwangpan.liora.familyhub.R
 import com.lwangpan.liora.familyhub.domain.FamilyTask
+import com.lwangpan.liora.familyhub.domain.GrowthRecord
+import com.lwangpan.liora.familyhub.domain.GrowthRecordType
 import com.lwangpan.liora.familyhub.domain.TaskAttachment
 import com.lwangpan.liora.familyhub.domain.TaskAttachmentType
 import java.time.LocalDate
@@ -34,6 +37,10 @@ class TaskDetailActivity : ComponentActivity() {
     private var selectedDate = LocalDate.now()
     private var editing = false
     private var taskId: String? = null
+    private val selectedTags = linkedSetOf<String>()
+    private val tagCatalog = linkedSetOf<String>()
+    private var isGrowthEditor = false
+    private var growthType = GrowthRecordType.MILESTONE
 
     private val mediaPicker = registerForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(MAX_MEDIA_ATTACHMENTS),
@@ -74,16 +81,29 @@ class TaskDetailActivity : ComponentActivity() {
         setContentView(R.layout.activity_task_detail)
 
         taskId = intent.getStringExtra(EXTRA_TASK_ID)
+        isGrowthEditor = intent.getStringExtra(EXTRA_EDITOR_KIND) == EDITOR_KIND_GROWTH
+        growthType = intent.getStringExtra(EXTRA_GROWTH_TYPE)?.let(GrowthRecordType::valueOf)
+            ?: GrowthRecordType.MILESTONE
         editing = taskId == null || intent.getBooleanExtra(EXTRA_START_EDITING, false)
         selectedDate = intent.getStringExtra(EXTRA_DUE_DATE)
             ?.let(LocalDate::parse)
             ?: LocalDate.now()
         attachments += decodeAttachments(intent)
+        if (!isGrowthEditor) {
+            selectedTags += intent.getStringArrayListExtra(EXTRA_TAGS).orEmpty()
+            tagCatalog += defaultTags()
+            tagCatalog += intent.getStringArrayListExtra(EXTRA_AVAILABLE_TAGS).orEmpty()
+            tagCatalog += selectedTags
+        }
 
         findViewById<EditText>(R.id.task_detail_title_input)
             .setText(intent.getStringExtra(EXTRA_TITLE).orEmpty())
         findViewById<EditText>(R.id.task_detail_details_input)
             .setText(intent.getStringExtra(EXTRA_DETAILS).orEmpty())
+        if (isGrowthEditor) {
+            findViewById<EditText>(R.id.task_detail_title_input).setHint(R.string.hub_growth_title_hint)
+            findViewById<EditText>(R.id.task_detail_details_input).setHint(R.string.hub_growth_details_hint)
+        }
         findViewById<View>(R.id.task_detail_back).setOnClickListener { finish() }
         findViewById<View>(R.id.task_detail_date_input).setOnClickListener {
             if (editing) showDatePicker()
@@ -93,6 +113,7 @@ class TaskDetailActivity : ComponentActivity() {
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo),
             )
         }
+        findViewById<View>(R.id.task_detail_add_tag).setOnClickListener { showAddTagDialog() }
         findViewById<View>(R.id.task_detail_primary_action).setOnClickListener {
             if (editing) save() else {
                 editing = true
@@ -100,8 +121,12 @@ class TaskDetailActivity : ComponentActivity() {
             }
         }
         renderDate()
+        findViewById<TextView>(R.id.task_detail_title_label).setText(if (isGrowthEditor) R.string.hub_growth_title_label else R.string.hub_task_title_label)
+        findViewById<TextView>(R.id.task_detail_details_label).setText(if (isGrowthEditor) R.string.hub_growth_details_label else R.string.hub_task_details_label)
+        findViewById<TextView>(R.id.task_detail_tags_label).setText(if (isGrowthEditor) R.string.hub_growth_type_label else R.string.hub_task_tags_label)
         renderMode()
         renderAttachments()
+        renderTags()
     }
 
     private fun renderMode() {
@@ -111,17 +136,86 @@ class TaskDetailActivity : ComponentActivity() {
         details.isEnabled = editing
         findViewById<View>(R.id.task_detail_add_media).visibility =
             if (editing) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.task_detail_add_tag).visibility =
+            if (editing && !isGrowthEditor) View.VISIBLE else View.GONE
         findViewById<TextView>(R.id.task_detail_page_title).setText(
             when {
+                isGrowthEditor && taskId == null -> R.string.hub_growth_create_title
+                isGrowthEditor && editing -> R.string.hub_growth_edit_title
+                isGrowthEditor -> R.string.hub_growth_detail_title
                 taskId == null -> R.string.hub_task_create_title
                 editing -> R.string.hub_task_edit_title
                 else -> R.string.hub_task_detail_title
             },
         )
         findViewById<TextView>(R.id.task_detail_primary_action).setText(
-            if (editing) R.string.hub_task_save else R.string.hub_task_edit,
+            if (editing) {
+                if (isGrowthEditor) R.string.hub_growth_save else R.string.hub_task_save
+            } else {
+                if (isGrowthEditor) R.string.hub_growth_edit else R.string.hub_task_edit
+            },
         )
         renderAttachments()
+        renderTags()
+    }
+
+    private fun renderTags() {
+        val list = findViewById<LinearLayout>(R.id.task_detail_tag_list)
+        list.removeAllViews()
+        val displayTags = if (isGrowthEditor) GrowthRecordType.entries.map(::growthTypeLabel) else tagCatalog.toList()
+        displayTags.forEach { tag ->
+            val type = if (isGrowthEditor) GrowthRecordType.entries.first { growthTypeLabel(it) == tag } else null
+            list.addView(TextView(this).apply {
+                text = tag
+                isSelected = if (type != null) type == growthType else tag in selectedTags
+                setTextColor(ContextCompat.getColor(this@TaskDetailActivity, if (isSelected) R.color.hub_white else R.color.hub_teal))
+                background = ContextCompat.getDrawable(this@TaskDetailActivity, if (isSelected) R.drawable.hub_chip_selected else R.drawable.hub_chip_outline)
+                gravity = Gravity.CENTER
+                setPadding(dp(14), 0, dp(14), 0)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)).apply { marginEnd = dp(8) }
+                setOnClickListener {
+                    if (editing) {
+                        if (type != null) growthType = type
+                        else if (tag in selectedTags) selectedTags.remove(tag) else selectedTags.add(tag)
+                        renderTags()
+                    }
+                }
+            })
+        }
+    }
+
+    private fun growthTypeLabel(type: GrowthRecordType): String = getString(when (type) {
+        GrowthRecordType.MILESTONE -> R.string.hub_growth_type_milestone
+        GrowthRecordType.HABIT -> R.string.hub_growth_type_habit
+        GrowthRecordType.LEARNING -> R.string.hub_growth_type_learning
+        GrowthRecordType.FAMILY_ACTIVITY -> R.string.hub_growth_type_family
+        GrowthRecordType.REVIEW -> R.string.hub_growth_type_review
+    })
+
+    private fun defaultTags(): List<String> = listOf(
+        getString(R.string.hub_task_tag_family),
+        getString(R.string.hub_task_tag_child),
+        getString(R.string.hub_task_tag_important),
+        getString(R.string.hub_task_tag_shopping),
+        getString(R.string.hub_task_tag_learning),
+    )
+
+    private fun showAddTagDialog() {
+        if (!editing) return
+        val input = EditText(this).apply { hint = getString(R.string.hub_task_tag_hint); setSingleLine() }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.hub_task_add_tag_title)
+            .setView(input)
+            .setNegativeButton(R.string.hub_task_cancel, null)
+            .setPositiveButton(R.string.hub_task_add_tag_confirm) { _, _ ->
+                val tag = input.text.toString().trim()
+                if (tag.isNotEmpty()) {
+                    val existing = tagCatalog.firstOrNull { it.equals(tag, ignoreCase = true) }
+                    selectedTags += existing ?: tag
+                    tagCatalog += existing ?: tag
+                    renderTags()
+                }
+            }.show()
     }
 
     private fun renderDate() {
@@ -236,6 +330,9 @@ class TaskDetailActivity : ComponentActivity() {
                 EXTRA_ATTACHMENT_TYPES,
                 ArrayList(attachments.map { it.type.name }),
             )
+            putStringArrayListExtra(EXTRA_TAGS, ArrayList(selectedTags))
+            putExtra(EXTRA_EDITOR_KIND, if (isGrowthEditor) EDITOR_KIND_GROWTH else EDITOR_KIND_TASK)
+            if (isGrowthEditor) putExtra(EXTRA_GROWTH_TYPE, growthType.name)
         })
         finish()
     }
@@ -250,11 +347,16 @@ class TaskDetailActivity : ComponentActivity() {
         const val EXTRA_ATTACHMENT_URIS = "task.attachment_uris"
         const val EXTRA_ATTACHMENT_TYPES = "task.attachment_types"
         const val EXTRA_START_EDITING = "task.start_editing"
+        const val EXTRA_TAGS = "task.tags"
+        const val EXTRA_AVAILABLE_TAGS = "task.available_tags"
+        const val EXTRA_EDITOR_KIND = "editor.kind"
+        const val EXTRA_GROWTH_TYPE = "growth.type"
+        const val EDITOR_KIND_TASK = "task"
+        const val EDITOR_KIND_GROWTH = "growth"
 
         private val DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy年M月d日")
         private const val MAX_MEDIA_ATTACHMENTS = 20
-
-        fun intent(context: Context, task: FamilyTask? = null, startEditing: Boolean = false): Intent =
+        fun intent(context: Context, task: FamilyTask? = null, startEditing: Boolean = false, availableTags: List<String> = emptyList()): Intent =
             Intent(context, TaskDetailActivity::class.java).apply {
                 task?.let {
                     putExtra(EXTRA_TASK_ID, it.id)
@@ -269,8 +371,26 @@ class TaskDetailActivity : ComponentActivity() {
                         EXTRA_ATTACHMENT_TYPES,
                         ArrayList(it.attachments.map { attachment -> attachment.type.name }),
                     )
+                    putStringArrayListExtra(EXTRA_TAGS, ArrayList(it.tags))
+                }
+                putStringArrayListExtra(EXTRA_AVAILABLE_TAGS, ArrayList(availableTags))
+                putExtra(EXTRA_START_EDITING, startEditing)
+                putExtra(EXTRA_EDITOR_KIND, EDITOR_KIND_TASK)
+            }
+
+        fun growthIntent(context: Context, record: GrowthRecord? = null, startEditing: Boolean = false): Intent =
+            Intent(context, TaskDetailActivity::class.java).apply {
+                record?.let {
+                    putExtra(EXTRA_TASK_ID, it.id)
+                    putExtra(EXTRA_TITLE, it.title)
+                    putExtra(EXTRA_DUE_DATE, it.date.toString())
+                    putExtra(EXTRA_DETAILS, it.details)
+                    putExtra(EXTRA_GROWTH_TYPE, it.type.name)
+                    putStringArrayListExtra(EXTRA_ATTACHMENT_URIS, ArrayList(it.attachments.map(TaskAttachment::uri)))
+                    putStringArrayListExtra(EXTRA_ATTACHMENT_TYPES, ArrayList(it.attachments.map { attachment -> attachment.type.name }))
                 }
                 putExtra(EXTRA_START_EDITING, startEditing)
+                putExtra(EXTRA_EDITOR_KIND, EDITOR_KIND_GROWTH)
             }
 
         fun decodeAttachments(intent: Intent): List<TaskAttachment> {

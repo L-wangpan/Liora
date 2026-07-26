@@ -59,6 +59,7 @@ class FamilyHubActivity : ComponentActivity() {
     private var drawerDragging = false
     private var drawerDragProgress = 0f
     private var drawerAnimator: ValueAnimator? = null
+    private var latestTaskTags: List<String> = emptyList()
     private val exitPolicy = RepeatBackExitPolicy(
         nowMillis = SystemClock::elapsedRealtime,
         repeatWindowMillis = EXIT_REPEAT_WINDOW_MS,
@@ -75,11 +76,22 @@ class FamilyHubActivity : ComponentActivity() {
         val details = data.getStringExtra(TaskDetailActivity.EXTRA_DETAILS).orEmpty()
         val attachments = TaskDetailActivity.decodeAttachments(data)
         val taskId = data.getStringExtra(TaskDetailActivity.EXTRA_TASK_ID)
+        if (data.getStringExtra(TaskDetailActivity.EXTRA_EDITOR_KIND) == TaskDetailActivity.EDITOR_KIND_GROWTH) {
+            val type = data.getStringExtra(TaskDetailActivity.EXTRA_GROWTH_TYPE)
+                ?.let(GrowthRecordType::valueOf) ?: GrowthRecordType.MILESTONE
+            viewModel.accept(if (taskId == null) {
+                FamilyHubIntent.AddGrowthRecord(title, dueDate, type, details, attachments)
+            } else {
+                FamilyHubIntent.EditGrowthRecord(taskId, title, dueDate, type, details, attachments)
+            })
+            return@registerForActivityResult
+        }
+        val tags = data.getStringArrayListExtra(TaskDetailActivity.EXTRA_TAGS).orEmpty()
         viewModel.accept(
             if (taskId == null) {
-                FamilyHubIntent.AddTask(title, dueDate, details, attachments)
+                FamilyHubIntent.AddTask(title, dueDate, details, attachments, tags)
             } else {
-                FamilyHubIntent.EditTask(taskId, title, dueDate, details, attachments)
+                FamilyHubIntent.EditTask(taskId, title, dueDate, details, attachments, tags)
             },
         )
     }
@@ -173,13 +185,10 @@ class FamilyHubActivity : ComponentActivity() {
         findViewById<View>(R.id.filter_week).setOnClickListener { filter(TaskFilter.WEEK) }
         findViewById<View>(R.id.filter_all).setOnClickListener { filter(TaskFilter.ALL) }
         findViewById<View>(R.id.add_task).setOnClickListener {
-            taskEditor.launch(TaskDetailActivity.intent(this, startEditing = true))
+            taskEditor.launch(TaskDetailActivity.intent(this, startEditing = true, availableTags = latestTaskTags))
         }
         findViewById<View>(R.id.add_growth).setOnClickListener {
-            showCreateDialog(
-                title = "记录成长瞬间",
-                hint = "例如：第一次独立读完绘本",
-            ) { viewModel.accept(FamilyHubIntent.AddGrowthRecord(it)) }
+            taskEditor.launch(TaskDetailActivity.growthIntent(this, startEditing = true))
         }
         listOf(
             R.id.profile_family_info,
@@ -205,6 +214,7 @@ class FamilyHubActivity : ComponentActivity() {
                 updateNavigation(state.destination)
                 updateFilters(state.filter)
                 renderHome(state)
+                latestTaskTags = (state.taskTags + state.tasks.flatMap { it.tags }).distinct()
                 renderTasks(state.visibleTasks)
                 renderGrowth(state.growthRecords)
                 renderProfile(state)
@@ -461,8 +471,7 @@ class FamilyHubActivity : ComponentActivity() {
         records.forEach { container.addView(growthCard(it)) }
         findViewById<View>(R.id.growth_empty).visibility =
             if (records.isEmpty()) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.add_growth).visibility =
-            if (records.isEmpty()) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.add_growth).visibility = View.VISIBLE
     }
 
     private fun renderProfile(state: FamilyHubUiState.Content) {
@@ -489,7 +498,7 @@ class FamilyHubActivity : ComponentActivity() {
             }
             contentDescription = "${task.title}，长按删除"
             setOnClickListener {
-                taskEditor.launch(TaskDetailActivity.intent(this@FamilyHubActivity, task))
+                taskEditor.launch(TaskDetailActivity.intent(this@FamilyHubActivity, task, availableTags = latestTaskTags))
             }
             setOnLongClickListener {
                 confirmDelete("删除“${task.title}”？") {
@@ -531,6 +540,18 @@ class FamilyHubActivity : ComponentActivity() {
                         textSize = 12f
                         setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_amber))
                         background = ContextCompat.getDrawable(this@FamilyHubActivity, R.drawable.hub_tag_amber)
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ).apply { marginStart = dp(6) }
+                    })
+                }
+                task.tags.take(2).forEach { tag ->
+                    addView(TextView(this@FamilyHubActivity).apply {
+                        text = tag
+                        textSize = 12f
+                        setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_teal))
+                        background = ContextCompat.getDrawable(this@FamilyHubActivity, R.drawable.hub_tag_sage)
                         layoutParams = LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -672,11 +693,7 @@ class FamilyHubActivity : ComponentActivity() {
             true
         }
         setOnClickListener {
-            showCreateDialog(
-                title = "编辑成长记录",
-                hint = record.title,
-                initialValue = record.title,
-            ) { viewModel.accept(FamilyHubIntent.EditGrowthRecord(record.id, it)) }
+            taskEditor.launch(TaskDetailActivity.growthIntent(this@FamilyHubActivity, record))
         }
     }
 

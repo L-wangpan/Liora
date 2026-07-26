@@ -24,6 +24,7 @@ object FamilyHubReducer {
             destination = destination,
             filter = filter,
             tasks = snapshot.tasks,
+            taskTags = snapshot.taskTags,
             visibleTasks = dateFilteredTasks.filter { selectedCategory == null || it.category == selectedCategory },
             homeTasks = FamilyHubRules.sortedTasks(todayTasks, today).take(3),
             growthRecords = FamilyHubRules.sortedGrowth(snapshot.growthRecords),

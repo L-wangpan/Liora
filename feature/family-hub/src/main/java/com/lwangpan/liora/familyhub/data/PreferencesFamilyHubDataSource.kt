@@ -42,6 +42,7 @@ class PreferencesFamilyHubDataSource(
                     put("status", task.status.name)
                     put("dueDate", task.dueDate?.toString())
                     put("details", task.details)
+                    put("tags", JSONArray(task.tags))
                     put("attachments", JSONArray().apply {
                         task.attachments.forEach { attachment ->
                             put(JSONObject().apply {
@@ -60,9 +61,21 @@ class PreferencesFamilyHubDataSource(
                     put("title", record.title)
                     put("type", record.type.name)
                     put("date", record.date.toString())
+                    put("details", record.details)
+                    put("attachments", encodeAttachments(record.attachments))
                 })
             }
         })
+        put("taskTags", JSONArray(snapshot.taskTags))
+    }
+
+    private fun encodeAttachments(attachments: List<TaskAttachment>) = JSONArray().apply {
+        attachments.forEach { attachment ->
+            put(JSONObject().apply {
+                put("uri", attachment.uri)
+                put("type", attachment.type.name)
+            })
+        }
     }
 
     private fun decode(json: JSONObject): FamilyHubSnapshot {
@@ -93,6 +106,7 @@ class PreferencesFamilyHubDataSource(
                                 }
                             }
                         }.orEmpty(),
+                        tags = item.optJSONArray("tags")?.toStringList().orEmpty(),
                     ),
                 )
             }
@@ -107,11 +121,23 @@ class PreferencesFamilyHubDataSource(
                         title = item.getString("title"),
                         type = GrowthRecordType.valueOf(item.getString("type")),
                         date = LocalDate.parse(item.getString("date")),
+                        details = item.optString("details", ""),
+                        attachments = item.optJSONArray("attachments")?.decodeAttachments().orEmpty(),
                     ),
                 )
             }
         }
-        return FamilyHubSnapshot(tasks, growth)
+        return FamilyHubSnapshot(tasks, growth, json.optJSONArray("taskTags")?.toStringList().orEmpty())
+    }
+
+    private fun JSONArray.toStringList(): List<String> =
+        buildList { for (index in 0 until length()) add(getString(index)) }
+
+    private fun JSONArray.decodeAttachments(): List<TaskAttachment> = buildList {
+        for (index in 0 until length()) {
+            val attachment = getJSONObject(index)
+            add(TaskAttachment(attachment.getString("uri"), TaskAttachmentType.valueOf(attachment.getString("type"))))
+        }
     }
 
     private companion object {

@@ -36,10 +36,14 @@ com.lwangpan.liora.familyhub.FamilyHubRepositoryTest
 | `HUB-T17` | `HUB-EXIT-01` | 退出窗口内第二次返回退出，超时后重新计数 | JVM |
 | `HUB-T18` | `HUB-CHILD-AGE-01` | 年龄按周岁和月数动态计算 | JVM |
 | `HUB-T19` | `HUB-CHILD-BIRTHDAY-01` | 下次生日处理生日当天和跨年 | JVM |
+| `HUB-T20` | `HUB-TASK-TAG-02` | 标签去空白、忽略空值并按大小写去重 | JVM |
+| `HUB-T21` | `HUB-GROWTH-DETAIL-01` | 成长详情、附件和标签集合随完整快照往返 | JVM |
 | `HUB-A01` | Android Integration | Activity 可启动并显示首页 | 设备测试 |
 | `HUB-A02` | Android Integration | 任务详情和完整编辑表单可打开 | 设备测试 |
 | `HUB-A03` | `HUB-PROFILE-01` | 我的家庭页面可显示动态概览和分组入口 | 设备测试 |
 | `HUB-A04` | `HUB-GROWTH-PAGE-01` | 成长页显示孩子资料、动态年龄和时间线 | 设备测试 |
+| `HUB-A05` | `HUB-GROWTH-DETAIL-01` | 时间线可打开成长详情并进入完整编辑表单 | 设备测试 |
+| `HUB-A06` | `HUB-TASK-TAG-01` | 任务编辑器可选择已有标签和创建标签 | 设备测试 |
 
 ## Not Tested In This Version
 

@@ -16,6 +16,7 @@ import com.lwangpan.liora.familyhub.domain.TaskFilter
 import com.lwangpan.liora.familyhub.domain.TaskCategory
 import com.lwangpan.liora.familyhub.domain.TaskStatus
 import com.lwangpan.liora.familyhub.domain.TaskAttachment
+import com.lwangpan.liora.familyhub.domain.GrowthRecordType
 import java.time.Clock
 import java.time.LocalDate
 import java.util.UUID
@@ -93,6 +94,7 @@ class FamilyHubViewModel(
                 intent.dueDate,
                 intent.details,
                 intent.attachments,
+                intent.tags,
             )
             is FamilyHubIntent.EditTask -> editTask(
                 intent.id,
@@ -100,6 +102,7 @@ class FamilyHubViewModel(
                 intent.dueDate,
                 intent.details,
                 intent.attachments,
+                intent.tags,
             )
             is FamilyHubIntent.ToggleTask -> updateSnapshot {
                 copy(tasks = tasks.map { task ->
@@ -111,8 +114,8 @@ class FamilyHubViewModel(
             is FamilyHubIntent.DeleteTask -> updateSnapshot(
                 successMessage = "任务已删除",
             ) { copy(tasks = tasks.filterNot { it.id == intent.id }) }
-            is FamilyHubIntent.AddGrowthRecord -> addGrowth(intent.title)
-            is FamilyHubIntent.EditGrowthRecord -> editGrowth(intent.id, intent.title)
+            is FamilyHubIntent.AddGrowthRecord -> addGrowth(intent)
+            is FamilyHubIntent.EditGrowthRecord -> editGrowth(intent)
             is FamilyHubIntent.DeleteGrowthRecord -> updateSnapshot(
                 successMessage = "成长记录已删除",
             ) { copy(growthRecords = growthRecords.filterNot { it.id == intent.id }) }
@@ -124,6 +127,7 @@ class FamilyHubViewModel(
         dueDate: LocalDate,
         details: String,
         attachments: List<TaskAttachment>,
+        tags: List<String>,
     ) {
         val title = rawTitle.trim()
         if (!FamilyHubRules.isValidTitle(title)) {
@@ -132,18 +136,20 @@ class FamilyHubViewModel(
         }
         showAllTasks()
         updateSnapshot("任务已添加") {
+            val cleanTags = FamilyHubRules.normalizedTags(tags)
             copy(tasks = tasks + FamilyTask(
                 id = UUID.randomUUID().toString(),
                 title = title,
                 dueDate = dueDate,
                 details = details.trim(),
                 attachments = attachments.distinctBy { it.uri },
-            ))
+                tags = cleanTags,
+            ), taskTags = (taskTags + cleanTags).distinct())
         }
     }
 
-    private fun addGrowth(rawTitle: String) {
-        val title = rawTitle.trim()
+    private fun addGrowth(intent: FamilyHubIntent.AddGrowthRecord) {
+        val title = intent.title.trim()
         if (!FamilyHubRules.isValidTitle(title)) {
             mutableEffects.tryEmit(FamilyHubEffect.Message("请输入记录标题"))
             return
@@ -152,7 +158,10 @@ class FamilyHubViewModel(
             copy(growthRecords = growthRecords + GrowthRecord(
                 id = UUID.randomUUID().toString(),
                 title = title,
-                date = LocalDate.now(clock),
+                date = intent.date,
+                type = intent.type,
+                details = intent.details.trim(),
+                attachments = intent.attachments.distinctBy { it.uri },
             ))
         }
     }
@@ -163,6 +172,7 @@ class FamilyHubViewModel(
         dueDate: LocalDate,
         details: String,
         attachments: List<TaskAttachment>,
+        tags: List<String>,
     ) {
         val title = rawTitle.trim()
         if (!FamilyHubRules.isValidTitle(title)) {
@@ -171,6 +181,7 @@ class FamilyHubViewModel(
         }
         showAllTasks()
         updateSnapshot("任务已更新") {
+            val cleanTags = FamilyHubRules.normalizedTags(tags)
             copy(tasks = tasks.map {
                 if (it.id == id) {
                     it.copy(
@@ -178,22 +189,31 @@ class FamilyHubViewModel(
                         dueDate = dueDate,
                         details = details.trim(),
                         attachments = attachments.distinctBy { attachment -> attachment.uri },
+                        tags = cleanTags,
                     )
                 } else {
                     it
                 }
-            })
+            }, taskTags = (taskTags + cleanTags).distinct())
         }
     }
 
-    private fun editGrowth(id: String, rawTitle: String) {
-        val title = rawTitle.trim()
+    private fun editGrowth(intent: FamilyHubIntent.EditGrowthRecord) {
+        val title = intent.title.trim()
         if (!FamilyHubRules.isValidTitle(title)) {
             mutableEffects.tryEmit(FamilyHubEffect.Message("请输入记录标题"))
             return
         }
         updateSnapshot("成长记录已更新") {
-            copy(growthRecords = growthRecords.map { if (it.id == id) it.copy(title = title) else it })
+            copy(growthRecords = growthRecords.map {
+                if (it.id == intent.id) it.copy(
+                    title = title,
+                    date = intent.date,
+                    type = intent.type,
+                    details = intent.details.trim(),
+                    attachments = intent.attachments.distinctBy { attachment -> attachment.uri },
+                ) else it
+            })
         }
     }
 

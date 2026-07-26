@@ -33,6 +33,9 @@ Test Strategy: Reducer/Store/Repository JVM 测试，Activity 启动设备测试
     领域层只保存 URI 字符串和媒体类型，不依赖 Android `Uri`。
 11. 旧 JSON 使用可选字段解码实现无损兼容。本次数据规模仍适合 SharedPreferences；当附件
     元数据需要排序、说明或同步时迁移到 Room。
+12. 任务与成长记录复用同一个详情表单 Host 和媒体选择能力，但通过显式编辑器类型返回各自
+    的 MVI Intent；Activity 不直接写 Repository，标签规范化与目录合并由 Domain/ViewModel
+    边界完成。
 
 ## Extraction Triggers
 
