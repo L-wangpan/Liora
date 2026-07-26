@@ -39,6 +39,7 @@ sealed interface FamilyHubIntent {
     data class AddTask(
         val title: String,
         val dueDate: LocalDate,
+        val category: TaskCategory,
         val details: String,
         val attachments: List<TaskAttachment>,
         val tags: List<String>,

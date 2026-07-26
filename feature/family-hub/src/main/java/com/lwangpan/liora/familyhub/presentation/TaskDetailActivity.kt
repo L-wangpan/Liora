@@ -31,6 +31,7 @@ import com.lwangpan.liora.familyhub.domain.GrowthRecord
 import com.lwangpan.liora.familyhub.domain.GrowthRecordType
 import com.lwangpan.liora.familyhub.domain.TaskAttachment
 import com.lwangpan.liora.familyhub.domain.TaskAttachmentType
+import com.lwangpan.liora.familyhub.domain.TaskCategory
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -387,6 +388,7 @@ class TaskDetailActivity : ComponentActivity() {
             putExtra(EXTRA_TASK_ID, taskId)
             putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_DUE_DATE, selectedDate.toString())
+            intent.getStringExtra(EXTRA_CATEGORY)?.let { putExtra(EXTRA_CATEGORY, it) }
             putExtra(
                 EXTRA_DETAILS,
                 findViewById<EditText>(R.id.task_detail_details_input).text.toString().trim(),
@@ -415,6 +417,7 @@ class TaskDetailActivity : ComponentActivity() {
         const val EXTRA_TASK_ID = "task.id"
         const val EXTRA_TITLE = "task.title"
         const val EXTRA_DUE_DATE = "task.due_date"
+        const val EXTRA_CATEGORY = "task.category"
         const val EXTRA_DETAILS = "task.details"
         const val EXTRA_ATTACHMENT_URIS = "task.attachment_uris"
         const val EXTRA_ATTACHMENT_TYPES = "task.attachment_types"
@@ -430,8 +433,15 @@ class TaskDetailActivity : ComponentActivity() {
         private val DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy年M月d日")
         private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm")
         private const val MAX_MEDIA_ATTACHMENTS = 20
-        fun intent(context: Context, task: FamilyTask? = null, startEditing: Boolean = false, availableTags: List<String> = emptyList()): Intent =
+        fun intent(
+            context: Context,
+            task: FamilyTask? = null,
+            startEditing: Boolean = false,
+            availableTags: List<String> = emptyList(),
+            category: TaskCategory = TaskCategory.HOME,
+        ): Intent =
             Intent(context, TaskDetailActivity::class.java).apply {
+                putExtra(EXTRA_CATEGORY, task?.category?.name ?: category.name)
                 task?.let {
                     putExtra(EXTRA_TASK_ID, it.id)
                     putExtra(EXTRA_TITLE, it.title)

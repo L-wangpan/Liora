@@ -92,6 +92,7 @@ class FamilyHubViewModel(
             is FamilyHubIntent.AddTask -> addTask(
                 intent.title,
                 intent.dueDate,
+                intent.category,
                 intent.details,
                 intent.attachments,
                 intent.tags,
@@ -130,6 +131,7 @@ class FamilyHubViewModel(
     private fun addTask(
         rawTitle: String,
         dueDate: LocalDate,
+        category: TaskCategory,
         details: String,
         attachments: List<TaskAttachment>,
         tags: List<String>,
@@ -140,12 +142,19 @@ class FamilyHubViewModel(
             mutableEffects.tryEmit(FamilyHubEffect.Message("请输入任务标题"))
             return
         }
-        showAllTasks()
+        if (selectedCategory == null) {
+            showAllTasks()
+        } else {
+            destination = HubDestination.PLAN
+            filter = TaskFilter.ALL
+            isTaskDrawerOpen = false
+        }
         updateSnapshot("任务已添加") {
             val cleanTags = FamilyHubRules.normalizedTags(tags)
             copy(tasks = tasks + FamilyTask(
                 id = UUID.randomUUID().toString(),
                 title = title,
+                category = category,
                 dueDate = dueDate,
                 details = details.trim(),
                 attachments = attachments.distinctBy { it.uri },

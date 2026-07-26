@@ -108,13 +108,16 @@ class FamilyHubActivity : ComponentActivity() {
             return@registerForActivityResult
         }
         val tags = data.getStringArrayListExtra(TaskDetailActivity.EXTRA_TAGS).orEmpty()
+        val category = data.getStringExtra(TaskDetailActivity.EXTRA_CATEGORY)
+            ?.let { runCatching { TaskCategory.valueOf(it) }.getOrNull() }
+            ?: TaskCategory.HOME
         val reminderAt = data.getStringExtra(TaskDetailActivity.EXTRA_REMINDER_AT)?.let(LocalDateTime::parse)
         if (reminderAt != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         viewModel.accept(
             if (taskId == null) {
-                FamilyHubIntent.AddTask(title, dueDate, details, attachments, tags, reminderAt)
+                FamilyHubIntent.AddTask(title, dueDate, category, details, attachments, tags, reminderAt)
             } else {
                 FamilyHubIntent.EditTask(taskId, title, dueDate, details, attachments, tags, reminderAt)
             },
@@ -182,8 +185,16 @@ class FamilyHubActivity : ComponentActivity() {
         findViewById<View>(R.id.nav_plan).setOnClickListener { select(HubDestination.PLAN) }
         findViewById<View>(R.id.nav_records).setOnClickListener { select(HubDestination.RECORDS) }
         findViewById<View>(R.id.nav_profile).setOnClickListener { select(HubDestination.PROFILE) }
-        findViewById<View>(R.id.module_tasks).setOnClickListener { select(HubDestination.PLAN) }
+        findViewById<View>(R.id.module_tasks).setOnClickListener {
+            viewModel.accept(FamilyHubIntent.SelectTaskCategory(TaskCategory.HOME))
+        }
         findViewById<View>(R.id.module_growth).setOnClickListener { select(HubDestination.RECORDS) }
+        findViewById<View>(R.id.module_work).setOnClickListener {
+            viewModel.accept(FamilyHubIntent.SelectTaskCategory(TaskCategory.WORK))
+        }
+        findViewById<View>(R.id.module_knowledge).setOnClickListener {
+            viewModel.accept(FamilyHubIntent.SelectTaskCategory(TaskCategory.KNOWLEDGE))
+        }
         listOf(
             R.id.drawer_menu_home,
             R.id.drawer_menu_tasks,
@@ -203,17 +214,19 @@ class FamilyHubActivity : ComponentActivity() {
         findViewById<View>(R.id.module_tools).setOnClickListener {
             startActivity(Intent(UtilityNavigationContract.ACTION_OPEN_UTILITY_TOOLS).setPackage(packageName))
         }
-        listOf(R.id.module_work, R.id.module_knowledge).forEach { id ->
-            findViewById<View>(id).setOnClickListener {
-                Toast.makeText(this, "这个家庭空间正在建设中", Toast.LENGTH_SHORT).show()
-            }
-        }
-
         findViewById<View>(R.id.filter_today).setOnClickListener { filter(TaskFilter.TODAY) }
         findViewById<View>(R.id.filter_week).setOnClickListener { filter(TaskFilter.WEEK) }
         findViewById<View>(R.id.filter_all).setOnClickListener { filter(TaskFilter.ALL) }
         findViewById<View>(R.id.add_task).setOnClickListener {
-            taskEditor.launch(TaskDetailActivity.intent(this, startEditing = true, availableTags = latestTaskTags))
+            val category = (viewModel.state.value as? FamilyHubUiState.Content)
+                ?.selectedCategory
+                ?: TaskCategory.HOME
+            taskEditor.launch(TaskDetailActivity.intent(
+                this,
+                startEditing = true,
+                availableTags = latestTaskTags,
+                category = category,
+            ))
         }
         findViewById<View>(R.id.add_growth).setOnClickListener {
             taskEditor.launch(TaskDetailActivity.growthIntent(this, startEditing = true))
@@ -367,7 +380,6 @@ class FamilyHubActivity : ComponentActivity() {
             TaskCategory.CHILD to R.string.hub_category_child,
             TaskCategory.WORK to R.string.hub_category_work,
             TaskCategory.KNOWLEDGE to R.string.hub_category_knowledge,
-            TaskCategory.TOOL to R.string.hub_category_tool,
         ).forEach { (category, label) ->
             categoryItems.addView(drawerRow(
                 label = getString(label),
@@ -375,6 +387,14 @@ class FamilyHubActivity : ComponentActivity() {
                 selected = state.selectedCategory == category,
             ) { viewModel.accept(FamilyHubIntent.SelectTaskCategory(category)) })
         }
+        categoryItems.addView(drawerRow(
+            label = getString(R.string.hub_category_tool),
+            count = null,
+            selected = false,
+        ) {
+            viewModel.accept(FamilyHubIntent.CloseTaskDrawer)
+            startActivity(Intent(UtilityNavigationContract.ACTION_OPEN_UTILITY_TOOLS).setPackage(packageName))
+        })
     }
 
     private fun prepareDrawerForDrag() {
@@ -444,7 +464,7 @@ class FamilyHubActivity : ComponentActivity() {
 
     private fun drawerRow(
         label: String,
-        count: Int,
+        count: Int?,
         selected: Boolean,
         onClick: () -> Unit,
     ): View = LinearLayout(this).apply {
@@ -463,7 +483,7 @@ class FamilyHubActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL
         })
         addView(TextView(this@FamilyHubActivity).apply {
-            text = count.toString()
+            text = count?.toString().orEmpty()
             textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(ContextCompat.getColor(this@FamilyHubActivity, R.color.hub_muted))
