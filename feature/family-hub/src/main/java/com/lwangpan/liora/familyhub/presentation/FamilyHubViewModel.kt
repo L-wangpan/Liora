@@ -95,6 +95,7 @@ class FamilyHubViewModel(
                 intent.details,
                 intent.attachments,
                 intent.tags,
+                intent.reminderAt,
             )
             is FamilyHubIntent.EditTask -> editTask(
                 intent.id,
@@ -103,6 +104,7 @@ class FamilyHubViewModel(
                 intent.details,
                 intent.attachments,
                 intent.tags,
+                intent.reminderAt,
             )
             is FamilyHubIntent.ToggleTask -> updateSnapshot {
                 copy(tasks = tasks.map { task ->
@@ -131,6 +133,7 @@ class FamilyHubViewModel(
         details: String,
         attachments: List<TaskAttachment>,
         tags: List<String>,
+        reminderAt: java.time.LocalDateTime?,
     ) {
         val title = rawTitle.trim()
         if (!FamilyHubRules.isValidTitle(title)) {
@@ -147,6 +150,7 @@ class FamilyHubViewModel(
                 details = details.trim(),
                 attachments = attachments.distinctBy { it.uri },
                 tags = cleanTags,
+                reminderAt = reminderAt,
             ), taskTags = (taskTags + cleanTags).distinct())
         }
     }
@@ -176,6 +180,7 @@ class FamilyHubViewModel(
         details: String,
         attachments: List<TaskAttachment>,
         tags: List<String>,
+        reminderAt: java.time.LocalDateTime?,
     ) {
         val title = rawTitle.trim()
         if (!FamilyHubRules.isValidTitle(title)) {
@@ -193,6 +198,7 @@ class FamilyHubViewModel(
                         details = details.trim(),
                         attachments = attachments.distinctBy { attachment -> attachment.uri },
                         tags = cleanTags,
+                        reminderAt = reminderAt,
                     )
                 } else {
                     it

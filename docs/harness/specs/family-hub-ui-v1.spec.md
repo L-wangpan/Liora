@@ -19,6 +19,7 @@ docs/harness/requests/family-hub-ui-v1.md
 7. `details: String`
 8. `attachments: List<TaskAttachment>`
 9. `tags: List<String>`
+10. `reminderAt: LocalDateTime?`
 
 ### TaskAttachment
 
@@ -102,6 +103,13 @@ docs/harness/requests/family-hub-ui-v1.md
     Intent 合并进 Repository 的完整快照；相同 ID 保留本机版本，新 ID 追加，标签去重。
 42. `HUB-RESTORE-02`：成功导入后立即发布并持久化新快照；应用重启后恢复结果保持不变。
 43. `HUB-BACKUP-ERROR-01`：损坏、版本不支持或无法读取的备份不得修改当前数据，并显示失败提示。
+44. `HUB-REMINDER-01`：任务可选择具体提醒时间；未来提醒由系统 AlarmManager 调度，到时发送
+    通知，点击通知进入对应任务详情。
+45. `HUB-REMINDER-02`：编辑提醒会替换旧调度，关闭提醒或删除任务会取消调度；设备重启后
+    从本地快照重新调度未来提醒。
+46. `HUB-REMINDER-PERSIST-01`：提醒时间随任务 JSON 和备份文件往返，旧任务缺少字段时按无提醒读取。
+47. `HUB-CALENDAR-01`：任务可通过系统 Calendar Insert Intent 预填标题、详情、开始时间；
+    没有提醒时间时按截止日期创建全天日程，最终保存由用户在系统日历确认。
 
 ## Boundary Cases
 
@@ -124,6 +132,8 @@ docs/harness/requests/family-hub-ui-v1.md
 17. 成长记录只有视频、首张图片失效或没有任何附件。
 18. 备份文件损坏、版本过新、部分原媒体已被删除。
 19. 导入数据与本机数据存在相同 ID 和重复标签。
+20. 通知权限被拒绝、提醒时间已经过去、任务被删除或设备重启。
+21. 设备没有可处理 Calendar Insert Intent 的日历应用。
 
 ## Android Integration
 

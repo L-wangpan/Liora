@@ -1,6 +1,7 @@
 package com.lwangpan.liora.familyhub.presentation
 
 import android.app.AlertDialog
+import android.Manifest
 import android.animation.ValueAnimator
 import android.content.pm.ApplicationInfo
 import android.app.Activity
@@ -50,9 +51,11 @@ import com.lwangpan.liora.familyhub.domain.TaskPriority
 import com.lwangpan.liora.familyhub.domain.TaskStatus
 import java.time.LocalTime
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import com.lwangpan.liora.familyhub.system.TaskReminderScheduler
 
 class FamilyHubActivity : ComponentActivity() {
     private var renderedDestination: HubDestination? = null
@@ -64,6 +67,11 @@ class FamilyHubActivity : ComponentActivity() {
     private var drawerAnimator: ValueAnimator? = null
     private var latestTaskTags: List<String> = emptyList()
     private var latestSnapshot = FamilyHubSnapshot()
+    private var reminderSignature: List<Pair<String, LocalDateTime?>> = emptyList()
+    private val reminderScheduler by lazy { TaskReminderScheduler(this) }
+    private val notificationPermission = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
     private val backupService by lazy { FamilyHubBackupService(this, Dispatchers.IO) }
     private val exportBackup = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
@@ -98,11 +106,15 @@ class FamilyHubActivity : ComponentActivity() {
             return@registerForActivityResult
         }
         val tags = data.getStringArrayListExtra(TaskDetailActivity.EXTRA_TAGS).orEmpty()
+        val reminderAt = data.getStringExtra(TaskDetailActivity.EXTRA_REMINDER_AT)?.let(LocalDateTime::parse)
+        if (reminderAt != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         viewModel.accept(
             if (taskId == null) {
-                FamilyHubIntent.AddTask(title, dueDate, details, attachments, tags)
+                FamilyHubIntent.AddTask(title, dueDate, details, attachments, tags, reminderAt)
             } else {
-                FamilyHubIntent.EditTask(taskId, title, dueDate, details, attachments, tags)
+                FamilyHubIntent.EditTask(taskId, title, dueDate, details, attachments, tags, reminderAt)
             },
         )
     }
@@ -236,6 +248,11 @@ class FamilyHubActivity : ComponentActivity() {
                 renderHome(state)
                 latestTaskTags = (state.taskTags + state.tasks.flatMap { it.tags }).distinct()
                 latestSnapshot = FamilyHubSnapshot(state.tasks, state.growthRecords, latestTaskTags)
+                val nextReminderSignature = state.tasks.map { it.id to it.reminderAt }
+                if (nextReminderSignature != reminderSignature) {
+                    reminderSignature = nextReminderSignature
+                    reminderScheduler.sync(state.tasks)
+                }
                 renderTasks(state.visibleTasks)
                 renderGrowth(state.growthRecords)
                 renderProfile(state)

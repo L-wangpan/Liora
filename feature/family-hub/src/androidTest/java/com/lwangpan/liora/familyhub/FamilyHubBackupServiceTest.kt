@@ -12,6 +12,7 @@ import com.lwangpan.liora.familyhub.domain.TaskAttachment
 import com.lwangpan.liora.familyhub.domain.TaskAttachmentType
 import java.io.File
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -41,7 +42,13 @@ class FamilyHubBackupServiceTest {
             backup,
         )
         val expected = FamilyHubSnapshot(
-            tasks = listOf(FamilyTask("task", "收拾行李", details = "准备换手机", tags = listOf("家庭"))),
+            tasks = listOf(FamilyTask(
+                "task",
+                "收拾行李",
+                details = "准备换手机",
+                tags = listOf("家庭"),
+                reminderAt = LocalDateTime.of(2026, 7, 27, 9, 15),
+            )),
             growthRecords = listOf(GrowthRecord(
                 "growth",
                 "第一次旅行",

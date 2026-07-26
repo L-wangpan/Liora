@@ -9,6 +9,7 @@ import com.lwangpan.liora.familyhub.domain.TaskFilter
 import com.lwangpan.liora.familyhub.domain.TaskAttachment
 import com.lwangpan.liora.familyhub.domain.GrowthRecordType
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 sealed interface FamilyHubUiState {
     data object Loading : FamilyHubUiState
@@ -41,6 +42,7 @@ sealed interface FamilyHubIntent {
         val details: String,
         val attachments: List<TaskAttachment>,
         val tags: List<String>,
+        val reminderAt: LocalDateTime?,
     ) : FamilyHubIntent
     data class EditTask(
         val id: String,
@@ -49,6 +51,7 @@ sealed interface FamilyHubIntent {
         val details: String,
         val attachments: List<TaskAttachment>,
         val tags: List<String>,
+        val reminderAt: LocalDateTime?,
     ) : FamilyHubIntent
     data class ToggleTask(val id: String) : FamilyHubIntent
     data class DeleteTask(val id: String) : FamilyHubIntent

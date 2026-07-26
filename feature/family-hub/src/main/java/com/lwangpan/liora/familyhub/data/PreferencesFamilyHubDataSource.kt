@@ -49,6 +49,7 @@ internal object FamilyHubSnapshotJsonCodec {
                     put("dueDate", task.dueDate?.toString())
                     put("details", task.details)
                     put("tags", JSONArray(task.tags))
+                    put("reminderAt", task.reminderAt?.toString())
                     put("attachments", JSONArray().apply {
                         task.attachments.forEach { attachment ->
                             put(JSONObject().apply {
@@ -113,6 +114,8 @@ internal object FamilyHubSnapshotJsonCodec {
                             }
                         }.orEmpty(),
                         tags = item.optJSONArray("tags")?.toStringList().orEmpty(),
+                        reminderAt = item.optString("reminderAt").takeIf { it.isNotBlank() && it != "null" }
+                            ?.let(java.time.LocalDateTime::parse),
                     ),
                 )
             }

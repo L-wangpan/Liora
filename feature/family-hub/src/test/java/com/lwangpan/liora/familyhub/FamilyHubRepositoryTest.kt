@@ -13,6 +13,7 @@ import com.lwangpan.liora.familyhub.domain.TaskCategory
 import com.lwangpan.liora.familyhub.domain.TaskPriority
 import com.lwangpan.liora.familyhub.domain.TaskStatus
 import java.time.LocalDate
+import java.time.LocalDateTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -59,6 +60,7 @@ class FamilyHubRepositoryTest {
                 TaskAttachment("content://gallery/video/2", TaskAttachmentType.VIDEO),
             ),
             tags = listOf("孩子", "露营"),
+            reminderAt = LocalDateTime.of(2026, 8, 2, 8, 30),
         )
         val expectedGrowth = GrowthRecord(
             id = "growth-detail",
@@ -111,6 +113,18 @@ class FamilyHubRepositoryTest {
         assertEquals(listOf("本机版本", "新增任务"), merged.tasks.map { it.title })
         assertEquals(listOf("成长"), merged.growthRecords.map { it.title })
         assertEquals(listOf("家庭", "Study", "旅行"), merged.taskTags)
+    }
+
+    @Test
+    fun futureRemindersExcludePastAndDisabledTasks() {
+        val now = LocalDateTime.of(2026, 7, 26, 12, 0)
+        val tasks = listOf(
+            FamilyTask("future", "未来", reminderAt = now.plusMinutes(10)),
+            FamilyTask("past", "过去", reminderAt = now.minusMinutes(1)),
+            FamilyTask("off", "关闭"),
+        )
+
+        assertEquals(listOf("future"), FamilyHubRules.futureReminderTasks(tasks, now).map { it.id })
     }
 
     @Test

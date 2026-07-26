@@ -39,6 +39,10 @@ Test Strategy: Reducer/Store/Repository JVM 测试，Activity 启动设备测试
 13. 备份文件使用版本化 ZIP 容器：JSON 清单只保存领域数据和包内媒体引用，媒体文件作为独立
     Entry 存储；导入服务负责校验与复制到应用私有目录，ViewModel 只接收平台无关快照并执行
     合并 Intent。系统文件 URI、ZIP I/O 和 FileProvider 均限制在 Android Data/UI 边界。
+14. 提醒时间属于 `FamilyTask` 领域数据；AlarmManager、Notification、运行时权限、开机广播
+    与 Calendar Intent 封装在 Feature 的 Android system 边界。ViewModel 仍只持有平台无关
+    `LocalDateTime`，Activity 根据完整 State 同步幂等调度，BootReceiver 从 Repository 数据源
+    恢复未来提醒。日历使用系统确认页，不申请读取/写入整个日历的权限。
 
 ## Extraction Triggers
 

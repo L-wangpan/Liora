@@ -1,6 +1,7 @@
 package com.lwangpan.liora.familyhub.domain
 
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 enum class TaskCategory { HOME, CHILD, WORK, KNOWLEDGE, TOOL }
 
@@ -25,6 +26,7 @@ data class FamilyTask(
     val details: String = "",
     val attachments: List<TaskAttachment> = emptyList(),
     val tags: List<String> = emptyList(),
+    val reminderAt: LocalDateTime? = null,
 )
 
 enum class GrowthRecordType { MILESTONE, HABIT, LEARNING, FAMILY_ACTIVITY, REVIEW }

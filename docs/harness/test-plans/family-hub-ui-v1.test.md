@@ -40,6 +40,8 @@ com.lwangpan.liora.familyhub.FamilyHubRepositoryTest
 | `HUB-T21` | `HUB-GROWTH-DETAIL-01` | 成长详情、附件和标签集合随完整快照往返 | JVM |
 | `HUB-T22` | `HUB-RESTORE-01` | 导入合并按 ID 保留本机版本并去重标签 | JVM |
 | `HUB-T23` | `HUB-BACKUP-01` | 单文件备份往返保留完整字段和媒体 | 设备测试 |
+| `HUB-T24` | `HUB-REMINDER-PERSIST-01` | 提醒时间随快照编解码和备份往返 | 设备测试 |
+| `HUB-T25` | `HUB-REMINDER-02` | 任务提醒集合只保留未来提醒并可取消 | JVM |
 | `HUB-A01` | Android Integration | Activity 可启动并显示首页 | 设备测试 |
 | `HUB-A02` | Android Integration | 任务详情和完整编辑表单可打开 | 设备测试 |
 | `HUB-A03` | `HUB-PROFILE-01` | 我的家庭页面可显示动态概览和分组入口 | 设备测试 |
@@ -49,6 +51,8 @@ com.lwangpan.liora.familyhub.FamilyHubRepositoryTest
 | `HUB-A07` | `HUB-GROWTH-COVER-01` | 成长首图显示，缺图时稳定回退默认封面 | 设备测试 |
 | `HUB-A08` | `HUB-BACKUP-01` | 系统文件选择器可导出单文件备份 | 设备测试 |
 | `HUB-A09` | `HUB-RESTORE-02` | 导入后立即刷新且重启应用仍保留 | 设备测试 |
+| `HUB-A10` | `HUB-REMINDER-01` | 真机调度通知并可从通知进入任务详情 | 设备测试 |
+| `HUB-A11` | `HUB-CALENDAR-01` | 系统日历编辑页收到正确的预填内容 | 设备测试 |
 
 ## Not Tested In This Version
 

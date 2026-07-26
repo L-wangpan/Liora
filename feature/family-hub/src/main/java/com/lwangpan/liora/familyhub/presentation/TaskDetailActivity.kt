@@ -1,6 +1,7 @@
 package com.lwangpan.liora.familyhub.presentation
 
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
@@ -13,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.CheckBox
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -30,6 +32,9 @@ import com.lwangpan.liora.familyhub.domain.GrowthRecordType
 import com.lwangpan.liora.familyhub.domain.TaskAttachment
 import com.lwangpan.liora.familyhub.domain.TaskAttachmentType
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import com.lwangpan.liora.familyhub.system.TaskCalendarIntentFactory
 import java.time.format.DateTimeFormatter
 
 class TaskDetailActivity : ComponentActivity() {
@@ -41,6 +46,7 @@ class TaskDetailActivity : ComponentActivity() {
     private val tagCatalog = linkedSetOf<String>()
     private var isGrowthEditor = false
     private var growthType = GrowthRecordType.MILESTONE
+    private var reminderTime = LocalTime.of(9, 0)
 
     private val mediaPicker = registerForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia(MAX_MEDIA_ATTACHMENTS),
@@ -88,6 +94,9 @@ class TaskDetailActivity : ComponentActivity() {
         selectedDate = intent.getStringExtra(EXTRA_DUE_DATE)
             ?.let(LocalDate::parse)
             ?: LocalDate.now()
+        intent.getStringExtra(EXTRA_REMINDER_AT)?.let(LocalDateTime::parse)?.also {
+            reminderTime = it.toLocalTime()
+        }
         attachments += decodeAttachments(intent)
         if (!isGrowthEditor) {
             selectedTags += intent.getStringArrayListExtra(EXTRA_TAGS).orEmpty()
@@ -114,6 +123,14 @@ class TaskDetailActivity : ComponentActivity() {
             )
         }
         findViewById<View>(R.id.task_detail_add_tag).setOnClickListener { showAddTagDialog() }
+        findViewById<CheckBox>(R.id.task_detail_reminder_enabled).apply {
+            isChecked = intent.hasExtra(EXTRA_REMINDER_AT)
+            setOnCheckedChangeListener { _, _ -> renderReminder() }
+        }
+        findViewById<View>(R.id.task_detail_reminder_time).setOnClickListener {
+            if (editing && findViewById<CheckBox>(R.id.task_detail_reminder_enabled).isChecked) showTimePicker()
+        }
+        findViewById<View>(R.id.task_detail_add_calendar).setOnClickListener { openCalendarEditor() }
         findViewById<View>(R.id.task_detail_primary_action).setOnClickListener {
             if (editing) save() else {
                 editing = true
@@ -127,6 +144,7 @@ class TaskDetailActivity : ComponentActivity() {
         renderMode()
         renderAttachments()
         renderTags()
+        renderReminder()
     }
 
     private fun renderMode() {
@@ -138,6 +156,9 @@ class TaskDetailActivity : ComponentActivity() {
             if (editing) View.VISIBLE else View.GONE
         findViewById<View>(R.id.task_detail_add_tag).visibility =
             if (editing && !isGrowthEditor) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.task_detail_reminder_section).visibility =
+            if (isGrowthEditor) View.GONE else View.VISIBLE
+        findViewById<CheckBox>(R.id.task_detail_reminder_enabled).isEnabled = editing
         findViewById<TextView>(R.id.task_detail_page_title).setText(
             when {
                 isGrowthEditor && taskId == null -> R.string.hub_growth_create_title
@@ -157,6 +178,7 @@ class TaskDetailActivity : ComponentActivity() {
         )
         renderAttachments()
         renderTags()
+        renderReminder()
     }
 
     private fun renderTags() {
@@ -229,11 +251,58 @@ class TaskDetailActivity : ComponentActivity() {
             { _, year, month, day ->
                 selectedDate = LocalDate.of(year, month + 1, day)
                 renderDate()
+                renderReminder()
             },
             selectedDate.year,
             selectedDate.monthValue - 1,
             selectedDate.dayOfMonth,
         ).show()
+    }
+
+    private fun showTimePicker() {
+        TimePickerDialog(
+            this,
+            { _, hour, minute ->
+                reminderTime = LocalTime.of(hour, minute)
+                renderReminder()
+            },
+            reminderTime.hour,
+            reminderTime.minute,
+            true,
+        ).show()
+    }
+
+    private fun renderReminder() {
+        if (isGrowthEditor) return
+        val enabled = findViewById<CheckBox>(R.id.task_detail_reminder_enabled).isChecked
+        findViewById<TextView>(R.id.task_detail_reminder_time).apply {
+            isEnabled = editing && enabled
+            alpha = if (enabled) 1f else 0.55f
+            text = if (enabled) getString(
+                R.string.hub_task_reminder_format,
+                selectedDate.format(DATE_FORMATTER),
+                reminderTime.format(TIME_FORMATTER),
+            ) else getString(R.string.hub_task_reminder_off)
+        }
+    }
+
+    private fun openCalendarEditor() {
+        val title = findViewById<EditText>(R.id.task_detail_title_input).text.toString().trim()
+        if (title.isEmpty()) {
+            findViewById<EditText>(R.id.task_detail_title_input).error = getString(R.string.hub_task_title_required)
+            return
+        }
+        val reminderEnabled = findViewById<CheckBox>(R.id.task_detail_reminder_enabled).isChecked
+        val intent = TaskCalendarIntentFactory.create(FamilyTask(
+            id = taskId.orEmpty(),
+            title = title,
+            dueDate = selectedDate,
+            details = findViewById<EditText>(R.id.task_detail_details_input).text.toString(),
+            reminderAt = if (reminderEnabled) LocalDateTime.of(selectedDate, reminderTime) else null,
+        ))
+        runCatching { startActivity(intent) }.onFailure {
+            Toast.makeText(this, R.string.hub_task_calendar_unavailable, Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun renderAttachments() {
@@ -331,6 +400,9 @@ class TaskDetailActivity : ComponentActivity() {
                 ArrayList(attachments.map { it.type.name }),
             )
             putStringArrayListExtra(EXTRA_TAGS, ArrayList(selectedTags))
+            if (!isGrowthEditor && findViewById<CheckBox>(R.id.task_detail_reminder_enabled).isChecked) {
+                putExtra(EXTRA_REMINDER_AT, LocalDateTime.of(selectedDate, reminderTime).toString())
+            }
             putExtra(EXTRA_EDITOR_KIND, if (isGrowthEditor) EDITOR_KIND_GROWTH else EDITOR_KIND_TASK)
             if (isGrowthEditor) putExtra(EXTRA_GROWTH_TYPE, growthType.name)
         })
@@ -351,10 +423,12 @@ class TaskDetailActivity : ComponentActivity() {
         const val EXTRA_AVAILABLE_TAGS = "task.available_tags"
         const val EXTRA_EDITOR_KIND = "editor.kind"
         const val EXTRA_GROWTH_TYPE = "growth.type"
+        const val EXTRA_REMINDER_AT = "task.reminder_at"
         const val EDITOR_KIND_TASK = "task"
         const val EDITOR_KIND_GROWTH = "growth"
 
         private val DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy年M月d日")
+        private val TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm")
         private const val MAX_MEDIA_ATTACHMENTS = 20
         fun intent(context: Context, task: FamilyTask? = null, startEditing: Boolean = false, availableTags: List<String> = emptyList()): Intent =
             Intent(context, TaskDetailActivity::class.java).apply {
@@ -372,6 +446,7 @@ class TaskDetailActivity : ComponentActivity() {
                         ArrayList(it.attachments.map { attachment -> attachment.type.name }),
                     )
                     putStringArrayListExtra(EXTRA_TAGS, ArrayList(it.tags))
+                    it.reminderAt?.let { reminder -> putExtra(EXTRA_REMINDER_AT, reminder.toString()) }
                 }
                 putStringArrayListExtra(EXTRA_AVAILABLE_TAGS, ArrayList(availableTags))
                 putExtra(EXTRA_START_EDITING, startEditing)

@@ -2,6 +2,7 @@ package com.lwangpan.liora.familyhub.domain
 
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.temporal.TemporalAdjusters
 
 object FamilyHubRules {
@@ -20,6 +21,9 @@ object FamilyHubRules {
             },
             taskTags = normalizedTags(local.taskTags + imported.taskTags + imported.tasks.flatMap { it.tags }),
         )
+
+    fun futureReminderTasks(tasks: List<FamilyTask>, now: LocalDateTime): List<FamilyTask> =
+        tasks.filter { it.reminderAt?.isAfter(now) == true }
 
     fun sortedTasks(tasks: List<FamilyTask>, today: LocalDate): List<FamilyTask> =
         tasks.sortedWith(
