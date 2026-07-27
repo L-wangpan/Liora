@@ -6208,3 +6208,278 @@ class CiTransitionTest(unittest.TestCase):
         positions = [content.index(command) for command in expected_commands]
         self.assertEqual(sorted(positions), positions)
         self.assertIn('[[ "$BASE_SHA" == "0000000000000000000000000000000000000000" ]]', content)
+
+
+class ControlPlaneHardeningTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary_directory.cleanup)
+        self.root = Path(self.temporary_directory.name)
+        self.repo = TemporaryGitRepository(self.root)
+
+    # --- helpers -------------------------------------------------------
+    def _bundle_manifest(
+        self,
+        *,
+        feature_id: str = "harden-v1",
+        status: str = "INTENT",
+        previous_status=None,
+        role: str = "plan-integrator",
+        revision: int = 1,
+        contract_version: int = 1,
+        implementers=None,
+        implementation_commit=None,
+        base_commit: str = "1" * 40,
+    ) -> dict:
+        value = strict_manifest()
+        value["featureId"] = feature_id
+        value["displayName"] = feature_id
+        value["revision"] = revision
+        value["status"] = status
+        value["previousStatus"] = previous_status
+        value["currentRole"] = role
+        value.pop("currentRoleDisplayName", None)
+        value["artifacts"]["plan"] = f"docs/harness/features/{feature_id}/plan.md"
+        value["provenance"] = {
+            "baseCommit": base_commit,
+            "implementationCommit": implementation_commit,
+        }
+        value["control"]["contractVersion"] = contract_version
+        value["control"]["implementers"] = implementers or ["implementer-a"]
+        return value
+
+    def _write_manifest(self, manifest: dict) -> None:
+        feature_id = manifest["featureId"]
+        bundle = self.root / "docs" / "harness" / "features" / feature_id
+        (bundle / "evidence").mkdir(parents=True, exist_ok=True)
+        (bundle / "plan.md").write_text(valid_plan_text(), encoding="utf-8")
+        (bundle / "manifest.json").write_text(
+            json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+        )
+
+    def _commit_manifest(self, manifest: dict, message: str = "manifest") -> str:
+        feature_id = manifest["featureId"]
+        prefix = f"docs/harness/features/{feature_id}"
+        return self.repo.commit(
+            {
+                f"{prefix}/plan.md": valid_plan_text(),
+                f"{prefix}/manifest.json": json.dumps(manifest, indent=2) + "\n",
+            },
+            message,
+        )
+
+    def _commit_as(
+        self, changes: dict[str, str | None], author_email: str, message: str
+    ) -> str:
+        for relative, content in changes.items():
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+        self.repo.run("add", "-A")
+        self.repo.run(
+            "-c",
+            f"user.email={author_email}",
+            "-c",
+            "user.name=Author",
+            "commit",
+            "-qm",
+            message,
+        )
+        return self.repo.run("rev-parse", "HEAD")
+
+    # --- Fix 2: contractVersion 2 shape --------------------------------
+    def test_contract_version_two_is_strict(self):
+        manifest = self._bundle_manifest(contract_version=2)
+        self.assertEqual(
+            harness_control.EnforcementMode.STRICT,
+            harness_control.enforcement_mode(manifest),
+        )
+
+    def test_unknown_contract_version_is_rejected(self):
+        manifest = self._bundle_manifest(contract_version=3)
+        with self.assertRaises(harness_control.ControlError):
+            harness_control.enforcement_mode(manifest)
+
+    def test_allow_self_review_valid_on_v2(self):
+        manifest = self._bundle_manifest(contract_version=2)
+        manifest["control"]["allowSelfReview"] = {"reason": "single git identity"}
+        harness_control.validate_manifest_shape(manifest)
+
+    def test_allow_self_review_reason_must_be_non_empty(self):
+        manifest = self._bundle_manifest(contract_version=2)
+        manifest["control"]["allowSelfReview"] = {"reason": ""}
+        with self.assertRaises(harness_control.ControlError):
+            harness_control.validate_manifest_shape(manifest)
+
+    def test_allow_self_review_forbidden_on_v1(self):
+        manifest = self._bundle_manifest(contract_version=1)
+        manifest["control"]["allowSelfReview"] = {"reason": "x"}
+        with self.assertRaises(harness_control.ControlError):
+            harness_control.validate_manifest_shape(manifest)
+
+    # --- Fix 1: changed_strict_features & verify-changed ---------------
+    def test_changed_strict_features_returns_touched_implemented_feature(self):
+        base = self.repo.commit({"seed.txt": "seed"}, "seed")
+        manifest = self._bundle_manifest(
+            feature_id="impl-v1",
+            status="VERIFIED",
+            previous_status="IMPLEMENTED",
+            role="review",
+            implementation_commit="2" * 40,
+        )
+        head = self._commit_manifest(manifest, "add implemented feature")
+        self.assertEqual(
+            ["impl-v1"],
+            harness_control.changed_strict_features(self.root, base, head),
+        )
+
+    def test_changed_strict_features_skips_planning_state(self):
+        base = self.repo.commit({"seed.txt": "seed"}, "seed")
+        manifest = self._bundle_manifest(
+            feature_id="plan-v1", status="TEST_READY", previous_status="SPEC_READY",
+            role="harness-maintainer",
+        )
+        head = self._commit_manifest(manifest, "add planning feature")
+        self.assertEqual(
+            [], harness_control.changed_strict_features(self.root, base, head)
+        )
+
+    def test_verify_changed_nonzero_when_a_feature_fails(self):
+        failed = harness_control.VerifyResult("FAILED", None, None, [])
+        with mock.patch.object(
+            harness_control, "changed_strict_features", return_value=["impl-v1"]
+        ), mock.patch.object(
+            harness_control, "run_verify", return_value=failed
+        ):
+            exit_code = harness_control.verify_changed(
+                self.root, "1" * 40, "2" * 40
+            )
+        self.assertNotEqual(0, exit_code)
+
+    def test_verify_changed_zero_when_all_pass(self):
+        passed = harness_control.VerifyResult("PASSED", None, None, [])
+        with mock.patch.object(
+            harness_control, "changed_strict_features", return_value=["impl-v1"]
+        ), mock.patch.object(
+            harness_control, "run_verify", return_value=passed
+        ):
+            exit_code = harness_control.verify_changed(
+                self.root, "1" * 40, "2" * 40
+            )
+        self.assertEqual(0, exit_code)
+
+    # --- Fix 2: git identity binding -----------------------------------
+    def test_git_commit_authors_collects_range_authors(self):
+        base = self.repo.commit({"seed.txt": "seed"}, "seed")
+        self._commit_as({"a.txt": "a"}, "alice@example.com", "a")
+        head = self._commit_as({"b.txt": "b"}, "bob@example.com", "b")
+        self.assertEqual(
+            {"alice@example.com", "bob@example.com"},
+            harness_control._git_commit_authors(self.root, base, head),
+        )
+
+    def _review_metadata(self, *, reviewer_id: str, report_path: str, implementers):
+        return {
+            "schemaVersion": 1,
+            "kind": "review",
+            "reviewId": "review-1",
+            "verdict": "APPROVED",
+            "reviewerId": reviewer_id,
+            "reportPath": report_path,
+            "implementationParticipants": implementers,
+        }
+
+    def _v2_repo_with_review(self, *, reviewer_email: str, implementers):
+        base = self.repo.commit({"seed.txt": "seed"}, "seed")
+        implementation = self._commit_as(
+            {"app/src/main/Feature.kt": "impl"}, "alice@example.com", "impl"
+        )
+        report = "docs/harness/features/harden-v1/evidence/reviews/review-1.md"
+        self._commit_as({report: "# Review\n"}, reviewer_email, "review")
+        manifest = self._bundle_manifest(
+            feature_id="harden-v1",
+            status="APPROVED",
+            previous_status="VERIFIED",
+            role="workflow-coordinator",
+            contract_version=2,
+            implementers=implementers,
+            implementation_commit=implementation,
+            base_commit=base,
+        )
+        review = self._review_metadata(
+            reviewer_id=reviewer_email, report_path=report, implementers=implementers
+        )
+        return manifest, review
+
+    def test_review_identity_rejects_underreported_implementers(self):
+        manifest, review = self._v2_repo_with_review(
+            reviewer_email="carol@example.com", implementers=["carol@example.com"]
+        )
+        with self.assertRaises(harness_control.ControlError):
+            harness_control._validate_review_git_identity(self.root, manifest, review)
+
+    def test_review_identity_rejects_wrong_review_author(self):
+        manifest, review = self._v2_repo_with_review(
+            reviewer_email="carol@example.com",
+            implementers=["alice@example.com", "carol@example.com"],
+        )
+        review["reviewerId"] = "mallory@example.com"
+        review["implementationParticipants"] = manifest["control"]["implementers"]
+        with self.assertRaises(harness_control.ControlError):
+            harness_control._validate_review_git_identity(self.root, manifest, review)
+
+    def test_review_identity_blocks_self_review_without_exception(self):
+        # reviewer authored implementation and review
+        base = self.repo.commit({"seed.txt": "seed"}, "seed")
+        implementation = self._commit_as(
+            {"app/src/main/Feature.kt": "impl"}, "alice@example.com", "impl"
+        )
+        report = "docs/harness/features/harden-v1/evidence/reviews/review-1.md"
+        self._commit_as({report: "# Review\n"}, "alice@example.com", "review")
+        manifest = self._bundle_manifest(
+            feature_id="harden-v1", status="APPROVED", previous_status="VERIFIED",
+            role="workflow-coordinator", contract_version=2,
+            implementers=["alice@example.com"], implementation_commit=implementation,
+            base_commit=base,
+        )
+        review = self._review_metadata(
+            reviewer_id="alice@example.com", report_path=report,
+            implementers=["alice@example.com"],
+        )
+        with self.assertRaises(harness_control.ControlError):
+            harness_control._validate_review_git_identity(self.root, manifest, review)
+        manifest["control"]["allowSelfReview"] = {"reason": "solo maintainer"}
+        harness_control._validate_review_git_identity(self.root, manifest, review)
+
+    # --- Fix 3: chained transitions in ci-validate ---------------------
+    def test_ci_range_allows_multi_edge_transition_chain(self):
+        intent = self._bundle_manifest(
+            feature_id="chain-v1", status="INTENT", previous_status=None,
+            role="plan-integrator",
+        )
+        base = self._commit_manifest(intent, "intent")
+        request = self._bundle_manifest(
+            feature_id="chain-v1", status="REQUEST_READY", previous_status="INTENT",
+            role="plan-integrator",
+        )
+        self._commit_manifest(request, "request ready")
+        spec = self._bundle_manifest(
+            feature_id="chain-v1", status="SPEC_READY", previous_status="REQUEST_READY",
+            role="test-designer",
+        )
+        head = self._commit_manifest(spec, "spec ready")
+        harness_control.validate_ci_range(self.root, base, head)
+
+    def test_ci_range_rejects_illegal_edge_in_chain(self):
+        intent = self._bundle_manifest(
+            feature_id="chain-v1", status="INTENT", previous_status=None,
+            role="plan-integrator",
+        )
+        base = self._commit_manifest(intent, "intent")
+        illegal = self._bundle_manifest(
+            feature_id="chain-v1", status="DONE", previous_status="APPROVED",
+            role="workflow-coordinator",
+        )
+        head = self._commit_manifest(illegal, "illegal jump")
+        with self.assertRaises(harness_control.ControlError):
+            harness_control.validate_ci_range(self.root, base, head)
