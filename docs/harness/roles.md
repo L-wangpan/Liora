@@ -48,6 +48,10 @@ docs/harness/features/<feature>.json                # schema v1/v2
 Coordinator 是 Manifest 控制面的唯一写者。它不决定产品内容，不写实现，不代替独立
 Review，也不得静默降低 P1/P2 Finding。
 
+`Root` 描述编排关系：Root Coordinator 维护唯一控制面并按 Wave 调度 Worker；它不代表
+现实身份认证，也不把 Coordinator 权限传递给被编排 Worker。Worker 仍只能写
+`Role Permission ∩ Task Scope`。
+
 ## Product Planner Agent
 
 Stable Role ID: `product-planner`
@@ -115,20 +119,32 @@ Stable Role ID: `harness-maintainer`
 用于 Harness 协议、模板、校验器和运行脚本变更。允许写入：
 
 ```text
+.github/workflows/harness.yml
 AGENTS.md
 HARNESS.md
-docs/harness/**
+docs/harness/**                                      # 不含 Feature Bundle 与 Gate Evidence
 scripts/harness.sh
+scripts/harness_control.py
 scripts/harness_scheduler.py
 scripts/screenshot_validator.py
 scripts/tests/**
 ```
 
-实际写入仍必须收敛到 Task Scope。Harness 治理变化必须使用 `FULL`：schema v3 先有覆盖
+其中 `.github/workflows/harness.yml` 与 `scripts/harness_control.py` 是精确实现 Scope，不授予
+其他 workflow 或任意 Python 脚本写权限。实际写入仍必须收敛到 Task Scope。Harness 治理
+变化必须使用 `FULL`：schema v3 先有覆盖
 规格、架构和测试设计的 Feature Plan 与 RED 证据；历史 schema v1/v2 保持 Feature Spec、
 Architecture Note、Test Plan 和 RED 证据。不得顺带修改 Android 产品源码，也不得写入
-`docs/harness/features/**`；
-Feature Manifest 控制面始终由 Workflow Coordinator 单写。
+`docs/harness/features/**`、`docs/harness/runs/**`、`docs/harness/reviews/**` 或
+`docs/harness/screenshots/**`。Feature Manifest 控制面始终由 Workflow Coordinator 单写；
+Gate Evidence 始终由 Harness Runner / Review Agent 写。
+
+CI 对 Harness Maintainer 治理路径执行 Git Base→Head 校验。治理 Diff 必须由同一范围内发生
+变化且已经完成的 strict `FULL` Feature 所有：该 Feature 的 `control.writeScopes` 覆盖每个
+治理路径，并绑定当前 Revision 的 RED、通过的 Verify 和已批准的独立 Review Evidence。
+新增 Feature 必须 strict；删除或重命名 Bundle Manifest 直接失败。CI 从两个 Commit 快照
+读取 Manifest 及其引用的 Evidence，不以工作区最终文件或自报的 `previousStatus` 代替历史；
+已存在的 Run、Review 与 Screenshot Evidence 保持 append-only，修改、删除或重命名均失败。
 
 ## Standards Curator Agent
 
@@ -200,6 +216,7 @@ Stable Role ID: `harness-runner`
 docs/harness/runs/<feature>.<run-id>.run.md
 docs/harness/screenshots/<feature>/<run-id>/**
 docs/harness/features/<feature>/evidence/runs/<run-id>.md
+docs/harness/features/<feature>/evidence/runs/<run-id>.meta.json
 docs/harness/features/<feature>/evidence/screenshots/<run-id>/**
 ```
 
@@ -217,12 +234,18 @@ Stable Role ID: `review`
 ```text
 docs/harness/reviews/<feature>.<review-id>.review.md
 docs/harness/features/<feature>/evidence/reviews/<review-id>.md
+docs/harness/features/<feature>/evidence/reviews/<review-id>.meta.json
 ```
 
 只审查 Manifest 指向的 Integration Commit 和产物，不直接重写实现。Review Agent 必须
 独立于实现参与者，并使用 `docs/harness/review-checklist.md`。多 Reviewer 可并行检查无
 冲突主题，由独立 Review 汇总者机械合并；P1/P2 不得降级或遗漏。
 UI Feature 必须实际查看 Scenario 图片；自动边界检查不能替代视觉 Review。
+
+Run Markdown 与 Run Sidecar 只能由 Harness Runner 写；Review Markdown 与 Review Sidecar
+只能由 Review Agent 写。Harness Maintainer 可以维护模板和校验实现，但不能代写 Feature
+Evidence。Reviewer ID 与实现参与者列表的分离可被机械检查，现实身份是否真实独立仍是
+Review Agent 的 attestation。
 
 ## Knowledge Curator Agent
 

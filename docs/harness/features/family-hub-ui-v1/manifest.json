@@ -3,20 +3,23 @@
   "featureId": "family-hub-ui-v1",
   "displayName": "Family Hub UI v1",
   "revision": 10,
-  "status": "VERIFIED",
-  "previousStatus": "IMPLEMENTED",
-  "currentRole": "review",
-  "currentRoleDisplayName": "Review Agent",
+  "status": "BLOCKED",
+  "previousStatus": "VERIFIED",
+  "currentRole": "workflow-coordinator",
+  "currentRoleDisplayName": "Workflow Coordinator Agent",
   "artifacts": {
     "plan": "docs/harness/features/family-hub-ui-v1/plan.md",
-    "latestRun": "docs/harness/features/family-hub-ui-v1/evidence/runs/family-hub-ui-v1.20260726T-reminder-calendar.run.md",
+    "latestRun": null,
     "latestReview": null
   },
   "provenance": {
-    "baseCommit": "5b75b43",
+    "baseCommit": "5b75b43813b230984a679ef052a79b51eb2a408e",
     "implementationCommit": "14390d281bc3bd0006c0a593ddd96c36835a7bf8"
   },
   "verification": {
+    "uiChange": true,
+    "screenshotPlan": null,
+    "screenshotRunId": null,
     "requiredHarnessTasks": [
       "unit",
       "build"
@@ -26,7 +29,33 @@
       "com.lwangpan.liora.familyhub.FamilyHubRepositoryTest"
     ]
   },
-  "blockers": [],
+  "control": {
+    "contractVersion": 1,
+    "writeScopes": [
+      "docs/harness/architecture/family-hub-ui-v1.arch.md",
+      "docs/harness/features/family-hub-ui-v1/**",
+      "docs/harness/requests/family-hub-ui-v1.md",
+      "docs/harness/screenshots/family-hub-ui-v1-task-reminder.png",
+      "docs/harness/specs/family-hub-ui-v1.spec.md",
+      "docs/harness/test-plans/family-hub-ui-v1.test.md",
+      "feature/family-hub/**",
+      "gradle/libs.versions.toml"
+    ],
+    "reviewRequired": true,
+    "implementers": [
+      "maktub"
+    ],
+    "evidence": {
+      "red": null,
+      "verify": null,
+      "review": null
+    }
+  },
+  "blockers": [
+    "MISSING_SCREENSHOT_BINDING: Revision 10 缺少 schema v3 Screenshot Plan 与绑定当前 Implementation Commit 的截图证据；现有图片仅作为 legacy-unbound 历史材料保留。",
+    "现有 legacy Run Report 的 Markdown Human Run ID 为 20260726T-reminder-calendar，与文件 stem 机械推导出的 family-hub-ui-v1.20260726T-reminder-calendar.run 冲突，无法可信绑定为 strict Verify Evidence；报告原文保持不变且不被 Manifest 引用。",
+    "Revision 10 缺少绑定 14390d281bc3bd0006c0a593ddd96c36835a7bf8 的独立最终 Review Evidence。"
+  ],
   "execution": null,
   "workflowProfile": "FULL"
 }

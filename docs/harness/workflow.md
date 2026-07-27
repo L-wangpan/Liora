@@ -84,13 +84,33 @@ BLOCKED       -- 阻塞解除 ----------> previousStatus
 1. 每个 Feature 只有一个 Manifest；schema v3 位于
    `docs/harness/features/<feature>/manifest.json`，schema v1/v2 可继续使用平铺路径。
 2. 只有 Root Workflow Coordinator 可以修改 Feature `status`、`previousStatus`、
-   `currentRole`、`revision`、产物引用与 Task 状态。
+   `currentRole`、`revision`、产物引用、`control` 与 Task 状态。Root 表示 Agent 编排树的
+   控制面根节点；被编排的 Worker 仍严格受自身 Role 与 Task Scope 约束。
 3. Coordinator 只能在当前 Profile 的退出 Gate 满足后推进状态。
 4. 内容作者不得把自己的工作标记为通过，也不得裁决最终 Review。
 5. 上游语义变化会使下游产物失效；必须回退状态并增加 `revision`。
 6. RED、验证和审查必须绑定 Feature Revision 与 Git Commit。
 7. 历史 Manifest v1 保持 `FULL + legacy sequential`；v2/v3 可以声明 Profile 或
    Execution DAG。
+
+strict Feature 使用下列稳定入口。`validate-feature` 只校验；`transition` 和 `complete` 先在
+内存中验证 source→target，再原子替换 Manifest；期望源状态和 Revision 防止陈旧写入。
+
+```bash
+scripts/harness.sh validate-feature <feature> [--phase protocol|verify|review|complete]
+scripts/harness.sh transition <feature> <target> --expected-status <status> --expected-revision <revision> --role <role> [--evidence <sidecar>] [--dry-run]
+scripts/harness.sh complete <feature> --expected-status <status> --expected-revision <revision> [--dry-run]
+scripts/harness.sh doctor
+```
+
+`doctor` 是只读诊断。`scripts/harness.sh ci-validate <base-commit> <head-commit>` 当前只预留
+Control CLI 路由；Range Validator 不存在时必须非零退出，因此在 CI Range Validator 与
+Workflow 接入前不构成 Base→Head 验证。所有 Shell 入口都从脚本物理路径定位仓库根，
+不依赖调用者 CWD。
+
+Validator 能机械检查已声明的 Profile 转换是否合法、Revision 是否增加、旧 Evidence 是否
+清空；它不能从 Diff 语义自动证明“本次变化是否本应升级 Profile”。触发条件判断必须由
+规划者声明，并由独立 Review 复核。
 
 ## Task Execution DAG
 

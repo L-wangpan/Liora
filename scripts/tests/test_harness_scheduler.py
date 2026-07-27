@@ -162,6 +162,16 @@ class ValidationTest(unittest.TestCase):
 
     def test_rejects_unsafe_and_unordered_conflicting_scopes(self):
         self.assert_invalid(manifest([task("x", readScopes=["../app"])]), "unsafe scope")
+        for scope in (
+            "scripts//harness_control.py",
+            "scripts/./harness_control.py",
+            "scripts/harness_control.py/",
+        ):
+            with self.subTest(scope=scope):
+                self.assert_invalid(
+                    manifest([task("x", readScopes=[scope])]),
+                    "unsafe scope",
+                )
         self.assert_invalid(
             manifest(
                 [
@@ -209,6 +219,51 @@ class ValidationTest(unittest.TestCase):
         self.assert_invalid(
             manifest([task("x", status="SUCCEEDED", output={"summary": "done"})]),
             "output.changedPaths",
+        )
+
+    def test_changed_terminal_task_requires_full_commit_pair(self):
+        changed = output("changed", changedPaths=["scripts/tests/example.py"])
+        self.assert_invalid(
+            manifest([task("x", status="SUCCEEDED", output=changed)]),
+            "output.baseCommit",
+        )
+        for field, value in (("baseCommit", "abc123"), ("commit", None)):
+            with self.subTest(field=field, value=value):
+                invalid = output(
+                    "changed",
+                    changedPaths=["scripts/tests/example.py"],
+                    baseCommit="1" * 40,
+                    commit="2" * 40,
+                )
+                invalid[field] = value
+                self.assert_invalid(
+                    manifest([task("x", status="SUCCEEDED", output=invalid)]),
+                    f"output.{field}",
+                )
+
+        self.assert_invalid(
+            manifest(
+                [
+                    task(
+                        "x",
+                        status="SUCCEEDED",
+                        output=output(baseCommit=None),
+                    )
+                ]
+            ),
+            "output.baseCommit",
+        )
+
+    def test_read_only_terminal_task_cannot_claim_changed_paths(self):
+        changed = output(
+            "changed",
+            changedPaths=["scripts/tests/example.py"],
+            baseCommit="1" * 40,
+            commit="2" * 40,
+        )
+        self.assert_invalid(
+            manifest([task("x", status="SUCCEEDED", output=changed)]),
+            "read-only task.*changedPaths must be empty",
         )
 
     def test_legacy_approval_fields_are_ignored(self):
@@ -354,6 +409,41 @@ class ValidationTest(unittest.TestCase):
                     ),
                     "outside role permission",
                 )
+
+        for maintainer_path in (
+            ".github/workflows/harness.yml",
+            "scripts/harness_control.py",
+        ):
+            with self.subTest(maintainer_path=maintainer_path):
+                scheduler.validate_manifest(
+                    manifest(
+                        [
+                            task(
+                                "maintainer",
+                                role="harness-maintainer",
+                                writeScopes=[maintainer_path],
+                            )
+                        ]
+                    )
+                )
+        for evidence_path in (
+            "docs/harness/runs/scheduler-test-v1.run.md",
+            "docs/harness/reviews/scheduler-test-v1.review.md",
+            "docs/harness/screenshots/scheduler-test-v1/run-1/**",
+        ):
+            with self.subTest(evidence_path=evidence_path):
+                self.assert_invalid(
+                    manifest(
+                        [
+                            task(
+                                "maintainer",
+                                role="harness-maintainer",
+                                writeScopes=[evidence_path],
+                            )
+                        ]
+                    ),
+                    "outside role permission",
+                )
         fast = manifest(
             [
                 task(
@@ -388,6 +478,77 @@ class ValidationTest(unittest.TestCase):
             ),
             "outside role permission",
         )
+
+    def test_noncanonical_scope_aliases_fail_before_role_boundaries(self):
+        schema2_cases = (
+            ("change-executor", "scripts//harness_control.py"),
+            ("change-executor", "scripts/./harness_control.py"),
+            (
+                "harness-maintainer",
+                "docs/harness/./features/scheduler-test-v1.json",
+            ),
+            (
+                "harness-maintainer",
+                "docs/harness//runs/scheduler-test-v1.run.md",
+            ),
+            (
+                "workflow-coordinator",
+                "docs/harness/features/./scheduler-test-v1.json",
+            ),
+            (
+                "harness-runner",
+                "docs/harness/runs/./scheduler-test-v1.run.md",
+            ),
+            (
+                "review",
+                "docs/harness/reviews//scheduler-test-v1.review.md",
+            ),
+        )
+        for role, scope in schema2_cases:
+            with self.subTest(schema=2, role=role, scope=scope):
+                self.assert_invalid(
+                    manifest([task("alias", role=role, writeScopes=[scope])]),
+                    "unsafe scope",
+                )
+
+        schema3_cases = (
+            (
+                "workflow-coordinator",
+                "docs/harness/features/bundle-v1/./manifest.json",
+            ),
+            (
+                "harness-maintainer",
+                "docs/harness/./features/bundle-v1/manifest.json",
+            ),
+            (
+                "harness-maintainer",
+                "docs/harness/features/bundle-v1/evidence//runs/run-1.meta.json",
+            ),
+            (
+                "harness-runner",
+                "docs/harness/features/bundle-v1/evidence/runs/./run-1.meta.json",
+            ),
+            (
+                "review",
+                "docs/harness/features/bundle-v1/evidence/reviews//review-1.meta.json",
+            ),
+        )
+        manifest_path = Path("docs/harness/features/bundle-v1/manifest.json")
+        for role, scope in schema3_cases:
+            value = manifest([task("alias", role=role, writeScopes=[scope])])
+            value.update(
+                schemaVersion=3,
+                featureId="bundle-v1",
+                artifacts={
+                    "plan": "docs/harness/features/bundle-v1/plan.md",
+                    "latestRun": None,
+                    "latestReview": None,
+                },
+            )
+            with self.subTest(schema=3, role=role, scope=scope), self.assertRaisesRegex(
+                scheduler.HarnessError, "unsafe scope"
+            ):
+                scheduler.validate_manifest(value, manifest_path)
 
     def test_profile_artifact_requirements(self):
         self.assertEqual(
@@ -548,7 +709,15 @@ class ValidationTest(unittest.TestCase):
 
         for role, scope in (
             ("harness-runner", "docs/harness/features/bundle-v1/evidence/runs/run-1.md"),
+            (
+                "harness-runner",
+                "docs/harness/features/bundle-v1/evidence/runs/run-1.meta.json",
+            ),
             ("review", "docs/harness/features/bundle-v1/evidence/reviews/review-1.md"),
+            (
+                "review",
+                "docs/harness/features/bundle-v1/evidence/reviews/review-1.meta.json",
+            ),
             (
                 "harness-runner",
                 "docs/harness/features/bundle-v1/evidence/screenshots/run-1/**",

@@ -36,3 +36,28 @@ APPROVED / CHANGES_REQUIRED
 ## Required Transition
 
 填写 `APPROVED`，或者需要退回的准确状态。
+
+## Metadata Sidecar
+
+在同目录创建同 Stem 的 `<review-id>.meta.json`。Manifest `control.evidence.review` 引用
+Sidecar，`artifacts.latestReview` 引用下面 `reportPath` 对应的 Markdown；不得覆盖已有 ID。
+
+```json
+{
+  "schemaVersion": 1,
+  "kind": "review",
+  "featureId": "<feature>",
+  "revision": 1,
+  "reviewId": "<review-id>",
+  "verdict": "APPROVED | CHANGES_REQUIRED",
+  "reviewerId": "<reviewer-id>",
+  "reviewedCommit": "<full-40-character-commit>",
+  "implementationParticipants": [
+    "<implementer-id>"
+  ],
+  "reportPath": "docs/harness/features/<feature>/evidence/reviews/<review-id>.md"
+}
+```
+
+Review Agent 必须与声明的全部实现参与者独立，并且是 Review Markdown 与 Sidecar 的唯一
+作者。Validator 校验声明一致性；外部身份真实性仍由 Reviewer attestation 承担。

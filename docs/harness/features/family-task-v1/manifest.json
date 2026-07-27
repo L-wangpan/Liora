@@ -13,10 +13,13 @@
     "latestReview": null
   },
   "provenance": {
-    "baseCommit": null,
+    "baseCommit": "95c3f4e6422d38f6a8fbfff33dc4e078552b1bc7",
     "implementationCommit": null
   },
   "verification": {
+    "uiChange": false,
+    "screenshotPlan": null,
+    "screenshotRunId": null,
     "requiredHarnessTasks": [
       "unit",
       "build"
@@ -25,9 +28,25 @@
       "com.lwangpan.liora.familytask.FamilyTaskTest"
     ]
   },
-  "blockers": [
-    "进入 RED_CONFIRMED 前需要先创建 Git 初始基线。"
-  ],
+  "control": {
+    "contractVersion": 1,
+    "writeScopes": [
+      "app/build.gradle.kts",
+      "app/src/main/java/com/lwangpan/liora/familytask/**",
+      "app/src/test/java/com/lwangpan/liora/familytask/**",
+      "docs/harness/features/family-task-v1/**"
+    ],
+    "reviewRequired": true,
+    "implementers": [
+      "maktub"
+    ],
+    "evidence": {
+      "red": null,
+      "verify": null,
+      "review": null
+    }
+  },
+  "blockers": [],
   "execution": null,
   "workflowProfile": "FULL"
 }

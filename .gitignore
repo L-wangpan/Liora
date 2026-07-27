@@ -17,3 +17,4 @@ captures/
 .cxx/
 externalNativeBuild/
 local_history/
+.worktrees/

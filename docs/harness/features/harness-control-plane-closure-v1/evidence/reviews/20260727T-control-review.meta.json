@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "kind": "review",
+  "featureId": "harness-control-plane-closure-v1",
+  "revision": 2,
+  "reviewId": "20260727T-control-review",
+  "verdict": "CHANGES_REQUIRED",
+  "reviewerId": "independent-harness-reviewer-20260727",
+  "reviewedCommit": "d73775dc64d72f1bb9c465a82eb5bdad72d04077",
+  "implementationParticipants": [
+    "root"
+  ],
+  "reportPath": "docs/harness/features/harness-control-plane-closure-v1/evidence/reviews/20260727T-control-review.md"
+}

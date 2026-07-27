@@ -3,10 +3,10 @@
   "featureId": "codelocator-debug-v1",
   "displayName": "CodeLocator Debug v1",
   "revision": 1,
-  "status": "IMPLEMENTED",
-  "previousStatus": "TEST_READY",
-  "currentRole": "harness-runner",
-  "currentRoleDisplayName": "Harness Runner Agent",
+  "status": "BLOCKED",
+  "previousStatus": "IMPLEMENTED",
+  "currentRole": "workflow-coordinator",
+  "currentRoleDisplayName": "Workflow Coordinator Agent",
   "artifacts": {
     "plan": "docs/harness/features/codelocator-debug-v1/plan.md",
     "latestRun": null,
@@ -14,16 +14,44 @@
   },
   "provenance": {
     "baseCommit": "155991f4696bbfad3ee8a082daac096357dd1b3e",
-    "implementationCommit": null
+    "implementationCommit": "8bd224e5e32923e846e48661db3e3ebcbe08ed1b"
   },
   "verification": {
+    "uiChange": false,
+    "screenshotPlan": null,
+    "screenshotRunId": null,
     "requiredHarnessTasks": [
       "unit",
       "build"
     ],
     "requiredTestClasses": []
   },
-  "blockers": [],
+  "control": {
+    "contractVersion": 1,
+    "writeScopes": [
+      "app/build.gradle.kts",
+      "docs/harness/architecture/codelocator-debug-v1.arch.md",
+      "docs/harness/features/codelocator-debug-v1.json",
+      "docs/harness/features/codelocator-debug-v1/**",
+      "docs/harness/requests/codelocator-debug-v1.md",
+      "docs/harness/specs/codelocator-debug-v1.spec.md",
+      "docs/harness/test-plans/codelocator-debug-v1.test.md",
+      "settings.gradle.kts"
+    ],
+    "reviewRequired": true,
+    "implementers": [
+      "maktub"
+    ],
+    "evidence": {
+      "red": null,
+      "verify": null,
+      "review": null
+    }
+  },
+  "blockers": [
+    "当前树的 app/build.gradle.kts 已不再包含 CodeLocator Debug 依赖，无法把历史 Implementation Commit 视为当前可验证集成。",
+    "Revision 1 缺少可绑定当前 Implementation Commit 的 Verify Evidence 与独立 Review Evidence。"
+  ],
   "execution": null,
   "workflowProfile": "FULL"
 }

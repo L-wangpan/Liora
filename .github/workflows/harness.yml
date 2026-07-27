@@ -1,0 +1,40 @@
+name: Harness Control Plane
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate Harness
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Validate repository and Git transition
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          scripts/harness.sh protocol
+          scripts/harness.sh control-test
+          scripts/harness.sh scheduler-test
+          scripts/harness.sh screenshot-validator-test
+          if [[ "$BASE_SHA" == "0000000000000000000000000000000000000000" ]]; then
+            echo "Skipping range validation for a branch-creation push."
+            exit 0
+          fi
+          scripts/harness.sh ci-validate "$BASE_SHA" "$GITHUB_SHA"

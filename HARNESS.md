@@ -44,13 +44,34 @@ scripts/harness.sh unit
 scripts/harness.sh build
 scripts/harness.sh scheduler-test
 scripts/harness.sh screenshot-validator-test
+scripts/harness.sh control-test
 scripts/harness.sh screenshot-test <feature>
 scripts/harness.sh schedule <feature>
-scripts/harness.sh verify <feature>
+scripts/harness.sh verify <feature> [--run-id <run-id>]
+scripts/harness.sh validate-feature <feature> [--phase protocol|verify|review|complete]
+scripts/harness.sh transition <feature> <target> --expected-status <status> --expected-revision <revision> --role <role> [--evidence <sidecar>] [--dry-run]
+scripts/harness.sh complete <feature> --expected-status <status> --expected-revision <revision> [--dry-run]
+scripts/harness.sh doctor
+scripts/harness.sh ci-validate <base-commit> <head-commit>
 ```
 
 `verify` 比 `unit` 和 `build` 更严格：它还需要检查功能状态、Commit 来源、必要测试类、
 单元测试、Android 构建，以及 UI Feature 声明的截图证据。
+
+所有命令都先定位 `scripts/harness.sh` 所属仓库，因此可从任意工作目录调用。strict Feature
+只能由 `transition` / `complete` 推进；`doctor` 只输出诊断，不修改 Manifest。
+
+## Control Boundaries
+
+新建和活动 schema v3 Feature 必须声明 strict `control`；缺少该字段的历史 `DONE` Feature
+只按 `LEGACY_FROZEN` 读取。Root Workflow Coordinator 负责调度各 Role Worker，并且是
+Manifest 状态、Revision、Role、引用与 Task 状态的唯一写者；“Root”表示编排树根，不扩大
+任何 Worker 的 Role 或 Task Scope。Run Evidence 只能由 Harness Runner 生成，Review
+Evidence 只能由独立 Review Agent 生成。
+
+Harness 可以机械校验声明的 Scope、Git Diff、状态转换、Evidence 绑定，以及 Reviewer ID
+未出现在声明的实现参与者列表中。它不能证明外部身份真实性，也不能仅凭字段判断某项语义
+变化是否本应升级 Profile；这两项仍需参与者声明与独立 Review 佐证。
 
 ## Workflow
 

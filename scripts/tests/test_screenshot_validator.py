@@ -131,6 +131,68 @@ class ScreenshotValidatorTest(unittest.TestCase):
         )
         return path
 
+    def write_schema_v3_ui_manifest(
+        self,
+        *,
+        status="BLOCKED",
+        blockers=None,
+        screenshot_plan=None,
+        screenshot_run_id=None,
+        required_tasks=None,
+        include_screenshot_plan=True,
+        include_screenshot_run_id=True,
+    ):
+        feature_id = "blocked-ui-v1"
+        bundle = self.root / f"docs/harness/features/{feature_id}"
+        bundle.mkdir(parents=True, exist_ok=True)
+        path = bundle / "manifest.json"
+        verification = {
+            "uiChange": True,
+            "requiredHarnessTasks": [] if required_tasks is None else required_tasks,
+        }
+        if include_screenshot_plan:
+            verification["screenshotPlan"] = screenshot_plan
+        if include_screenshot_run_id:
+            verification["screenshotRunId"] = screenshot_run_id
+        path.write_text(
+            json.dumps(
+                {
+                    "schemaVersion": 3,
+                    "featureId": feature_id,
+                    "status": status,
+                    "blockers": (
+                        [
+                            "MISSING_SCREENSHOT_BINDING: schema v3 Screenshot Plan "
+                            "and evidence binding are unavailable."
+                        ]
+                        if blockers is None
+                        else blockers
+                    ),
+                    "verification": verification,
+                }
+            ),
+            encoding="utf-8",
+        )
+        return path
+
+    def run_manifest_validator(self, path, *, structure_only):
+        command = [
+            "python3",
+            str(SCRIPT),
+            "validate-manifest",
+            str(path),
+            "--root",
+            str(self.root),
+        ]
+        if structure_only:
+            command.append("--structure-only")
+        return subprocess.run(
+            command,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+
     def test_valid_plan_and_evidence_pass(self):
         plan = self.plan()
         self.plan_path.write_text(json.dumps(plan), encoding="utf-8")
@@ -202,6 +264,122 @@ class ScreenshotValidatorTest(unittest.TestCase):
         )
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn('"uiChange": false', result.stdout)
+
+    def test_blocked_schema_v3_ui_can_declare_missing_screenshot_binding_structure_only(self):
+        manifest = self.write_schema_v3_ui_manifest()
+
+        result = self.run_manifest_validator(manifest, structure_only=True)
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn('"uiChange": true', result.stdout)
+        self.assertIn('"blockedScreenshotDeclaration": true', result.stdout)
+
+    def test_blocked_ui_exception_rejects_missing_or_unrelated_blocker(self):
+        manifest = self.write_schema_v3_ui_manifest()
+        value = json.loads(manifest.read_text(encoding="utf-8"))
+        value.pop("blockers")
+        manifest.write_text(json.dumps(value), encoding="utf-8")
+        missing = self.run_manifest_validator(manifest, structure_only=True)
+        self.assertNotEqual(0, missing.returncode)
+        self.assertIn("explicit screenshot blocker", missing.stderr)
+
+        for blockers in ([], ["Waiting for an unrelated external dependency."]):
+            with self.subTest(blockers=blockers):
+                manifest = self.write_schema_v3_ui_manifest(blockers=blockers)
+
+                result = self.run_manifest_validator(manifest, structure_only=True)
+
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("explicit screenshot blocker", result.stderr)
+
+    def test_blocked_ui_exception_rejects_misleading_or_inexact_blocker_markers(self):
+        invalid_blockers = (
+            ["Screenshot Plan binding is not missing."],
+            ["The migration is missing a Screenshot Plan binding."],
+            ["missing_screenshot_binding: evidence is unavailable."],
+            [" MISSING_SCREENSHOT_BINDING: evidence is unavailable."],
+            ["MISSING_SCREENSHOT_BINDINGS: evidence is unavailable."],
+            ["MISSING_SCREENSHOT_BINDING : evidence is unavailable."],
+        )
+        for blockers in invalid_blockers:
+            with self.subTest(blockers=blockers):
+                manifest = self.write_schema_v3_ui_manifest(blockers=blockers)
+
+                result = self.run_manifest_validator(manifest, structure_only=True)
+
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("explicit screenshot blocker", result.stderr)
+
+    def test_blocked_ui_exception_requires_explicit_null_screenshot_keys(self):
+        missing_key_declarations = (
+            {"include_screenshot_plan": False},
+            {"include_screenshot_run_id": False},
+        )
+        for declaration in missing_key_declarations:
+            with self.subTest(declaration=declaration):
+                manifest = self.write_schema_v3_ui_manifest(**declaration)
+
+                result = self.run_manifest_validator(manifest, structure_only=True)
+
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("explicitly set", result.stderr)
+
+    def test_blocked_ui_exception_rejects_non_blocked_states(self):
+        states = (
+            "INTENT",
+            "REQUEST_READY",
+            "SPEC_READY",
+            "TEST_READY",
+            "RED_CONFIRMED",
+            "CHANGE_READY",
+            "IMPLEMENTED",
+            "VERIFIED",
+            "APPROVED",
+            "CHANGES_REQUIRED",
+            "DONE",
+        )
+        for status in states:
+            with self.subTest(status=status):
+                manifest = self.write_schema_v3_ui_manifest(status=status)
+
+                result = self.run_manifest_validator(manifest, structure_only=True)
+
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("UI feature must require screenshot-test", result.stderr)
+
+        manifest = self.write_schema_v3_ui_manifest()
+        value = json.loads(manifest.read_text(encoding="utf-8"))
+        value["schemaVersion"] = 2
+        manifest.write_text(json.dumps(value), encoding="utf-8")
+        schema_v2 = self.run_manifest_validator(manifest, structure_only=True)
+        self.assertNotEqual(0, schema_v2.returncode)
+        self.assertIn("UI feature must require screenshot-test", schema_v2.stderr)
+
+    def test_blocked_ui_exception_rejects_partial_declarations_and_runtime_validation(self):
+        expected_plan = (
+            "docs/harness/features/blocked-ui-v1/screenshot-plan.json"
+        )
+        partial_declarations = (
+            {"screenshot_plan": expected_plan},
+            {"screenshot_run_id": "run-1"},
+            {"required_tasks": ["screenshot-test"]},
+            {
+                "screenshot_plan": "docs/harness/features/blocked-ui-v1/wrong.json",
+                "required_tasks": ["screenshot-test"],
+            },
+        )
+        for declaration in partial_declarations:
+            with self.subTest(declaration=declaration):
+                manifest = self.write_schema_v3_ui_manifest(**declaration)
+
+                result = self.run_manifest_validator(manifest, structure_only=True)
+
+                self.assertNotEqual(0, result.returncode)
+
+        manifest = self.write_schema_v3_ui_manifest()
+        runtime = self.run_manifest_validator(manifest, structure_only=False)
+        self.assertNotEqual(0, runtime.returncode)
+        self.assertIn("UI feature must require screenshot-test", runtime.stderr)
 
     def test_ui_manifest_validates_bound_evidence(self):
         plan = self.plan()

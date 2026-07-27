@@ -43,3 +43,29 @@ scripts/harness.sh verify <feature>
 ## Failures
 
 无。
+
+## Metadata Sidecar
+
+在同目录创建同 Stem 的 `<run-id>.meta.json`。Manifest
+`control.evidence.red|verify` 引用 Sidecar，`artifacts.latestRun` 引用下面 `reportPath`
+对应的 Markdown；不得覆盖已有 ID。
+
+```json
+{
+  "schemaVersion": 1,
+  "kind": "run",
+  "featureId": "<feature>",
+  "revision": 1,
+  "gate": "RED | VERIFY",
+  "runId": "<run-id>",
+  "status": "PASSED | FAILED | BLOCKED",
+  "sourceCommit": "<full-40-character-commit>",
+  "reportPath": "docs/harness/features/<feature>/evidence/runs/<run-id>.md",
+  "commands": [],
+  "requiredTestClasses": []
+}
+```
+
+Verify 生成的每个 `commands` 条目记录 `argv`、`startedAt`、`finishedAt`、`exitCode`、
+`stdout` 与 `stderr`；手工 RED Evidence 可以记录实际执行的命令字符串。Sidecar 只能由
+Harness Runner 生成。

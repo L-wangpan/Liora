@@ -4,20 +4,23 @@
   "displayName": "NanoBanana AI Image",
   "revision": 2,
   "workflowProfile": "FULL",
-  "status": "SPEC_READY",
-  "previousStatus": "RED_CONFIRMED",
-  "currentRole": "test-designer",
-  "currentRoleDisplayName": "Test Designer Agent",
+  "status": "BLOCKED",
+  "previousStatus": "SPEC_READY",
+  "currentRole": "workflow-coordinator",
+  "currentRoleDisplayName": "Workflow Coordinator Agent",
   "artifacts": {
     "plan": "docs/harness/features/nanobanana-image-v1/plan.md",
-    "latestRun": "docs/harness/features/nanobanana-image-v1/evidence/runs/nanobanana-image-v1.20260726T-red.run.md",
+    "latestRun": null,
     "latestReview": null
   },
   "provenance": {
-    "baseCommit": null,
-    "implementationCommit": null
+    "baseCommit": "fe39b4de5f02fc7b310bfe25ea8e43b421766787",
+    "implementationCommit": "57a07397b0836b194d7ad71a282a2891d10995b0"
   },
   "verification": {
+    "uiChange": true,
+    "screenshotPlan": null,
+    "screenshotRunId": null,
     "requiredHarnessTasks": [
       "protocol",
       "unit",
@@ -29,6 +32,40 @@
       "com.lwangpan.liora.network.OkHttpNetworkClientTest"
     ]
   },
+  "control": {
+    "contractVersion": 1,
+    "writeScopes": [
+      "app/build.gradle.kts",
+      "core/network/**",
+      "docs/harness/architecture/nanobanana-image-v1.arch.md",
+      "docs/harness/architecture/secondary-page-ui-standard.md",
+      "docs/harness/features/nanobanana-image-v1.json",
+      "docs/harness/features/nanobanana-image-v1/**",
+      "docs/harness/requests/nanobanana-image-v1.md",
+      "docs/harness/runs/nanobanana-image-v1.20260726T-red.run.md",
+      "docs/harness/specs/nanobanana-image-v1.spec.md",
+      "docs/harness/test-plans/nanobanana-image-v1.test.md",
+      "feature/family-hub/build.gradle.kts",
+      "feature/family-hub/src/main/java/com/lwangpan/liora/familyhub/presentation/FamilyHubActivity.kt",
+      "feature/family-hub/src/main/res/layout/activity_task_detail.xml",
+      "feature/nanobanana/**",
+      "gradle/libs.versions.toml",
+      "service/utility-navigation-api/**",
+      "settings.gradle.kts"
+    ],
+    "reviewRequired": true,
+    "implementers": [
+      "maktub"
+    ],
+    "evidence": {
+      "red": null,
+      "verify": null,
+      "review": null
+    }
+  },
   "execution": null,
-  "blockers": []
+  "blockers": [
+    "Revision 2 缺少可绑定当前 Revision 与 Implementation Commit 的 RED、Verify 和独立 Review Evidence；保留的 RED Report 属于 Revision 1，只作为未引用历史文件保存。",
+    "MISSING_SCREENSHOT_BINDING: Revision 2 缺少 schema v3 Screenshot Plan 与绑定当前 Implementation Commit 的截图证据。"
+  ]
 }

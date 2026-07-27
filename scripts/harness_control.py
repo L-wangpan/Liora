@@ -1,0 +1,2395 @@
+"""Strict control-plane validation for Harness Feature Manifests."""
+
+from __future__ import annotations
+
+import argparse
+from copy import deepcopy
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
+import os
+import re
+from enum import Enum
+from pathlib import Path, PurePosixPath
+import subprocess
+import sys
+import tempfile
+from typing import Any
+from xml.etree import ElementTree
+
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.harness_scheduler import (
+    FEATURE_ID_PATTERN,
+    PROFILES,
+    ROLE_IDS,
+    HarnessError,
+    find_manifest_path,
+    is_harness_governance_path,
+    load_manifest,
+    manifest_paths,
+    scope_is_allowed,
+    validate_manifest,
+    validate_scope_value,
+)
+
+
+FEATURE_STATUSES = {
+    "INTENT",
+    "REQUEST_READY",
+    "SPEC_READY",
+    "TEST_READY",
+    "RED_CONFIRMED",
+    "CHANGE_READY",
+    "IMPLEMENTED",
+    "VERIFIED",
+    "APPROVED",
+    "CHANGES_REQUIRED",
+    "BLOCKED",
+    "DONE",
+}
+CONTROL_KEYS = {
+    "contractVersion",
+    "writeScopes",
+    "reviewRequired",
+    "implementers",
+    "evidence",
+}
+PROVENANCE_KEYS = {"baseCommit", "implementationCommit"}
+VERIFICATION_KEYS = {
+    "uiChange",
+    "screenshotPlan",
+    "screenshotRunId",
+    "requiredHarnessTasks",
+    "requiredTestClasses",
+}
+EVIDENCE_KEYS = {"red", "verify", "review"}
+COMMIT_PATTERN = re.compile(r"^[0-9a-fA-F]{40}$")
+RUN_METADATA_KEYS = {
+    "schemaVersion",
+    "kind",
+    "featureId",
+    "revision",
+    "gate",
+    "runId",
+    "status",
+    "sourceCommit",
+    "reportPath",
+    "commands",
+    "requiredTestClasses",
+}
+REVIEW_METADATA_KEYS = {
+    "schemaVersion",
+    "kind",
+    "featureId",
+    "revision",
+    "reviewId",
+    "verdict",
+    "reviewerId",
+    "reviewedCommit",
+    "implementationParticipants",
+    "reportPath",
+}
+TRANSITIONS = {
+    "FULL": {
+        "INTENT": {"REQUEST_READY", "BLOCKED"},
+        "REQUEST_READY": {"SPEC_READY", "BLOCKED"},
+        "SPEC_READY": {"TEST_READY", "BLOCKED"},
+        "TEST_READY": {"RED_CONFIRMED", "BLOCKED"},
+        "RED_CONFIRMED": {"IMPLEMENTED", "BLOCKED"},
+        "IMPLEMENTED": {"VERIFIED", "BLOCKED"},
+        "VERIFIED": {"APPROVED", "CHANGES_REQUIRED", "BLOCKED"},
+        "APPROVED": {"DONE", "BLOCKED"},
+        "CHANGES_REQUIRED": {
+            "IMPLEMENTED",
+            "SPEC_READY",
+            "TEST_READY",
+            "BLOCKED",
+        },
+    },
+    "LIGHTWEIGHT": {
+        "INTENT": {"CHANGE_READY", "BLOCKED"},
+        "CHANGE_READY": {"IMPLEMENTED", "BLOCKED"},
+        "IMPLEMENTED": {"VERIFIED", "BLOCKED"},
+        "VERIFIED": {"APPROVED", "CHANGES_REQUIRED", "BLOCKED"},
+        "APPROVED": {"DONE", "BLOCKED"},
+        "CHANGES_REQUIRED": {"IMPLEMENTED", "CHANGE_READY", "BLOCKED"},
+    },
+}
+STATE_ROLES = {
+    "INTENT": {
+        "plan-integrator",
+        "product-planner",
+        "change-planner",
+        "change-executor",
+    },
+    "REQUEST_READY": {"architecture", "plan-integrator"},
+    "SPEC_READY": {"test-designer", "plan-integrator"},
+    "CHANGE_READY": {"implementation", "harness-maintainer", "change-executor"},
+    "TEST_READY": {"implementation", "harness-maintainer"},
+    "RED_CONFIRMED": {"implementation", "harness-maintainer"},
+    "IMPLEMENTED": {"harness-runner"},
+    "VERIFIED": {"review"},
+    "APPROVED": {"workflow-coordinator"},
+    "DONE": {"workflow-coordinator"},
+    "CHANGES_REQUIRED": {
+        "implementation",
+        "harness-maintainer",
+        "change-executor",
+        "plan-integrator",
+    },
+}
+PHASES = {"protocol", "verify", "review", "complete", "transition"}
+VERIFY_TASKS = {
+    "protocol",
+    "unit",
+    "android",
+    "build",
+    "all",
+    "scheduler-test",
+    "screenshot-validator-test",
+    "control-test",
+    "screenshot-test",
+}
+OUTPUT_SUMMARY_LIMIT = 4000
+
+
+class ControlError(ValueError):
+    pass
+
+
+class EnforcementMode(str, Enum):
+    STRICT = "STRICT"
+    LEGACY_FROZEN = "LEGACY_FROZEN"
+
+
+@dataclass(frozen=True)
+class VerifyResult:
+    status: str
+    report: Path | None
+    metadata: Path | None
+    commands: list[dict[str, Any]]
+
+
+@dataclass(frozen=True)
+class GitDiffEntry:
+    status: str
+    old_path: str | None
+    new_path: str | None
+
+
+@dataclass(frozen=True)
+class GitObjectEntry:
+    mode: str
+    kind: str
+    object_id: str
+    path: str
+
+
+def enforcement_mode(manifest: dict[str, Any]) -> EnforcementMode:
+    control = manifest.get("control")
+    if (
+        isinstance(control, dict)
+        and type(control.get("contractVersion")) is int
+        and control["contractVersion"] == 1
+    ):
+        return EnforcementMode.STRICT
+    if control is None and manifest.get("status") == "DONE":
+        return EnforcementMode.LEGACY_FROZEN
+    raise ControlError("active Feature requires control contractVersion 1")
+
+
+def _validate_exact_keys(value: Any, expected: set[str], label: str) -> None:
+    if not isinstance(value, dict):
+        raise ControlError(f"{label} must be an object")
+    unknown = sorted(set(value).difference(expected))
+    if unknown:
+        raise ControlError(f"{label} has unknown field '{unknown[0]}'")
+    missing = sorted(expected.difference(value))
+    if missing:
+        raise ControlError(f"{label} is missing field '{missing[0]}'")
+
+
+def _validate_positive_revision(revision: Any) -> None:
+    if isinstance(revision, bool) or not isinstance(revision, int) or revision <= 0:
+        raise ControlError("revision must be a positive integer")
+
+
+def _validate_feature_status(status: Any, previous_status: Any) -> None:
+    if not isinstance(status, str) or status not in FEATURE_STATUSES:
+        raise ControlError(f"invalid Feature status {status!r}")
+    if previous_status is not None and (
+        not isinstance(previous_status, str) or previous_status not in FEATURE_STATUSES
+    ):
+        raise ControlError(f"invalid previousStatus {previous_status!r}")
+
+
+def _validate_role(role: Any, status: str) -> None:
+    del status
+    if not isinstance(role, str) or role not in ROLE_IDS:
+        raise ControlError(f"invalid currentRole {role!r}")
+
+
+def _validate_commit(value: Any, label: str) -> None:
+    if value is not None and (
+        not isinstance(value, str) or COMMIT_PATTERN.fullmatch(value) is None
+    ):
+        raise ControlError(f"{label} must be a full 40-character Git commit")
+
+
+def _validate_required_commit(value: Any, label: str) -> None:
+    if not isinstance(value, str) or COMMIT_PATTERN.fullmatch(value) is None:
+        raise ControlError(f"{label} must be a full 40-character Git commit")
+
+
+def _validate_provenance_shape(provenance: Any, status: str) -> None:
+    del status
+    _validate_exact_keys(provenance, PROVENANCE_KEYS, "provenance")
+    _validate_commit(provenance["baseCommit"], "provenance.baseCommit")
+    _validate_commit(
+        provenance["implementationCommit"], "provenance.implementationCommit"
+    )
+
+
+def _validate_string_list(value: Any, label: str) -> None:
+    if not isinstance(value, list) or not all(
+        isinstance(item, str) and item for item in value
+    ):
+        raise ControlError(f"{label} must contain strings")
+
+
+def _validate_verification_shape(verification: Any) -> None:
+    _validate_exact_keys(verification, VERIFICATION_KEYS, "verification")
+    if not isinstance(verification["uiChange"], bool):
+        raise ControlError("verification.uiChange must be boolean")
+    for field in ("screenshotPlan", "screenshotRunId"):
+        if verification[field] is not None and not isinstance(verification[field], str):
+            raise ControlError(f"verification.{field} must be a string or null")
+    _validate_string_list(
+        verification["requiredHarnessTasks"],
+        "verification.requiredHarnessTasks",
+    )
+    _validate_string_list(
+        verification["requiredTestClasses"],
+        "verification.requiredTestClasses",
+    )
+
+
+def _validate_control_shape(control: dict[str, Any], path: Path | None) -> None:
+    write_scopes = control["writeScopes"]
+    if not isinstance(write_scopes, list):
+        raise ControlError("control.writeScopes must be a list")
+    normalized_scopes: list[str] = []
+    for scope in write_scopes:
+        try:
+            normalized_scopes.append(validate_scope_value(scope))
+        except HarnessError as error:
+            location = f" in {path}" if path is not None else ""
+            raise ControlError(
+                f"control.writeScopes has unsafe scope {scope!r}{location}"
+            ) from error
+    if len(set(normalized_scopes)) != len(normalized_scopes):
+        raise ControlError("control.writeScopes must not contain duplicates")
+
+    implementers = control["implementers"]
+    if not isinstance(implementers, list) or not implementers or not all(
+        isinstance(implementer, str) and implementer.strip()
+        for implementer in implementers
+    ):
+        raise ControlError("control.implementers must contain non-empty IDs")
+    if not isinstance(control["reviewRequired"], bool):
+        raise ControlError("control.reviewRequired must be boolean")
+
+    evidence = control["evidence"]
+    _validate_exact_keys(evidence, EVIDENCE_KEYS, "control.evidence")
+    for field in sorted(EVIDENCE_KEYS):
+        if evidence[field] is not None and not isinstance(evidence[field], str):
+            raise ControlError(f"control.evidence.{field} must be a string or null")
+
+
+def validate_manifest_shape(
+    manifest: dict[str, Any], path: Path | None = None
+) -> None:
+    validate_manifest(manifest, path)
+    mode = enforcement_mode(manifest)
+    if mode is EnforcementMode.LEGACY_FROZEN:
+        return
+    _validate_exact_keys(manifest["control"], CONTROL_KEYS, "control")
+    _validate_positive_revision(manifest["revision"])
+    profile = manifest.get("workflowProfile", "FULL")
+    if profile not in PROFILES:
+        raise ControlError(f"invalid workflowProfile {profile!r}")
+    _validate_feature_status(manifest["status"], manifest.get("previousStatus"))
+    _validate_role(manifest["currentRole"], manifest["status"])
+    if not isinstance(manifest["blockers"], list):
+        raise ControlError("blockers must be a list")
+    _validate_provenance_shape(manifest["provenance"], manifest["status"])
+    _validate_verification_shape(manifest["verification"])
+    _validate_control_shape(manifest["control"], path)
+
+
+def _run_git(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(root), *arguments],
+        text=True,
+        capture_output=True,
+    )
+
+
+def git_commit_exists(root: Path, commit: str) -> bool:
+    result = _run_git(root, "cat-file", "-e", "--", f"{commit}^{{commit}}")
+    return result.returncode == 0
+
+
+def git_is_ancestor(root: Path, base: str, head: str) -> bool:
+    result = _run_git(root, "merge-base", "--is-ancestor", base, head)
+    if result.returncode not in {0, 1}:
+        raise ControlError(
+            f"Git ancestry check failed for {base}..{head}: {result.stderr.strip()}"
+        )
+    return result.returncode == 0
+
+
+def _normalize_git_path(value: str) -> str:
+    path = PurePosixPath(value)
+    if not value or path.is_absolute() or value == "." or ".." in path.parts:
+        raise ControlError(f"Git diff returned unsafe path {value!r}")
+    normalized = path.as_posix()
+    if not normalized or normalized == ".":
+        raise ControlError(f"Git diff returned unsafe path {value!r}")
+    return normalized
+
+
+def _nul_fields(output: str, label: str) -> list[str]:
+    if not output:
+        return []
+    fields = output.split("\0")
+    if fields[-1] != "":
+        raise ControlError(f"Git {label} output was not NUL-terminated")
+    fields.pop()
+    if any(field == "" for field in fields):
+        raise ControlError(f"Git {label} output contained an empty field")
+    return fields
+
+
+def git_changed_paths(root: Path, base: str, head: str) -> list[str]:
+    result = _run_git(
+        root,
+        "diff",
+        "--name-only",
+        "--find-renames",
+        "--diff-filter=ACDMRTUXB",
+        "-z",
+        f"{base}..{head}",
+        "--",
+    )
+    if result.returncode != 0:
+        raise ControlError(
+            f"Git diff failed for {base}..{head}: {result.stderr.strip()}"
+        )
+    return [_normalize_git_path(value) for value in _nul_fields(result.stdout, "diff")]
+
+
+def _git_diff_entries(root: Path, base: str, head: str) -> list[GitDiffEntry]:
+    result = _run_git(
+        root,
+        "diff",
+        "--name-status",
+        "--find-renames",
+        "--diff-filter=ACDMRTUXB",
+        "-z",
+        f"{base}..{head}",
+        "--",
+    )
+    if result.returncode != 0:
+        raise ControlError(
+            f"Git diff failed for {base}..{head}: {result.stderr.strip()}"
+        )
+    fields = _nul_fields(result.stdout, "name-status diff")
+    entries: list[GitDiffEntry] = []
+    index = 0
+    while index < len(fields):
+        status = fields[index]
+        index += 1
+        if not status or status[0] not in "ACDMRTUXB":
+            raise ControlError(f"Git diff returned invalid status {status!r}")
+        path_count = 2 if status[0] in {"R", "C"} else 1
+        if index + path_count > len(fields):
+            raise ControlError("Git name-status diff output was truncated")
+        entry_paths = [
+            _normalize_git_path(value)
+            for value in fields[index : index + path_count]
+        ]
+        index += path_count
+        if path_count == 2:
+            entries.append(GitDiffEntry(status, entry_paths[0], entry_paths[1]))
+        elif status[0] == "D":
+            entries.append(GitDiffEntry(status, entry_paths[0], None))
+        elif status[0] == "A":
+            entries.append(GitDiffEntry(status, None, entry_paths[0]))
+        else:
+            entries.append(GitDiffEntry(status, entry_paths[0], entry_paths[0]))
+    return entries
+
+
+def _git_scope_paths(root: Path, base: str, head: str) -> list[str]:
+    paths: list[str] = []
+    for entry in _git_diff_entries(root, base, head):
+        if entry.status[0] == "C":
+            if entry.new_path is not None:
+                paths.append(entry.new_path)
+            continue
+        if entry.old_path is not None:
+            paths.append(entry.old_path)
+        if entry.new_path is not None:
+            paths.append(entry.new_path)
+    return list(dict.fromkeys(paths))
+
+
+def _git_object_entry(root: Path, commit: str, path: str) -> GitObjectEntry | None:
+    normalized = _normalize_git_path(path)
+    result = _run_git(
+        root,
+        "ls-tree",
+        "--full-tree",
+        "-z",
+        commit,
+        "--",
+        normalized,
+    )
+    if result.returncode != 0:
+        raise ControlError(
+            f"Git object lookup failed for {commit}:{normalized}: "
+            f"{result.stderr.strip()}"
+        )
+    records = _nul_fields(result.stdout, "ls-tree")
+    if not records:
+        return None
+    if len(records) != 1 or "\t" not in records[0]:
+        raise ControlError(f"Git object lookup was ambiguous for {commit}:{normalized}")
+    metadata, returned_path = records[0].split("\t", 1)
+    fields = metadata.split()
+    if len(fields) != 3 or returned_path != normalized:
+        raise ControlError(f"Git object lookup returned invalid data for {commit}:{normalized}")
+    mode, kind, object_id = fields
+    if re.fullmatch(r"[0-7]{6}", mode) is None or COMMIT_PATTERN.fullmatch(
+        object_id
+    ) is None:
+        raise ControlError(f"Git object lookup returned invalid data for {commit}:{normalized}")
+    return GitObjectEntry(mode, kind, object_id, returned_path)
+
+
+def _require_git_commit(root: Path, commit: str, label: str) -> None:
+    _validate_required_commit(commit, label)
+    if not git_commit_exists(root, commit):
+        raise ControlError(f"{label} does not exist: {commit}")
+
+
+def _git_commit_is_merge(root: Path, commit: str) -> bool:
+    result = _run_git(root, "rev-list", "--parents", "-n", "1", commit)
+    if result.returncode != 0:
+        raise ControlError(
+            f"Git parent lookup failed for {commit}: {result.stderr.strip()}"
+        )
+    fields = result.stdout.strip().split()
+    if not fields or fields[0].lower() != commit.lower():
+        raise ControlError(f"Git parent lookup returned invalid output for {commit}")
+    return len(fields) > 2
+
+
+def _require_paths_in_scopes(
+    paths: list[str], scopes: list[str], outside_label: str
+) -> None:
+    for path in paths:
+        if not scope_is_allowed(path, scopes):
+            raise ControlError(f"{path!r} is {outside_label}")
+
+
+def validate_feature_diff(manifest: dict[str, Any], root: Path) -> None:
+    implementation = manifest["provenance"]["implementationCommit"]
+    if implementation is None:
+        return
+    base = manifest["provenance"]["baseCommit"]
+    _require_git_commit(root, base, "provenance.baseCommit")
+    _require_git_commit(root, implementation, "provenance.implementationCommit")
+    if not git_is_ancestor(root, base, implementation):
+        raise ControlError("provenance.baseCommit is not an ancestor of implementationCommit")
+    _require_paths_in_scopes(
+        _git_scope_paths(root, base, implementation),
+        manifest["control"]["writeScopes"],
+        "outside control.writeScopes",
+    )
+
+
+def validate_task_diffs(manifest: dict[str, Any], root: Path) -> None:
+    execution = manifest.get("execution")
+    implementation = manifest["provenance"]["implementationCommit"]
+    if execution is None or implementation is None:
+        return
+    _require_git_commit(root, implementation, "provenance.implementationCommit")
+
+    successful_scopes: list[str] = []
+    for task in execution["tasks"]:
+        if task["status"] == "SUCCEEDED":
+            successful_scopes.extend(task["writeScopes"])
+        output = task.get("output")
+        if not isinstance(output, dict):
+            continue
+        claimed_paths = output["changedPaths"]
+        task_base = output.get("baseCommit")
+        task_commit = output.get("commit")
+        if not claimed_paths and task_base is None and task_commit is None:
+            continue
+        _require_git_commit(root, task_base, f"task '{task['id']}' output.baseCommit")
+        _require_git_commit(root, task_commit, f"task '{task['id']}' output.commit")
+        if not git_is_ancestor(root, task_base, task_commit):
+            raise ControlError(f"task '{task['id']}' baseCommit is not an ancestor of commit")
+        if _git_commit_is_merge(root, task_commit):
+            raise ControlError(f"task '{task['id']}' commit must not be a Merge Commit")
+        if not git_is_ancestor(root, task_commit, implementation):
+            raise ControlError(
+                f"task '{task['id']}' commit is not reachable from Integration Commit"
+            )
+        actual_paths = git_changed_paths(root, task_base, task_commit)
+        if claimed_paths != actual_paths:
+            raise ControlError(f"task '{task['id']}' changedPaths does not match Git diff")
+        _require_paths_in_scopes(
+            _git_scope_paths(root, task_base, task_commit),
+            task["writeScopes"],
+            f"outside task writeScopes for '{task['id']}'",
+        )
+
+    _require_paths_in_scopes(
+        _git_scope_paths(
+            root,
+            manifest["provenance"]["baseCommit"],
+            implementation,
+        ),
+        successful_scopes,
+        "not covered by successful task scopes",
+    )
+
+
+def validate_all(directory: Path, root: Path) -> list[dict[str, str]]:
+    paths = manifest_paths(directory)
+    if not paths:
+        raise ControlError(f"No Feature Manifest found in {directory}")
+    results: list[dict[str, str]] = []
+    for path in paths:
+        manifest = load_manifest(path)
+        validate_manifest_shape(manifest, path)
+        try:
+            relative_path = path.relative_to(root).as_posix()
+        except ValueError as error:
+            raise ControlError(f"Feature Manifest is outside repository root: {path}") from error
+        results.append(
+            {
+                "featureId": manifest["featureId"],
+                "mode": enforcement_mode(manifest).value,
+                "path": relative_path,
+            }
+        )
+    return results
+
+
+def _repository_files(root: Path) -> list[Path]:
+    root = root.resolve()
+    files: list[Path] = []
+
+    def walk_error(error: OSError) -> None:
+        raise ControlError(f"cannot traverse repository: {error.filename}") from error
+
+    for directory, child_names, file_names in os.walk(
+        root,
+        topdown=True,
+        onerror=walk_error,
+        followlinks=False,
+    ):
+        current = Path(directory)
+        if current != root and (current / ".git").exists():
+            child_names[:] = []
+            continue
+        retained: list[str] = []
+        for name in sorted(child_names):
+            child = current / name
+            if name in {".git", ".worktrees"}:
+                continue
+            if child.is_symlink() or (child / ".git").exists():
+                continue
+            retained.append(name)
+        child_names[:] = retained
+        for name in sorted(file_names):
+            path = current / name
+            if not path.is_symlink():
+                files.append(path)
+    return files
+
+
+def _test_result_paths(root: Path) -> list[Path]:
+    paths: list[Path] = []
+    for path in _repository_files(root):
+        if not path.name.startswith("TEST-") or path.suffix != ".xml":
+            continue
+        relative = path.relative_to(root.resolve())
+        parts = relative.parts
+        if any(
+            parts[index : index + 2] == ("build", "test-results")
+            for index in range(len(parts) - 1)
+        ):
+            paths.append(path)
+    return paths
+
+
+def snapshot_test_results(root: Path) -> dict[str, tuple[int, int]]:
+    root = root.resolve()
+    snapshot: dict[str, tuple[int, int]] = {}
+    for path in _test_result_paths(root):
+        try:
+            result = path.stat()
+        except OSError as error:
+            raise ControlError(f"cannot inspect test result {path}") from error
+        snapshot[path.relative_to(root).as_posix()] = (
+            result.st_mtime_ns,
+            result.st_size,
+        )
+    return snapshot
+
+
+def _suite_count(suite: ElementTree.Element, field: str, report: str) -> int:
+    value = suite.get(field)
+    if value is None or not value.isdecimal():
+        raise ControlError(
+            f"test suite in {report} has invalid numeric {field} count"
+        )
+    return int(value)
+
+
+def validate_fresh_test_results(
+    root: Path,
+    before: dict[str, tuple[int, int]],
+    required_classes: list[str],
+) -> list[str]:
+    current = snapshot_test_results(root)
+    fresh = sorted(
+        path for path, fingerprint in current.items() if before.get(path) != fingerprint
+    )
+    if not fresh:
+        raise ControlError("no fresh execution evidence in test XML")
+
+    observed_classes: set[str] = set()
+    for relative in fresh:
+        report = root / relative
+        try:
+            document = ElementTree.parse(report)
+        except (OSError, ElementTree.ParseError) as error:
+            raise ControlError(f"invalid fresh test XML: {relative}") from error
+        suites = [
+            element
+            for element in document.getroot().iter()
+            if element.tag.rsplit("}", 1)[-1] == "testsuite"
+        ]
+        if not suites:
+            raise ControlError(f"fresh test XML has no test suite: {relative}")
+        for suite in suites:
+            tests = _suite_count(suite, "tests", relative)
+            failures = _suite_count(suite, "failures", relative)
+            errors = _suite_count(suite, "errors", relative)
+            if tests <= 0:
+                raise ControlError(f"fresh test XML contains zero tests: {relative}")
+            if failures != 0 or errors != 0:
+                raise ControlError(f"failed test suite in fresh XML: {relative}")
+            for testcase in suite.iter():
+                if testcase.tag.rsplit("}", 1)[-1] != "testcase":
+                    continue
+                classname = testcase.get("classname")
+                if classname:
+                    observed_classes.add(classname)
+
+    for required_class in required_classes:
+        if required_class not in observed_classes:
+            raise ControlError(
+                "required test class has no fresh execution evidence: "
+                f"{required_class}"
+            )
+    return fresh
+
+
+def _utc_timestamp() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _new_run_id() -> str:
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+
+
+def _validate_run_id(run_id: str) -> None:
+    if (
+        not run_id
+        or "/" in run_id
+        or "\\" in run_id
+        or run_id in {".", ".."}
+        or "\0" in run_id
+    ):
+        raise ControlError("Verify Run ID must be a safe non-empty string")
+
+
+def _summarize_output(value: str | None) -> str:
+    summary = (value or "").strip()
+    if len(summary) <= OUTPUT_SUMMARY_LIMIT:
+        return summary
+    omitted = len(summary) - OUTPUT_SUMMARY_LIMIT
+    return f"{summary[:OUTPUT_SUMMARY_LIMIT]}\n...[{omitted} characters omitted]"
+
+
+def _run_verify_command(
+    argv: list[str], root: Path, *, fresh_tests: bool = False
+) -> dict[str, Any]:
+    environment = os.environ.copy()
+    environment.pop("HARNESS_FRESH_TESTS", None)
+    if fresh_tests:
+        environment["HARNESS_FRESH_TESTS"] = "1"
+    started_at = _utc_timestamp()
+    try:
+        result = subprocess.run(
+            argv,
+            cwd=root,
+            env=environment,
+            text=True,
+            capture_output=True,
+        )
+        exit_code = result.returncode
+        stdout = result.stdout
+        stderr = result.stderr
+    except OSError as error:
+        exit_code = 127
+        stdout = ""
+        stderr = str(error)
+    return {
+        "argv": list(argv),
+        "exitCode": exit_code,
+        "stdout": _summarize_output(stdout),
+        "stderr": _summarize_output(stderr),
+        "startedAt": started_at,
+        "finishedAt": _utc_timestamp(),
+    }
+
+
+def _required_test_task_mapping(
+    root: Path, required_classes: list[str], required_tasks: list[str]
+) -> dict[str, str]:
+    mapping: dict[str, str] = {}
+    layouts = (("test", "unit"), ("androidTest", "android"))
+    repository_files = _repository_files(root)
+    for classname in required_classes:
+        matches: list[tuple[Path, str]] = []
+        class_parts = classname.split(".")
+        for source_set, task in layouts:
+            for language in ("java", "kotlin"):
+                for extension in ("kt", "java"):
+                    expected = (
+                        "src",
+                        source_set,
+                        language,
+                        *class_parts[:-1],
+                        f"{class_parts[-1]}.{extension}",
+                    )
+                    for candidate in repository_files:
+                        relative = candidate.relative_to(root)
+                        if relative.parts[-len(expected) :] == expected:
+                            matches.append((candidate, task))
+        if not matches:
+            raise ControlError(f"required test class source not found: {classname}")
+        if len(matches) != 1:
+            paths = ", ".join(
+                path.relative_to(root).as_posix() for path, _ in matches
+            )
+            raise ControlError(
+                f"required test class has ambiguous source: {classname}: {paths}"
+            )
+        task = matches[0][1]
+        if task not in required_tasks:
+            raise ControlError(
+                f"Manifest omits required Harness task '{task}' for {classname}"
+            )
+        mapping[classname] = task
+    return mapping
+
+
+def _verify_task_argv(task: str, feature_id: str) -> list[str]:
+    if task not in VERIFY_TASKS:
+        raise ControlError(f"Unsupported required Harness task: {task}")
+    argv = ["scripts/harness.sh", task]
+    if task == "screenshot-test":
+        argv.append(feature_id)
+    return argv
+
+
+def _verify_report(
+    manifest: dict[str, Any],
+    run_id: str,
+    status: str,
+    commands: list[dict[str, Any]],
+    fresh_reports: list[str],
+    failure: str | None,
+) -> str:
+    lines = [
+        f"# Verify Run {run_id}",
+        "",
+        f"- Feature: `{manifest['featureId']}`",
+        f"- Revision: `{manifest['revision']}`",
+        f"- Status: `{status}`",
+        f"- Source Commit: `{manifest['provenance']['implementationCommit']}`",
+        "",
+        "## Commands",
+        "",
+    ]
+    for index, command in enumerate(commands, start=1):
+        lines.extend(
+            [
+                f"### Command {index}",
+                "",
+                f"- argv: `{json.dumps(command['argv'], ensure_ascii=False)}`",
+                f"- exitCode: `{command['exitCode']}`",
+                f"- startedAt: `{command['startedAt']}`",
+                f"- finishedAt: `{command['finishedAt']}`",
+                f"- stdout: `{json.dumps(command['stdout'], ensure_ascii=False)}`",
+                f"- stderr: `{json.dumps(command['stderr'], ensure_ascii=False)}`",
+                "",
+            ]
+        )
+    lines.extend(["## Fresh Test Reports", ""])
+    if fresh_reports:
+        lines.extend(f"- `{path}`" for path in fresh_reports)
+    else:
+        lines.append("- None")
+    if failure is not None:
+        lines.extend(["", "## Failure", "", failure])
+    return "\n".join(lines) + "\n"
+
+
+def _write_verify_evidence(
+    root: Path,
+    manifest: dict[str, Any],
+    run_id: str,
+    status: str,
+    commands: list[dict[str, Any]],
+    fresh_reports: list[str],
+    failure: str | None,
+) -> tuple[Path, Path]:
+    evidence_directory = (
+        Path("docs")
+        / "harness"
+        / "features"
+        / manifest["featureId"]
+        / "evidence"
+        / "runs"
+    )
+    report_path = evidence_directory / f"{run_id}.md"
+    metadata_path = evidence_directory / f"{run_id}.meta.json"
+    report_absolute = _safe_repository_path(report_path, root, "Verify Evidence")
+    metadata_absolute = _safe_repository_path(
+        metadata_path, root, "Verify Evidence"
+    )
+    report_absolute.parent.mkdir(parents=True, exist_ok=True)
+    metadata = {
+        "schemaVersion": 1,
+        "kind": "run",
+        "featureId": manifest["featureId"],
+        "revision": manifest["revision"],
+        "gate": "VERIFY",
+        "runId": run_id,
+        "status": status,
+        "sourceCommit": manifest["provenance"]["implementationCommit"],
+        "reportPath": report_path.as_posix(),
+        "commands": commands,
+        "requiredTestClasses": manifest["verification"]["requiredTestClasses"],
+    }
+    payloads = (
+        (
+            report_absolute,
+            _verify_report(
+                manifest, run_id, status, commands, fresh_reports, failure
+            ).encode("utf-8"),
+        ),
+        (
+            metadata_absolute,
+            (json.dumps(metadata, indent=2, ensure_ascii=False) + "\n").encode(
+                "utf-8"
+            ),
+        ),
+    )
+    descriptors: list[int] = []
+    created: list[Path] = []
+    succeeded = False
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+    try:
+        for path, _ in payloads:
+            descriptor = os.open(path, flags, 0o600)
+            descriptors.append(descriptor)
+            created.append(path)
+            os.fchmod(descriptor, 0o600)
+        for index, (descriptor, (_, payload)) in enumerate(
+            zip(descriptors, payloads)
+        ):
+            with os.fdopen(descriptor, "wb") as stream:
+                descriptors[index] = -1
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+        succeeded = True
+    except FileExistsError as error:
+        raise ControlError(f"Verify Evidence already exists for Run ID {run_id}") from error
+    finally:
+        for descriptor in descriptors:
+            if descriptor >= 0:
+                os.close(descriptor)
+        if not succeeded:
+            for path in created:
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    pass
+    return report_path, metadata_path
+
+
+def _failed_verify_result(
+    root: Path,
+    manifest: dict[str, Any],
+    run_id: str,
+    commands: list[dict[str, Any]],
+    failure: str,
+) -> VerifyResult:
+    report, metadata = _write_verify_evidence(
+        root,
+        manifest,
+        run_id,
+        "FAILED",
+        commands,
+        [],
+        failure,
+    )
+    return VerifyResult("FAILED", report, metadata, commands)
+
+
+def run_verify(
+    feature_id: str, root: Path, run_id: str | None = None
+) -> VerifyResult:
+    if not isinstance(feature_id, str) or FEATURE_ID_PATTERN.fullmatch(feature_id) is None:
+        raise ControlError(f"Invalid Feature ID: {feature_id}")
+    root = root.resolve()
+    actual_run_id = _new_run_id() if run_id is None else run_id
+    _validate_run_id(actual_run_id)
+    features = root / "docs" / "harness" / "features"
+    manifest_path = find_manifest_path(features, feature_id)
+    manifest = load_manifest(manifest_path)
+    manifest_relative = manifest_path.relative_to(root).as_posix()
+    commands: list[dict[str, Any]] = []
+
+    validate_command = [
+        sys.executable,
+        "scripts/harness_control.py",
+        "validate-feature",
+        manifest_relative,
+        "--phase",
+        "verify",
+    ]
+    commands.append(_run_verify_command(validate_command, root))
+    if commands[-1]["exitCode"] != 0:
+        return VerifyResult("FAILED", None, None, commands)
+
+    try:
+        validate_manifest_shape(manifest, manifest_path)
+        if manifest["featureId"] != feature_id:
+            raise ControlError(
+                f"Feature ID mismatch: expected {feature_id}, "
+                f"found {manifest['featureId']}"
+            )
+    except (ControlError, HarnessError, OSError) as error:
+        return _failed_verify_result(
+            root, manifest, actual_run_id, commands, str(error)
+        )
+    preflight_commands = (
+        ["scripts/harness.sh", "protocol"],
+        [
+            sys.executable,
+            "scripts/screenshot_validator.py",
+            "validate-manifest",
+            manifest_relative,
+        ],
+    )
+    for argv in preflight_commands:
+        commands.append(_run_verify_command(argv, root))
+        if commands[-1]["exitCode"] != 0:
+            failure = f"Preflight command failed with exit {commands[-1]['exitCode']}"
+            return _failed_verify_result(
+                root, manifest, actual_run_id, commands, failure
+            )
+
+    try:
+        required_tasks = manifest["verification"]["requiredHarnessTasks"]
+        required_classes = manifest["verification"]["requiredTestClasses"]
+        task_commands = [
+            (_verify_task_argv(task, feature_id), task in {"unit", "android"})
+            for task in required_tasks
+        ]
+        _required_test_task_mapping(root, required_classes, required_tasks)
+        needs_fresh_results = bool(required_classes) or any(
+            fresh for _, fresh in task_commands
+        )
+        before = snapshot_test_results(root) if needs_fresh_results else {}
+    except (ControlError, HarnessError, OSError) as error:
+        return _failed_verify_result(
+            root, manifest, actual_run_id, commands, str(error)
+        )
+    for argv, fresh_tests in task_commands:
+        commands.append(
+            _run_verify_command(argv, root, fresh_tests=fresh_tests)
+        )
+        if commands[-1]["exitCode"] != 0:
+            failure = f"Harness task failed with exit {commands[-1]['exitCode']}"
+            return _failed_verify_result(
+                root, manifest, actual_run_id, commands, failure
+            )
+
+    fresh_reports: list[str] = []
+    if needs_fresh_results:
+        try:
+            fresh_reports = validate_fresh_test_results(
+                root, before, required_classes
+            )
+        except ControlError as error:
+            return _failed_verify_result(
+                root, manifest, actual_run_id, commands, str(error)
+            )
+    report, metadata = _write_verify_evidence(
+        root,
+        manifest,
+        actual_run_id,
+        "PASSED",
+        commands,
+        fresh_reports,
+        None,
+    )
+    return VerifyResult("PASSED", report, metadata, commands)
+
+
+def _safe_repository_path(path: Path, root: Path, label: str) -> Path:
+    if path.is_absolute() or not path.parts or ".." in path.parts:
+        raise ControlError(f"unsafe {label} path {path!s}")
+    root = root.resolve()
+    candidate = root.joinpath(path)
+    current = root
+    for part in path.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ControlError(f"{label} path contains a symbolic link: {path!s}")
+    try:
+        candidate.resolve(strict=False).relative_to(root)
+    except ValueError as error:
+        raise ControlError(f"unsafe {label} path {path!s}") from error
+    return candidate
+
+
+def _require_existing_file(path: Path, root: Path, label: str) -> Path:
+    candidate = _safe_repository_path(path, root, label)
+    if not candidate.exists() or not candidate.is_file():
+        raise ControlError(f"{label} does not exist: {path!s}")
+    return candidate
+
+
+def _validate_metadata_common(
+    metadata: dict[str, Any], path: Path, feature_id: str
+) -> None:
+    if type(metadata["schemaVersion"]) is not int or metadata["schemaVersion"] != 1:
+        raise ControlError("Evidence metadata schemaVersion must be integer 1")
+    if metadata["featureId"] != feature_id:
+        raise ControlError("Evidence Feature ID mismatch")
+    _validate_positive_revision(metadata["revision"])
+    if not isinstance(metadata["reportPath"], str) or not metadata["reportPath"]:
+        raise ControlError("Evidence metadata reportPath must be a non-empty string")
+
+    if metadata["kind"] == "run":
+        identity = metadata["runId"]
+    else:
+        identity = metadata["reviewId"]
+    if (
+        not isinstance(identity, str)
+        or not identity
+        or "/" in identity
+        or "\\" in identity
+        or identity in {".", ".."}
+    ):
+        raise ControlError("Evidence ID must be a safe non-empty string")
+    if path.name != f"{identity}.meta.json":
+        raise ControlError("Evidence ID does not match Sidecar filename")
+    expected_report = path.with_name(f"{identity}.md").as_posix()
+    if metadata["reportPath"] != expected_report:
+        raise ControlError("Evidence Report path does not match Sidecar stem")
+
+
+def _validate_run_metadata(metadata: dict[str, Any]) -> None:
+    if metadata["kind"] != "run":
+        raise ControlError("Run Evidence kind must be 'run'")
+    if not isinstance(metadata["gate"], str) or metadata["gate"] not in {
+        "RED",
+        "VERIFY",
+    }:
+        raise ControlError("Run Evidence gate must be RED or VERIFY")
+    if not isinstance(metadata["status"], str) or metadata["status"] not in {
+        "PASSED",
+        "FAILED",
+        "BLOCKED",
+    }:
+        raise ControlError("Run Evidence status is invalid")
+    _validate_required_commit(
+        metadata["sourceCommit"], "Run Evidence sourceCommit"
+    )
+    commands = metadata["commands"]
+    if not isinstance(commands, list) or not all(
+        isinstance(command, (str, dict)) for command in commands
+    ):
+        raise ControlError("Run Evidence commands must be a list")
+    _validate_string_list(
+        metadata["requiredTestClasses"], "Run Evidence requiredTestClasses"
+    )
+
+
+def _validate_review_metadata(metadata: dict[str, Any]) -> None:
+    if metadata["kind"] != "review":
+        raise ControlError("Review Evidence kind must be 'review'")
+    if not isinstance(metadata["verdict"], str) or metadata["verdict"] not in {
+        "APPROVED",
+        "CHANGES_REQUIRED",
+    }:
+        raise ControlError("Review Evidence verdict is invalid")
+    _validate_required_commit(
+        metadata["reviewedCommit"], "Review Evidence reviewedCommit"
+    )
+    if not isinstance(metadata["reviewerId"], str) or not metadata[
+        "reviewerId"
+    ].strip():
+        raise ControlError("Review Evidence reviewerId must be non-empty")
+    participants = metadata["implementationParticipants"]
+    if not isinstance(participants, list) or not all(
+        isinstance(participant, str) and participant.strip()
+        for participant in participants
+    ):
+        raise ControlError(
+            "Review Evidence implementationParticipants must contain non-empty IDs"
+        )
+    if len(set(participants)) != len(participants):
+        raise ControlError(
+            "Review Evidence implementationParticipants must not contain duplicates"
+        )
+
+
+def load_evidence_metadata(
+    path: Path, root: Path, feature_id: str
+) -> dict[str, Any]:
+    expected_parent = Path("docs") / "harness" / "features" / feature_id / "evidence"
+    if path.is_absolute() or path.suffix != ".json" or not path.name.endswith(
+        ".meta.json"
+    ):
+        raise ControlError(f"unsafe Evidence path {path!s}")
+    if len(path.parts) != len(expected_parent.parts) + 2 or Path(
+        *path.parts[: len(expected_parent.parts)]
+    ) != expected_parent:
+        raise ControlError(f"unsafe Evidence path {path!s}")
+    if path.parts[len(expected_parent.parts)] not in {"runs", "reviews"}:
+        raise ControlError(f"unsafe Evidence path {path!s}")
+
+    sidecar = _require_existing_file(path, root, "Evidence Sidecar")
+    try:
+        metadata = json.loads(sidecar.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise ControlError(f"invalid Evidence Sidecar JSON: {path!s}") from error
+    if not isinstance(metadata, dict):
+        raise ControlError("Evidence metadata must be an object")
+    kind = metadata.get("kind")
+    if kind == "run":
+        _validate_exact_keys(metadata, RUN_METADATA_KEYS, "Run Evidence metadata")
+    elif kind == "review":
+        _validate_exact_keys(metadata, REVIEW_METADATA_KEYS, "Review Evidence metadata")
+    else:
+        raise ControlError("Evidence metadata kind must be run or review")
+    _validate_metadata_common(metadata, path, feature_id)
+    if kind == "run":
+        _validate_run_metadata(metadata)
+    else:
+        _validate_review_metadata(metadata)
+
+    report_path = Path(metadata["reportPath"])
+    _require_existing_file(report_path, root, "Evidence Report")
+    return metadata
+
+
+def _manifest_path(root: Path, feature_id: str) -> Path:
+    return (
+        root
+        / "docs"
+        / "harness"
+        / "features"
+        / feature_id
+        / "manifest.json"
+    )
+
+
+def _state_manifest_path(root: Path, manifest: dict[str, Any]) -> Path:
+    if manifest["schemaVersion"] == 3:
+        return _manifest_path(root, manifest["featureId"])
+    return root / "docs" / "harness" / "features" / f"{manifest['featureId']}.json"
+
+
+def _validate_manifest_location(
+    path: Path,
+    root: Path,
+    feature_id: str,
+    schema_version: int = 3,
+) -> None:
+    root = root.absolute()
+    if path.is_absolute():
+        try:
+            relative = path.relative_to(root)
+        except ValueError as error:
+            raise ControlError(f"unsafe Feature Manifest path {path!s}") from error
+    else:
+        relative = path
+    _safe_repository_path(relative, root, "Feature Manifest")
+    expected = (
+        _manifest_path(Path(), feature_id)
+        if schema_version == 3
+        else Path("docs") / "harness" / "features" / f"{feature_id}.json"
+    )
+    if relative != expected:
+        raise ControlError(
+            f"Feature Manifest path does not match Feature ID {feature_id}"
+        )
+
+
+def _required_review(manifest: dict[str, Any]) -> bool:
+    return (
+        manifest.get("workflowProfile", "FULL") in {"FULL", "LIGHTWEIGHT"}
+        or manifest["control"]["reviewRequired"]
+    )
+
+
+def _profile_states(manifest: dict[str, Any]) -> set[str]:
+    profile = manifest["workflowProfile"]
+    table = TRANSITIONS["LIGHTWEIGHT" if profile == "FAST" else profile]
+    states = set(table)
+    for targets in table.values():
+        states.update(targets)
+    states.update({"BLOCKED", "DONE"})
+    if profile == "FAST" and not manifest["control"]["reviewRequired"]:
+        states.discard("APPROVED")
+    return states
+
+
+def _validate_previous_status(
+    manifest: dict[str, Any], valid_states: set[str]
+) -> None:
+    status = manifest["status"]
+    previous_status = manifest.get("previousStatus")
+    if status == "BLOCKED":
+        if (
+            not isinstance(previous_status, str)
+            or previous_status not in valid_states.difference({"BLOCKED", "DONE"})
+        ):
+            raise ControlError("BLOCKED requires a restorable previousStatus")
+        return
+    if status == "DONE":
+        expected = "APPROVED" if _required_review(manifest) else "VERIFIED"
+        if previous_status != expected:
+            raise ControlError(f"DONE requires previousStatus {expected}")
+        return
+    if status == "INTENT":
+        if previous_status not in {None, "BLOCKED"}:
+            raise ControlError("invalid previousStatus for INTENT")
+        return
+
+    allowed_previous = {"BLOCKED"}
+    for source in valid_states.difference({"BLOCKED", "DONE"}):
+        if status in _transition_targets(manifest, source):
+            allowed_previous.add(source)
+    if previous_status not in allowed_previous:
+        raise ControlError(f"invalid previousStatus for {status}")
+
+
+def _evidence_metadata(
+    manifest: dict[str, Any], root: Path
+) -> dict[str, dict[str, Any]]:
+    loaded: dict[str, dict[str, Any]] = {}
+    for slot in ("red", "verify", "review"):
+        value = manifest["control"]["evidence"][slot]
+        if value is None:
+            continue
+        metadata = load_evidence_metadata(
+            Path(value), root, manifest["featureId"]
+        )
+        if metadata["revision"] != manifest["revision"]:
+            raise ControlError(f"Evidence Revision mismatch for {slot}")
+        expected_kind = "review" if slot == "review" else "run"
+        if metadata["kind"] != expected_kind:
+            raise ControlError(f"Evidence kind mismatch for {slot}")
+        if slot == "red" and metadata["gate"] != "RED":
+            raise ControlError("Evidence Gate mismatch for red")
+        if slot == "verify" and metadata["gate"] != "VERIFY":
+            raise ControlError("Evidence Gate mismatch for verify")
+        loaded[slot] = metadata
+    return loaded
+
+
+def _validate_execution_completion(manifest: dict[str, Any]) -> None:
+    execution = manifest.get("execution")
+    if execution is None:
+        return
+    for task in execution["tasks"]:
+        if task["required"] and task["status"] not in {"SUCCEEDED", "SKIPPED"}:
+            raise ControlError("DONE requires successful required tasks")
+
+
+def validate_state_invariants(
+    manifest: dict[str, Any],
+    path: Path,
+    root: Path,
+    phase: str,
+) -> None:
+    if phase not in PHASES:
+        raise ControlError(f"invalid validation phase {phase!r}")
+    validate_manifest_shape(manifest)
+    if enforcement_mode(manifest) is EnforcementMode.LEGACY_FROZEN:
+        return
+    _validate_manifest_location(
+        path, root, manifest["featureId"], manifest["schemaVersion"]
+    )
+
+    status = manifest["status"]
+    profile = manifest["workflowProfile"]
+    valid_states = _profile_states(manifest)
+    if status not in valid_states:
+        raise ControlError(f"{status} state is not valid for {profile}")
+    _validate_previous_status(manifest, valid_states)
+    evidence = _evidence_metadata(manifest, root)
+    implementation_commit = manifest["provenance"]["implementationCommit"]
+
+    review = evidence.get("review")
+    if review is not None:
+        if review["reviewerId"] in set(
+            manifest["control"]["implementers"]
+        ).union(review["implementationParticipants"]):
+            raise ControlError("reviewer participated in implementation")
+        if set(review["implementationParticipants"]) != set(
+            manifest["control"]["implementers"]
+        ):
+            raise ControlError("Review implementation participants mismatch")
+        if review["reviewedCommit"] != implementation_commit:
+            raise ControlError("Review Evidence Commit mismatch")
+
+    verify = evidence.get("verify")
+    if verify is not None and verify["sourceCommit"] != implementation_commit:
+        raise ControlError("Verify Evidence Commit mismatch")
+    for slot in ("red", "verify"):
+        run = evidence.get(slot)
+        if run is not None and run["requiredTestClasses"] != manifest[
+            "verification"
+        ]["requiredTestClasses"]:
+            raise ControlError(f"{slot} Required Test Classes mismatch")
+
+    expected_latest_run = None
+    if verify is not None:
+        expected_latest_run = verify["reportPath"]
+    elif "red" in evidence:
+        expected_latest_run = evidence["red"]["reportPath"]
+    if manifest["artifacts"]["latestRun"] != expected_latest_run:
+        raise ControlError("artifacts.latestRun mismatch with Evidence Sidecar")
+    expected_latest_review = review["reportPath"] if review is not None else None
+    if manifest["artifacts"]["latestReview"] != expected_latest_review:
+        raise ControlError("artifacts.latestReview mismatch with Evidence Sidecar")
+
+    if status == "DONE":
+        if manifest["blockers"]:
+            raise ControlError("DONE requires no blockers")
+        if _required_review(manifest) and (
+            review is None or review["verdict"] != "APPROVED"
+        ):
+            raise ControlError("DONE requires approved review evidence")
+        if verify is None or verify["status"] != "PASSED":
+            raise ControlError("DONE requires passed verify evidence")
+        if implementation_commit is None:
+            raise ControlError("DONE requires implementationCommit")
+        _validate_execution_completion(manifest)
+
+    if status == "APPROVED" and (
+        review is None or review["verdict"] != "APPROVED"
+    ):
+        raise ControlError("APPROVED requires approved review evidence")
+    if status == "CHANGES_REQUIRED" and (
+        review is None or review["verdict"] != "CHANGES_REQUIRED"
+    ):
+        raise ControlError("CHANGES_REQUIRED requires changes-required review evidence")
+    if status in {"VERIFIED", "APPROVED", "CHANGES_REQUIRED", "DONE"} and (
+        verify is None or verify["status"] != "PASSED"
+    ):
+        raise ControlError(f"{status} requires passed verify evidence")
+    if status in {
+        "IMPLEMENTED",
+        "VERIFIED",
+        "APPROVED",
+        "CHANGES_REQUIRED",
+        "DONE",
+    } and implementation_commit is None:
+        raise ControlError(f"{status} requires implementationCommit")
+    if (
+        manifest.get("workflowProfile", "FULL") == "FULL"
+        and status
+        in {
+            "RED_CONFIRMED",
+            "IMPLEMENTED",
+            "VERIFIED",
+            "APPROVED",
+            "CHANGES_REQUIRED",
+            "DONE",
+        }
+        and ("red" not in evidence or evidence["red"]["status"] != "PASSED")
+    ):
+        raise ControlError(f"{status} requires passed RED evidence")
+
+    if status != "BLOCKED" and manifest["currentRole"] not in STATE_ROLES[status]:
+        raise ControlError(
+            f"current role is not allowed for state {status}: "
+            f"{manifest['currentRole']}"
+        )
+
+
+def validate_feature(
+    path: Path, root: Path, phase: str
+) -> list[dict[str, str]]:
+    manifest = load_manifest(path)
+    validate_state_invariants(manifest, path, root, phase)
+    if enforcement_mode(manifest) is EnforcementMode.LEGACY_FROZEN:
+        return []
+    validate_feature_diff(manifest, root)
+    validate_task_diffs(manifest, root)
+    if phase == "verify" and manifest["status"] != "IMPLEMENTED":
+        raise ControlError("verify phase requires IMPLEMENTED status")
+    if phase == "review" and manifest["status"] != "VERIFIED":
+        raise ControlError("review phase requires VERIFIED status")
+    if phase == "complete":
+        allowed = {"APPROVED"}
+        if (
+            manifest["workflowProfile"] == "FAST"
+            and not _required_review(manifest)
+        ):
+            allowed.add("VERIFIED")
+        if manifest["status"] not in allowed:
+            raise ControlError("complete phase requires a completion-ready status")
+    results: list[dict[str, str]] = []
+    for slot in ("red", "verify", "review"):
+        value = manifest["control"]["evidence"][slot]
+        if value is None:
+            continue
+        metadata = load_evidence_metadata(Path(value), root, manifest["featureId"])
+        results.append(
+            {
+                "kind": metadata["kind"],
+                "path": value,
+                "report": metadata["reportPath"],
+            }
+        )
+    return results
+
+
+def _transition_targets(manifest: dict[str, Any], source: str) -> set[str]:
+    profile = manifest["workflowProfile"]
+    if profile != "FAST":
+        return set(TRANSITIONS[profile].get(source, set()))
+    targets = set(TRANSITIONS["LIGHTWEIGHT"].get(source, set()))
+    if source == "VERIFIED" and not manifest["control"]["reviewRequired"]:
+        targets.discard("APPROVED")
+        targets.add("DONE")
+    return targets
+
+
+def _validate_revision_invalidation(after: dict[str, Any]) -> None:
+    values = {
+        "control.evidence.red": after["control"]["evidence"]["red"],
+        "control.evidence.verify": after["control"]["evidence"]["verify"],
+        "control.evidence.review": after["control"]["evidence"]["review"],
+        "provenance.implementationCommit": after["provenance"][
+            "implementationCommit"
+        ],
+        "artifacts.latestRun": after["artifacts"]["latestRun"],
+        "artifacts.latestReview": after["artifacts"]["latestReview"],
+    }
+    stale = next((label for label, value in values.items() if value is not None), None)
+    if stale is not None:
+        raise ControlError(f"Revision change must clear {stale}")
+
+
+def _validate_rework_invalidation(
+    before: dict[str, Any], after: dict[str, Any], root: Path
+) -> None:
+    target = after["status"]
+    if before["status"] != "CHANGES_REQUIRED" or target not in {
+        "IMPLEMENTED",
+        "SPEC_READY",
+        "TEST_READY",
+        "CHANGE_READY",
+    }:
+        return
+
+    evidence = after["control"]["evidence"]
+    if evidence["verify"] is not None or evidence["review"] is not None:
+        raise ControlError("CHANGES_REQUIRED rework must clear Verify/Review Evidence")
+    if after["artifacts"]["latestReview"] is not None:
+        raise ControlError("CHANGES_REQUIRED rework must clear latest Review")
+
+    if target == "IMPLEMENTED":
+        red_path = evidence["red"]
+        expected_latest_run = None
+        if red_path is not None:
+            red = load_evidence_metadata(
+                Path(red_path), root, after["featureId"]
+            )
+            expected_latest_run = red["reportPath"]
+        if after["artifacts"]["latestRun"] != expected_latest_run:
+            raise ControlError("CHANGES_REQUIRED rework must clear stale latest Run")
+        return
+
+    if (
+        evidence["red"] is not None
+        or after["provenance"]["implementationCommit"] is not None
+        or after["artifacts"]["latestRun"] is not None
+    ):
+        raise ControlError("CHANGES_REQUIRED planning rework must clear downstream state")
+
+
+def _is_lower_profile_to_full_upgrade(
+    before: dict[str, Any], after: dict[str, Any], revision_changed: bool
+) -> bool:
+    return (
+        revision_changed
+        and before["workflowProfile"] in {"FAST", "LIGHTWEIGHT"}
+        and after["workflowProfile"] == "FULL"
+    )
+
+
+def validate_transition(
+    before: dict[str, Any],
+    after: dict[str, Any],
+    root: Path,
+    *,
+    before_root: Path | None = None,
+    after_root: Path | None = None,
+) -> None:
+    validate_manifest_shape(before)
+    validate_manifest_shape(after)
+    if (
+        enforcement_mode(before) is EnforcementMode.LEGACY_FROZEN
+        or enforcement_mode(after) is EnforcementMode.LEGACY_FROZEN
+    ):
+        raise ControlError("legacy-frozen Feature cannot transition")
+    if before["featureId"] != after["featureId"]:
+        raise ControlError("transition cannot change featureId")
+    if before["schemaVersion"] != after["schemaVersion"]:
+        raise ControlError("transition cannot change schemaVersion")
+    if after["revision"] < before["revision"] or after["revision"] > before[
+        "revision"
+    ] + 1:
+        raise ControlError("transition Revision must stay current or increment by one")
+
+    before_state_root = root if before_root is None else before_root
+    after_state_root = root if after_root is None else after_root
+    before_path = _state_manifest_path(before_state_root, before)
+    after_path = _state_manifest_path(after_state_root, after)
+    validate_state_invariants(
+        before, before_path, before_state_root, "transition"
+    )
+    revision_changed = after["revision"] == before["revision"] + 1
+    profile_changed = before["workflowProfile"] != after["workflowProfile"]
+    profile_upgrade = _is_lower_profile_to_full_upgrade(
+        before, after, revision_changed
+    )
+    if profile_changed and not profile_upgrade:
+        raise ControlError(
+            "Profile change requires an explicit lower-profile to FULL upgrade"
+        )
+    if revision_changed:
+        _validate_revision_invalidation(after)
+    else:
+        semantic_fields = (
+            "schemaVersion",
+            "featureId",
+            "workflowProfile",
+            "verification",
+            "execution",
+        )
+        for field in semantic_fields:
+            if before.get(field) != after.get(field):
+                raise ControlError(
+                    f"transition changed {field} without Revision increment"
+                )
+        for field in (
+            "contractVersion",
+            "writeScopes",
+            "reviewRequired",
+            "implementers",
+        ):
+            if before["control"][field] != after["control"][field]:
+                raise ControlError(
+                    f"transition changed control.{field} without Revision increment"
+                )
+        if before["provenance"]["baseCommit"] != after["provenance"]["baseCommit"]:
+            raise ControlError("transition changed baseCommit without Revision increment")
+        if before["artifacts"]["plan"] != after["artifacts"]["plan"]:
+            raise ControlError("transition changed plan without Revision increment")
+
+    source = before["status"]
+    target = after["status"]
+    if profile_upgrade:
+        if source != "CHANGES_REQUIRED" or target not in {
+            "SPEC_READY",
+            "TEST_READY",
+        }:
+            raise ControlError(
+                "Profile upgrade must return to SPEC_READY or TEST_READY"
+            )
+    elif source == "BLOCKED":
+        if target != before["previousStatus"]:
+            raise ControlError("BLOCKED can only restore previousStatus")
+    elif target not in _transition_targets(before, source):
+        raise ControlError(
+            f"illegal {before['workflowProfile']} transition {source} -> {target}"
+        )
+    if after.get("previousStatus") != source:
+        raise ControlError("transition previousStatus must equal source status")
+    _validate_rework_invalidation(before, after, after_state_root)
+    validate_state_invariants(after, after_path, after_state_root, "transition")
+
+
+def _manifest_reference(path: str) -> tuple[str, str] | None:
+    parts = PurePosixPath(path).parts
+    if parts[:3] != ("docs", "harness", "features"):
+        return None
+    layout: str
+    if len(parts) == 5 and parts[4] == "manifest.json":
+        feature_id = parts[3]
+        layout = "bundle"
+    elif len(parts) == 4 and parts[3].endswith(".json"):
+        feature_id = parts[3].removesuffix(".json")
+        layout = "flat"
+    else:
+        return None
+    if FEATURE_ID_PATTERN.fullmatch(feature_id) is None:
+        raise ControlError(f"invalid changed Feature Manifest path {path!r}")
+    return feature_id, layout
+
+
+def _is_append_only_evidence_path(path: str) -> bool:
+    parts = PurePosixPath(path).parts
+    if len(parts) >= 4 and parts[:3] == ("docs", "harness", "features"):
+        return len(parts) >= 7 and parts[4] == "evidence"
+    return len(parts) >= 4 and parts[:3] in {
+        ("docs", "harness", "runs"),
+        ("docs", "harness", "reviews"),
+        ("docs", "harness", "screenshots"),
+    }
+
+
+def _git_range_commit_parents(
+    root: Path, base: str, head: str
+) -> list[tuple[str, list[str]]]:
+    result = _run_git(
+        root,
+        "rev-list",
+        "--reverse",
+        "--topo-order",
+        "--parents",
+        f"{base}..{head}",
+    )
+    if result.returncode != 0:
+        raise ControlError(
+            f"Git history lookup failed for {base}..{head}: {result.stderr.strip()}"
+        )
+    history: list[tuple[str, list[str]]] = []
+    for line in result.stdout.splitlines():
+        fields = line.split()
+        if not fields or any(COMMIT_PATTERN.fullmatch(field) is None for field in fields):
+            raise ControlError(f"Git history lookup returned invalid data for {base}..{head}")
+        history.append((fields[0], fields[1:]))
+    return history
+
+
+def _validate_append_only_history(root: Path, base: str, head: str) -> None:
+    for commit, parents in _git_range_commit_parents(root, base, head):
+        for parent in parents:
+            for entry in _git_diff_entries(root, parent, commit):
+                if (
+                    entry.status[0] not in {"A", "C"}
+                    and entry.old_path is not None
+                    and _is_append_only_evidence_path(entry.old_path)
+                ):
+                    raise ControlError(
+                        "append-only Harness Evidence was changed in Git history "
+                        f"at {commit}: {entry.old_path}"
+                    )
+
+
+def _git_snapshot_file(
+    root: Path, commit: str, path: str
+) -> tuple[str, GitObjectEntry]:
+    normalized = _normalize_git_path(path)
+    entry = _git_object_entry(root, commit, normalized)
+    if entry is None:
+        raise ControlError(
+            f"Git snapshot file does not exist at {commit}:{normalized}"
+        )
+    if entry.mode == "120000":
+        raise ControlError(
+            f"Git snapshot artifact must not be a symbolic link: {normalized}"
+        )
+    if entry.kind != "blob" or entry.mode not in {"100644", "100755"}:
+        raise ControlError(
+            f"Git snapshot artifact must be a regular file: {normalized}"
+        )
+    result = _run_git(root, "show", f"{commit}:{normalized}")
+    if result.returncode != 0:
+        raise ControlError(
+            f"Git snapshot file does not exist at {commit}:{normalized}: "
+            f"{result.stderr.strip()}"
+        )
+    return result.stdout, entry
+
+
+def _git_file_text(root: Path, commit: str, path: str) -> str:
+    return _git_snapshot_file(root, commit, path)[0]
+
+
+def _git_json_object(root: Path, commit: str, path: str, label: str) -> dict[str, Any]:
+    try:
+        value = json.loads(_git_file_text(root, commit, path))
+    except json.JSONDecodeError as error:
+        raise ControlError(f"invalid {label} JSON at {commit}:{path}") from error
+    if not isinstance(value, dict):
+        raise ControlError(f"{label} at {commit}:{path} must be an object")
+    return value
+
+
+def _write_snapshot_file(
+    snapshot_root: Path, path: str, content: str, mode: str
+) -> None:
+    normalized = _normalize_git_path(path)
+    destination = snapshot_root.joinpath(*PurePosixPath(normalized).parts)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(content, encoding="utf-8")
+    destination.chmod(0o755 if mode == "100755" else 0o644)
+
+
+def _manifest_snapshot(
+    root: Path,
+    commit: str,
+    manifest_path: str,
+    manifest: dict[str, Any],
+) -> tuple[tempfile.TemporaryDirectory, Path]:
+    validate_manifest_shape(manifest, Path(manifest_path))
+    temporary_directory = tempfile.TemporaryDirectory()
+    snapshot_root = Path(temporary_directory.name)
+    try:
+        manifest_text, manifest_entry = _git_snapshot_file(
+            root, commit, manifest_path
+        )
+        _write_snapshot_file(
+            snapshot_root,
+            manifest_path,
+            manifest_text,
+            manifest_entry.mode,
+        )
+        if enforcement_mode(manifest) is EnforcementMode.STRICT:
+            referenced_artifacts = [manifest["artifacts"]["plan"]]
+            screenshot_plan = manifest["verification"]["screenshotPlan"]
+            if screenshot_plan is not None:
+                referenced_artifacts.append(screenshot_plan)
+            for artifact_path in referenced_artifacts:
+                artifact_text, artifact_entry = _git_snapshot_file(
+                    root, commit, artifact_path
+                )
+                _write_snapshot_file(
+                    snapshot_root,
+                    artifact_path,
+                    artifact_text,
+                    artifact_entry.mode,
+                )
+            for evidence_path in manifest["control"]["evidence"].values():
+                if evidence_path is None:
+                    continue
+                sidecar_text, sidecar_entry = _git_snapshot_file(
+                    root, commit, evidence_path
+                )
+                _write_snapshot_file(
+                    snapshot_root,
+                    evidence_path,
+                    sidecar_text,
+                    sidecar_entry.mode,
+                )
+                try:
+                    metadata = json.loads(sidecar_text)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(metadata, dict):
+                    continue
+                report_path = metadata.get("reportPath")
+                if isinstance(report_path, str):
+                    report_text, report_entry = _git_snapshot_file(
+                        root, commit, report_path
+                    )
+                    _write_snapshot_file(
+                        snapshot_root,
+                        report_path,
+                        report_text,
+                        report_entry.mode,
+                    )
+        return temporary_directory, snapshot_root
+    except Exception:
+        temporary_directory.cleanup()
+        raise
+
+
+def _has_completed_governance_bindings(manifest: dict[str, Any]) -> bool:
+    if (
+        enforcement_mode(manifest) is not EnforcementMode.STRICT
+        or manifest["workflowProfile"] != "FULL"
+        or manifest["status"] != "DONE"
+    ):
+        return False
+    evidence = manifest["control"]["evidence"]
+    return all(evidence[slot] is not None for slot in ("red", "verify", "review"))
+
+
+def _validate_governance_owner(
+    root: Path,
+    manifest: dict[str, Any],
+    governance_paths: list[str],
+    head: str,
+) -> None:
+    implementation = manifest["provenance"]["implementationCommit"]
+    validate_feature_diff(manifest, root)
+    validate_task_diffs(manifest, root)
+    if not git_is_ancestor(root, implementation, head):
+        raise ControlError(
+            "governance owner implementationCommit is not an ancestor of CI head"
+        )
+
+    feature_paths = set(
+        _git_scope_paths(
+            root,
+            manifest["provenance"]["baseCommit"],
+            implementation,
+        )
+    )
+    for path in governance_paths:
+        if path not in feature_paths:
+            raise ControlError(
+                f"governance path {path!r} is not present in Feature implementation diff"
+            )
+        implementation_entry = _git_object_entry(root, implementation, path)
+        head_entry = _git_object_entry(root, head, path)
+        implementation_identity = (
+            None
+            if implementation_entry is None
+            else (implementation_entry.mode, implementation_entry.object_id)
+        )
+        head_identity = (
+            None if head_entry is None else (head_entry.mode, head_entry.object_id)
+        )
+        if implementation_identity != head_identity:
+            raise ControlError(
+                f"governance path {path!r} at CI head differs from implementationCommit"
+            )
+
+
+def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
+    root = root.resolve()
+    _require_git_commit(root, base, "CI base commit")
+    _require_git_commit(root, head, "CI head commit")
+    if not git_is_ancestor(root, base, head):
+        raise ControlError("CI base commit is not an ancestor of head commit")
+
+    _validate_append_only_history(root, base, head)
+    entries = _git_diff_entries(root, base, head)
+    for entry in entries:
+        if entry.status[0] in {"U", "X", "B"}:
+            raise ControlError(f"unsupported Git diff status {entry.status!r}")
+        if (
+            entry.status[0] not in {"A", "C"}
+            and entry.old_path is not None
+            and _is_append_only_evidence_path(entry.old_path)
+        ):
+            raise ControlError(
+                f"append-only Harness Evidence was changed: {entry.old_path}"
+            )
+
+    changed_paths = _git_scope_paths(root, base, head)
+    governance_paths = sorted(
+        path for path in changed_paths if is_harness_governance_path(path)
+    )
+    changed_manifest_paths: list[str] = []
+    head_manifests: list[dict[str, Any]] = []
+    snapshot_directories: list[tempfile.TemporaryDirectory] = []
+    try:
+        for entry in entries:
+            old_reference = (
+                _manifest_reference(entry.old_path)
+                if entry.old_path is not None
+                else None
+            )
+            new_reference = (
+                _manifest_reference(entry.new_path)
+                if entry.new_path is not None
+                else None
+            )
+            if old_reference is None and new_reference is None:
+                continue
+            if entry.status[0] == "R":
+                raise ControlError(
+                    f"Feature Manifest was renamed from {entry.old_path!r} "
+                    f"to {entry.new_path!r}"
+                )
+            if entry.status[0] == "D" or (
+                old_reference is not None and entry.new_path is None
+            ):
+                raise ControlError(f"Feature Manifest was deleted: {entry.old_path}")
+
+            manifest_path = entry.new_path
+            if manifest_path is None or new_reference is None:
+                raise ControlError("changed Feature Manifest has no Head path")
+            if entry.status[0] in {"A", "C"} and new_reference[1] == "flat":
+                raise ControlError(
+                    f"new flat Feature Manifest is not allowed: {manifest_path}"
+                )
+            changed_manifest_paths.append(manifest_path)
+            after = _git_json_object(
+                root, head, manifest_path, "Feature Manifest"
+            )
+            before: dict[str, Any] | None = None
+            if old_reference is not None and entry.status[0] not in {"A", "C"}:
+                before = _git_json_object(
+                    root, base, manifest_path, "Feature Manifest"
+                )
+                if new_reference[1] == "flat" and (
+                    enforcement_mode(before) is EnforcementMode.LEGACY_FROZEN
+                    or enforcement_mode(after) is EnforcementMode.LEGACY_FROZEN
+                ):
+                    raise ControlError(
+                        f"legacy-frozen flat Feature Manifest cannot change: {manifest_path}"
+                    )
+            after_directory, after_root = _manifest_snapshot(
+                root, head, manifest_path, after
+            )
+            snapshot_directories.append(after_directory)
+
+            if entry.status[0] in {"A", "C"} or old_reference is None:
+                if enforcement_mode(after) is not EnforcementMode.STRICT:
+                    raise ControlError(
+                        f"new Feature Manifest must be strict: {manifest_path}"
+                    )
+                validate_state_invariants(
+                    after,
+                    _state_manifest_path(after_root, after),
+                    after_root,
+                    "transition",
+                )
+                head_manifests.append(after)
+                continue
+
+            if before is None:
+                raise ControlError("changed Feature Manifest has no Base version")
+            before_directory, before_root = _manifest_snapshot(
+                root, base, manifest_path, before
+            )
+            snapshot_directories.append(before_directory)
+            try:
+                validate_transition(
+                    before,
+                    after,
+                    root,
+                    before_root=before_root,
+                    after_root=after_root,
+                )
+            except (ControlError, HarnessError, OSError, ValueError) as error:
+                raise ControlError(
+                    f"illegal Git transition for {manifest_path}: {error}"
+                ) from error
+            head_manifests.append(after)
+
+        governance_owners: list[str] = []
+        governance_owner_errors: list[ControlError] = []
+        if governance_paths:
+            for manifest in head_manifests:
+                if not _has_completed_governance_bindings(manifest):
+                    continue
+                if all(
+                    scope_is_allowed(path, manifest["control"]["writeScopes"])
+                    for path in governance_paths
+                ):
+                    try:
+                        _validate_governance_owner(
+                            root, manifest, governance_paths, head
+                        )
+                    except ControlError as error:
+                        governance_owner_errors.append(error)
+                    else:
+                        governance_owners.append(manifest["featureId"])
+            if not governance_owners:
+                if governance_owner_errors:
+                    raise governance_owner_errors[0]
+                completed_full = any(
+                    _has_completed_governance_bindings(manifest)
+                    for manifest in head_manifests
+                )
+                if completed_full:
+                    raise ControlError(
+                        "Harness governance paths are outside the changed strict "
+                        "FULL Feature control.writeScopes"
+                    )
+                if head_manifests:
+                    raise ControlError(
+                        "Harness governance changes require a completed strict FULL "
+                        "Feature with current RED, Verify and Review bindings"
+                    )
+                raise ControlError(
+                    "Harness governance changes require a changed completed strict "
+                    "FULL Feature"
+                )
+
+        return {
+            "base": base,
+            "head": head,
+            "changedManifests": sorted(changed_manifest_paths),
+            "governancePaths": governance_paths,
+            "governanceOwners": sorted(governance_owners),
+        }
+    finally:
+        for directory in reversed(snapshot_directories):
+            directory.cleanup()
+
+
+def _repository_root_from_manifest(path: Path) -> Path:
+    path = path.absolute()
+    if path.name != "manifest.json" or len(path.parents) < 5:
+        raise ControlError(f"invalid Feature Manifest path: {path}")
+    root = path.parents[4]
+    _validate_manifest_location(path, root, path.parent.name)
+    expected = _manifest_path(root, path.parent.name).absolute()
+    if expected != path:
+        raise ControlError(f"invalid Feature Manifest path: {path}")
+    return root
+
+
+def _relative_evidence_path(path: Path, root: Path) -> Path:
+    if not path.is_absolute():
+        return path
+    try:
+        return path.resolve().relative_to(root.resolve())
+    except ValueError as error:
+        raise ControlError(f"unsafe Evidence path {path!s}") from error
+
+
+def _attach_transition_evidence(
+    candidate: dict[str, Any], target: str, evidence: Path | None, root: Path
+) -> None:
+    required: tuple[str, str, str] | None = None
+    if target == "RED_CONFIRMED":
+        required = ("red", "run", "RED")
+    elif target == "VERIFIED":
+        required = ("verify", "run", "VERIFY")
+    elif target == "APPROVED":
+        required = ("review", "review", "APPROVED")
+    elif target == "CHANGES_REQUIRED":
+        required = ("review", "review", "CHANGES_REQUIRED")
+
+    if required is None:
+        if evidence is not None:
+            raise ControlError(f"transition to {target} does not accept Evidence")
+        return
+    if evidence is None:
+        raise ControlError(f"transition to {target} requires Evidence")
+    relative = _relative_evidence_path(evidence, root)
+    metadata = load_evidence_metadata(relative, root, candidate["featureId"])
+    slot, kind, gate_or_verdict = required
+    if metadata["kind"] != kind:
+        raise ControlError(f"transition to {target} received wrong Evidence kind")
+    actual = metadata["gate"] if kind == "run" else metadata["verdict"]
+    if actual != gate_or_verdict:
+        raise ControlError(f"transition to {target} received mismatched Evidence")
+    if kind == "run" and metadata["status"] != "PASSED":
+        raise ControlError(f"transition to {target} requires passed Evidence")
+    candidate["control"]["evidence"][slot] = relative.as_posix()
+    if slot in {"red", "verify"}:
+        candidate["artifacts"]["latestRun"] = metadata["reportPath"]
+    else:
+        candidate["artifacts"]["latestReview"] = metadata["reportPath"]
+
+
+def _clear_rework_evidence(candidate: dict[str, Any], root: Path) -> None:
+    candidate["control"]["evidence"]["verify"] = None
+    candidate["control"]["evidence"]["review"] = None
+    candidate["artifacts"]["latestReview"] = None
+    red_path = candidate["control"]["evidence"]["red"]
+    if red_path is None:
+        candidate["artifacts"]["latestRun"] = None
+    else:
+        red = load_evidence_metadata(Path(red_path), root, candidate["featureId"])
+        candidate["artifacts"]["latestRun"] = red["reportPath"]
+
+
+def _atomic_write_manifest(path: Path, manifest: dict[str, Any]) -> None:
+    payload = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode(
+        "utf-8"
+    )
+    descriptor, temporary_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+    )
+    temporary_path = Path(temporary_name)
+    try:
+        os.fchmod(descriptor, 0o600)
+        with os.fdopen(descriptor, "wb") as stream:
+            descriptor = -1
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary_path, path)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+        if temporary_path.exists():
+            temporary_path.unlink()
+
+
+def transition_manifest(
+    path: Path,
+    target: str,
+    expected_status: str,
+    expected_revision: int,
+    evidence: Path | None,
+    role: str | None,
+    dry_run: bool,
+) -> dict[str, Any]:
+    root = _repository_root_from_manifest(path)
+    before = load_manifest(path)
+    validate_manifest_shape(before, path)
+    if before["status"] != expected_status:
+        raise ControlError(
+            f"expected status {expected_status}, found {before['status']}"
+        )
+    if before["revision"] != expected_revision:
+        raise ControlError(
+            f"expected revision {expected_revision}, found {before['revision']}"
+        )
+    if not isinstance(target, str) or target not in FEATURE_STATUSES:
+        raise ControlError(f"invalid Feature status {target!r}")
+    if role is None:
+        raise ControlError("transition requires target role")
+
+    candidate = deepcopy(before)
+    candidate["status"] = target
+    candidate["previousStatus"] = before["status"]
+    candidate["currentRole"] = role
+    if before["status"] == "BLOCKED" and target != "BLOCKED":
+        candidate["blockers"] = []
+    if before["status"] == "CHANGES_REQUIRED" and target in {
+        "IMPLEMENTED",
+        "SPEC_READY",
+        "TEST_READY",
+        "CHANGE_READY",
+    }:
+        _clear_rework_evidence(candidate, root)
+        if target != "IMPLEMENTED":
+            candidate["control"]["evidence"]["red"] = None
+            candidate["provenance"]["implementationCommit"] = None
+            candidate["artifacts"]["latestRun"] = None
+    _attach_transition_evidence(candidate, target, evidence, root)
+    validate_transition(before, candidate, root)
+    if not dry_run:
+        _atomic_write_manifest(path, candidate)
+    return candidate
+
+
+def complete_manifest(
+    path: Path,
+    expected_status: str,
+    expected_revision: int,
+    dry_run: bool,
+) -> dict[str, Any]:
+    return transition_manifest(
+        path,
+        "DONE",
+        expected_status,
+        expected_revision,
+        None,
+        "workflow-coordinator",
+        dry_run,
+    )
+
+
+def _resolve_manifest_argument(value: str, root: Path) -> Path:
+    candidate = Path(value)
+    if candidate.is_absolute():
+        return candidate
+    if candidate.suffix == ".json" or len(candidate.parts) > 1:
+        return root / candidate
+    return find_manifest_path(root / "docs/harness/features", value)
+
+
+def _doctor_results(root: Path) -> list[dict[str, str]]:
+    directory = root / "docs/harness/features"
+    paths = manifest_paths(directory)
+    if not paths:
+        raise ControlError(f"No Feature Manifest found in {directory}")
+
+    results: list[dict[str, str]] = []
+    for path in paths:
+        relative = path.relative_to(root).as_posix()
+        try:
+            manifest = load_manifest(path)
+            mode = enforcement_mode(manifest)
+            validate_feature(path, root, "protocol")
+            severity = (
+                "WARNING"
+                if mode is EnforcementMode.LEGACY_FROZEN
+                else "INFO"
+            )
+            message = mode.value
+            feature_id = manifest.get("featureId", path.parent.name)
+        except (ControlError, HarnessError, OSError, ValueError) as error:
+            severity = "ERROR"
+            message = str(error)
+            feature_id = path.parent.name if path.name == "manifest.json" else path.stem
+        results.append(
+            {
+                "featureId": feature_id,
+                "severity": severity,
+                "message": message,
+                "path": relative,
+            }
+        )
+    return results
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    validate_parser = subparsers.add_parser("validate-feature")
+    validate_parser.add_argument("feature")
+    validate_parser.add_argument(
+        "--phase", choices=sorted(PHASES), default="protocol"
+    )
+    validate_parser.add_argument("--root", type=Path, default=Path.cwd())
+
+    verify_parser = subparsers.add_parser("verify")
+    verify_parser.add_argument("feature_id")
+    verify_parser.add_argument("--root", type=Path, default=Path.cwd())
+    verify_parser.add_argument("--run-id")
+
+    transition_parser = subparsers.add_parser("transition")
+    transition_parser.add_argument("feature")
+    transition_parser.add_argument("target")
+    transition_parser.add_argument("--expected-status", required=True)
+    transition_parser.add_argument("--expected-revision", required=True, type=int)
+    transition_parser.add_argument("--evidence", type=Path)
+    transition_parser.add_argument("--role", required=True)
+    transition_parser.add_argument("--dry-run", action="store_true")
+    transition_parser.add_argument("--root", type=Path, default=Path.cwd())
+
+    complete_parser = subparsers.add_parser("complete")
+    complete_parser.add_argument("feature")
+    complete_parser.add_argument("--expected-status", required=True)
+    complete_parser.add_argument("--expected-revision", required=True, type=int)
+    complete_parser.add_argument("--dry-run", action="store_true")
+    complete_parser.add_argument("--root", type=Path, default=Path.cwd())
+
+    doctor_parser = subparsers.add_parser("doctor")
+    doctor_parser.add_argument("--root", type=Path, default=Path.cwd())
+
+    ci_parser = subparsers.add_parser("ci-validate")
+    ci_parser.add_argument("--base", required=True)
+    ci_parser.add_argument("--head", required=True)
+    ci_parser.add_argument("--root", type=Path, default=Path.cwd())
+    return parser
+
+
+def _verify_result_payload(result: VerifyResult) -> dict[str, Any]:
+    return {
+        "report": result.report.as_posix() if result.report is not None else None,
+        "metadata": (
+            result.metadata.as_posix() if result.metadata is not None else None
+        ),
+        "status": result.status,
+        "commands": result.commands,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    arguments = _parser().parse_args(argv)
+    try:
+        root = arguments.root.resolve()
+        if arguments.command == "validate-feature":
+            manifest = _resolve_manifest_argument(arguments.feature, root)
+            result = validate_feature(manifest, root, arguments.phase)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        if arguments.command == "verify":
+            result = run_verify(
+                arguments.feature_id,
+                root,
+                arguments.run_id,
+            )
+            print(
+                json.dumps(
+                    _verify_result_payload(result),
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+            return 0 if result.status == "PASSED" else 1
+        if arguments.command == "transition":
+            manifest = _resolve_manifest_argument(arguments.feature, root)
+            result = transition_manifest(
+                manifest,
+                arguments.target,
+                arguments.expected_status,
+                arguments.expected_revision,
+                arguments.evidence,
+                arguments.role,
+                arguments.dry_run,
+            )
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        if arguments.command == "complete":
+            manifest = _resolve_manifest_argument(arguments.feature, root)
+            result = complete_manifest(
+                manifest,
+                arguments.expected_status,
+                arguments.expected_revision,
+                arguments.dry_run,
+            )
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+        if arguments.command == "doctor":
+            print(json.dumps(_doctor_results(root), ensure_ascii=False, indent=2))
+            return 0
+
+        validator = globals().get("validate_ci_range")
+        if validator is None:
+            raise ControlError("ci-validate enforcement is not available")
+        result = validator(root, arguments.base, arguments.head)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return 0
+    except (ControlError, HarnessError, OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

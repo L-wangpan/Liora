@@ -2,6 +2,10 @@
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 
+SCRIPT_DIRECTORY="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+REPOSITORY_ROOT="$(cd -- "$SCRIPT_DIRECTORY/.." && pwd -P)"
+cd "$REPOSITORY_ROOT"
+
 TASK="${1:-unit}"
 ANDROID_STUDIO_JBR="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 
@@ -69,13 +73,25 @@ run_protocol() {
 
 run_verify() {
   local feature_id="${1:-}"
+  if (( $# > 0 )); then
+    shift
+  fi
   if [[ -z "$feature_id" ]]; then
-    echo "Usage: scripts/harness.sh verify <feature>" >&2
+    echo "Usage: scripts/harness.sh verify <feature> [--run-id <run-id>]" >&2
     return 1
   fi
   if [[ ! "$feature_id" =~ ^[a-z0-9]+([a-z0-9-]*[a-z0-9])?$ ]]; then
     echo "Invalid Feature ID: $feature_id" >&2
     return 1
+  fi
+
+  if [[ -f "scripts/harness_control.py" ]]; then
+    local control_args=(verify "$feature_id")
+    if (( $# > 0 )); then
+      control_args+=("$@")
+    fi
+    python3 scripts/harness_control.py "${control_args[@]}"
+    return
   fi
 
   local manifest_path
@@ -192,10 +208,18 @@ case "$TASK" in
     run_protocol
     ;;
   unit)
-    ./gradlew testDebugUnitTest
+    fresh_args=()
+    if [[ "${HARNESS_FRESH_TESTS:-0}" == "1" ]]; then
+      fresh_args+=(--rerun-tasks)
+    fi
+    ./gradlew testDebugUnitTest "${fresh_args[@]}"
     ;;
   android)
-    ./gradlew connectedDebugAndroidTest
+    fresh_args=()
+    if [[ "${HARNESS_FRESH_TESTS:-0}" == "1" ]]; then
+      fresh_args+=(--rerun-tasks)
+    fi
+    ./gradlew connectedDebugAndroidTest "${fresh_args[@]}"
     ;;
   build)
     ./gradlew assembleDebug
@@ -204,13 +228,39 @@ case "$TASK" in
     ./gradlew testDebugUnitTest assembleDebug connectedDebugAndroidTest
     ;;
   verify)
-    run_verify "${2:-}"
+    run_verify "${@:2}"
     ;;
   scheduler-test)
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.tests.test_harness_scheduler
     ;;
   screenshot-validator-test)
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.tests.test_screenshot_validator
+    ;;
+  control-test)
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.tests.test_harness_control
+    ;;
+  validate-feature|transition|complete|doctor)
+    control_args=("$TASK")
+    if (( $# > 1 )); then
+      control_args+=("${@:2}")
+    fi
+    control_args+=(--root "$REPOSITORY_ROOT")
+    python3 scripts/harness_control.py "${control_args[@]}"
+    ;;
+  ci-validate)
+    base_commit="${2:-}"
+    head_commit="${3:-}"
+    if [[ -z "$base_commit" || -z "$head_commit" ]]; then
+      echo "Usage: scripts/harness.sh ci-validate <base-commit> <head-commit>" >&2
+      exit 1
+    fi
+    control_args=(
+      ci-validate
+      --base "$base_commit"
+      --head "$head_commit"
+      --root "$REPOSITORY_ROOT"
+    )
+    python3 scripts/harness_control.py "${control_args[@]}"
     ;;
   screenshot-test)
     feature_id="${2:-}"
@@ -239,7 +289,7 @@ case "$TASK" in
     python3 scripts/harness_scheduler.py schedule "$manifest_path"
     ;;
   *)
-    echo "Usage: scripts/harness.sh [protocol|unit|android|build|all|scheduler-test|screenshot-validator-test|screenshot-test <feature>|schedule <feature>|verify <feature>]"
+    echo "Usage: scripts/harness.sh [protocol|unit|android|build|all|scheduler-test|screenshot-validator-test|control-test|screenshot-test <feature>|schedule <feature>|verify <feature> [--run-id RUN_ID]|validate-feature <feature> [--phase PHASE]|transition <feature> <target> ...|complete <feature> ...|doctor|ci-validate <base-commit> <head-commit>]"
     exit 1
     ;;
 esac

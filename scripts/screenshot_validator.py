@@ -39,6 +39,7 @@ SCENARIO_KEYS = {
     "hierarchy",
     "checks",
 }
+MISSING_SCREENSHOT_BINDING_PREFIX = "MISSING_SCREENSHOT_BINDING:"
 
 
 class ScreenshotValidationError(ValueError):
@@ -106,6 +107,17 @@ def _reject_unknown(value: dict[str, Any], allowed: set[str], label: str) -> Non
         raise ScreenshotValidationError(f"{label} has unknown field: {unknown[0]}")
 
 
+def _has_missing_screenshot_binding_blocker(manifest: dict[str, Any]) -> bool:
+    blockers = manifest.get("blockers")
+    if not isinstance(blockers, list):
+        return False
+    return any(
+        isinstance(blocker, str)
+        and blocker.startswith(MISSING_SCREENSHOT_BINDING_PREFIX)
+        for blocker in blockers
+    )
+
+
 def validate_manifest_declaration(
     manifest: dict[str, Any], manifest_path: Path, root: Path, structure_only: bool
 ) -> dict[str, Any] | None:
@@ -133,6 +145,37 @@ def validate_manifest_declaration(
                 f"{manifest_path}: non-UI feature must set screenshotRunId to null"
             )
         return None
+
+    blocked_structure_only_declaration = (
+        manifest.get("schemaVersion") == 3
+        and structure_only
+        and manifest.get("status") == "BLOCKED"
+        and "screenshot-test" not in required_tasks
+    )
+    if blocked_structure_only_declaration and (
+        "screenshotPlan" not in verification or "screenshotRunId" not in verification
+    ):
+        raise ScreenshotValidationError(
+            f"{manifest_path}: BLOCKED UI exception must explicitly set "
+            "screenshotPlan and screenshotRunId to null"
+        )
+    blocked_missing_declaration = (
+        blocked_structure_only_declaration
+        and plan_value is None
+        and verification["screenshotRunId"] is None
+    )
+    if blocked_missing_declaration:
+        if not _has_missing_screenshot_binding_blocker(manifest):
+            raise ScreenshotValidationError(
+                f"{manifest_path}: BLOCKED UI feature requires an explicit screenshot blocker "
+                f"with exact prefix {MISSING_SCREENSHOT_BINDING_PREFIX}"
+            )
+        feature_id = _non_empty_string(manifest.get("featureId"), "featureId")
+        return {
+            "featureId": feature_id,
+            "uiChange": True,
+            "blockedScreenshotDeclaration": True,
+        }
 
     if "screenshot-test" not in required_tasks:
         raise ScreenshotValidationError(

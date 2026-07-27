@@ -21,6 +21,34 @@ Task 写 Scope 是 Role 最大写权限的子集；Feature Manifest 路径只允
 Coordinator 写入。`riskLevel`、`externalActions` 和 `destructive` 必须记录并接受类型
 校验，但不产生确认等待。
 
+## Strict Control Contract
+
+新建和非 `DONE` schema v3 Feature 必须声明 `control.contractVersion: 1`、安全且不重复的
+`writeScopes`、布尔 `reviewRequired`、非空 `implementers`，以及 `red|verify|review`
+Evidence Sidecar 引用。缺少 `control` 的历史 `DONE` Feature 是 `LEGACY_FROZEN`，可以读取
+但不能转换。Harness Maintainer 维护协议实现；只有 Workflow Coordinator 可以写 Manifest
+控制字段，只有 Harness Runner / Review Agent 可以写对应 Gate Evidence。
+
+```bash
+scripts/harness.sh validate-feature <feature> [--phase protocol|verify|review|complete]
+scripts/harness.sh transition <feature> <target> --expected-status <status> --expected-revision <revision> --role <role> [--evidence <sidecar>] [--dry-run]
+scripts/harness.sh complete <feature> --expected-status <status> --expected-revision <revision> [--dry-run]
+```
+
+转换命令必须复用统一控制模块，先验证完整候选对象，再以原子写替换 Manifest。失败和
+`--dry-run` 不得留下部分写入；期望源状态和 Revision 不匹配时必须拒绝陈旧操作。
+
+## Mechanical Guarantees And Attestations
+
+Harness 机械保证声明格式、状态转换、Revision 失效、路径与 Scope、真实 Git Diff、Sidecar
+绑定和 declared identity consistency。具体而言，Reviewer ID 不得出现在 Manifest
+`implementers` 或 Review Sidecar `implementationParticipants` 中，且两份实现参与者声明必须
+一致。这不证明 Reviewer 的外部身份真实性。
+
+Profile 转换校验只能证明声明的 source→target、Revision 与 Evidence 清理一致。某项实际
+变化是否在语义上触发 FULL/LIGHTWEIGHT 升级仍是规划者 attestation，并由独立 Review
+复核；不能把机械一致性描述为对该语义判断的证明。
+
 ## Profile Contract
 
 schema v3 的三个 Profile 都只要求 `artifacts.plan`。Plan 必须包含 Intent、Scope、Execution
@@ -93,6 +121,11 @@ schema v2 的 `LIGHTWEIGHT` Change Spec 或 `FAST` Change Record 保持同等要
 `FULL` 默认必须满足；其他 Profile 只在规划产物声明新增行为测试时适用。失败证据合并为
 一份不可覆盖的 RED Run Report。
 
+Run Report 与同 Stem `.meta.json` 只能由 Harness Runner 创建。Sidecar 必须包含准确的
+Feature、Revision、Gate、Run ID、Status、Source Commit、Report 路径、命令与 Required
+Test Classes；Manifest `control.evidence.red|verify` 引用 Sidecar，`artifacts.latestRun`
+引用 Sidecar 对应 Markdown。
+
 ## Task Execution Contract
 
 Manifest v2/v3 的每个 Task 至少包含：
@@ -121,8 +154,10 @@ Task `approvalMode` 作为 deprecated 字段接受并忽略，不再具有授权
 ### Scope
 
 Scope 只允许仓库相对 POSIX 文件路径或末尾带 `/**` 的目录路径。绝对路径、`..`、空路径和
-其他 Glob 非法。没有依赖可达关系的 Task 若存在 write/write 或 write/read 重叠，协议校验
-失败；有明确传递依赖的重叠 Scope 可串行执行。
+其他 Glob 非法。Scope 必须使用 canonical 拼写；重复 `/`、`.` 路径组件和尾随 `/` 会被
+直接拒绝，Validator 不得先归一化再进行受保护路径或 Role 比较。没有依赖可达关系的 Task
+若存在 write/write 或 write/read 重叠，协议校验失败；有明确传递依赖的重叠 Scope 可串行
+执行。
 
 ### Capacity And Retry
 
@@ -191,6 +226,10 @@ scripts/harness.sh verify <feature>
 5. 多 Reviewer 汇总不遗漏或降级 P1/P2。
 6. UI Feature 的 Report 包含 Visual Layout & Screenshot 结论；缺场景或无法查看的图片视为
    `CHANGES_REQUIRED`。
+
+Review Report 与同 Stem `.meta.json` 只能由独立 Review Agent 创建。Sidecar 必须包含
+Feature、Revision、Review ID、Verdict、Reviewer ID、Reviewed Commit、Implementation
+Participants 与 Report 路径；Manifest 的 Sidecar 和 Markdown 引用必须一致。
 
 `FULL` 和 `LIGHTWEIGHT` 强制 Review。schema v3 `FAST` 依据 Feature Plan 的
 `reviewRequired`，历史 schema v2 依据 Change Record；风险不确定或实际 Diff 超过规划记录

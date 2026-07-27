@@ -29,6 +29,10 @@ docs/harness/features/<feature>/evidence/...
 Execution DAG。Feature `status` 与 Task `status` 是两个层次：前者只能由 Workflow
 Coordinator 推进，后者只表示局部工作的执行状态。
 
+新建和活动 schema v3 Feature 还必须声明 strict `control`：Feature 写 Scope、是否需要
+Review、实现参与者和 RED/Verify/Review Sidecar 引用。缺少 `control` 的历史 `DONE`
+Feature 只作为 `LEGACY_FROZEN` 读取，重新工作前必须迁入 strict Contract。
+
 ## Workflow Profiles
 
 新建 Manifest 使用 `schemaVersion: 3`，并显式选择 Profile。三种 Profile 都只持久化一份
@@ -81,10 +85,29 @@ scripts/harness.sh all
 scripts/harness.sh protocol
 scripts/harness.sh scheduler-test
 scripts/harness.sh screenshot-validator-test
+scripts/harness.sh control-test
 scripts/harness.sh screenshot-test <feature>
 scripts/harness.sh schedule <feature>
-scripts/harness.sh verify <feature>
+scripts/harness.sh verify <feature> [--run-id <run-id>]
+scripts/harness.sh validate-feature <feature> [--phase protocol|verify|review|complete]
+scripts/harness.sh transition <feature> <target> --expected-status <status> --expected-revision <revision> --role <role> [--evidence <sidecar>] [--dry-run]
+scripts/harness.sh complete <feature> --expected-status <status> --expected-revision <revision> [--dry-run]
+scripts/harness.sh doctor
+scripts/harness.sh ci-validate <base-commit> <head-commit>
 ```
+
+这些入口从任意工作目录都先定位实际仓库根。`validate-feature` 与 `doctor` 不写状态；
+`transition` / `complete` 复用控制模块的原子转换，并用期望源状态和 Revision 防止陈旧覆盖。
+`ci-validate` 当前只预留到 Control CLI 的稳定路由，并且在 Range Validator 不存在时非零退出，
+即 fail-closed。它在 CI Range Validator 与 Workflow 接入前不提供、也不宣称提供 Base→Head
+验证。
+
+## Mechanical Checks And Attestations
+
+控制模块机械检查 Manifest 类型与状态、声明 Scope 和真实 Git Diff、Evidence Sidecar 的路径、
+Revision/Commit/Gate 绑定、测试新鲜度，以及声明的 Reviewer/Implementer 一致性。Reviewer
+是否对应现实中的独立身份不能由仓库字段证明；实际变化是否触发更高 Profile 也包含语义
+判断。后两项是声明与独立 Review 的 attestation，不得描述为已被自动证明。
 
 ## Reference
 

@@ -20,6 +20,7 @@ SUCCESSFUL = {"SUCCEEDED", "SKIPPED"}
 KINDS = {"task", "join"}
 TASK_ID_PATTERN = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
 FEATURE_ID_PATTERN = re.compile(r"^[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?$")
+COMMIT_PATTERN = re.compile(r"^[0-9a-fA-F]{40}$")
 REQUIRED_MANIFEST_KEYS = {
     "schemaVersion",
     "featureId",
@@ -48,6 +49,23 @@ ROLE_IDS = {
     "knowledge-curator",
     "plan-integrator",
 }
+HARNESS_GOVERNANCE_SCOPES = (
+    ".github/workflows/harness.yml",
+    "AGENTS.md",
+    "HARNESS.md",
+    "docs/harness/**",
+    "scripts/harness.sh",
+    "scripts/harness_control.py",
+    "scripts/harness_scheduler.py",
+    "scripts/screenshot_validator.py",
+    "scripts/tests/**",
+)
+HARNESS_EVIDENCE_PREFIXES = (
+    "docs/harness/features/",
+    "docs/harness/runs/",
+    "docs/harness/reviews/",
+    "docs/harness/screenshots/",
+)
 ROLE_WRITE_SCOPES: dict[str, tuple[str, ...]] = {
     "workflow-coordinator": (),
     "product-planner": (),
@@ -70,15 +88,7 @@ ROLE_WRITE_SCOPES: dict[str, tuple[str, ...]] = {
         "gradle.properties",
     ),
     "integration": (),
-    "harness-maintainer": (
-        "AGENTS.md",
-        "HARNESS.md",
-        "docs/harness/**",
-        "scripts/harness.sh",
-        "scripts/harness_scheduler.py",
-        "scripts/screenshot_validator.py",
-        "scripts/tests/**",
-    ),
+    "harness-maintainer": HARNESS_GOVERNANCE_SCOPES,
     "harness-runner": (),
     "review": (),
     "knowledge-curator": ("docs/harness/decision-log.md",),
@@ -206,20 +216,29 @@ def _as_int(value: Any, name: str, path: Path | None) -> int:
     return value
 
 
-def _validate_scope(scope: Any, task_id: str, path: Path | None) -> str:
+def validate_scope_value(
+    scope: Any, task_id: str | None = None, path: Path | None = None
+) -> str:
+    def unsafe_scope() -> HarnessError:
+        if task_id is None:
+            return HarnessError(f"unsafe scope {scope!r}")
+        if not isinstance(scope, str) or not scope:
+            return _error(path, f"task '{task_id}' has unsafe scope {scope!r}")
+        return _error(path, f"task '{task_id}' has unsafe scope '{scope}'")
+
     if not isinstance(scope, str) or not scope:
-        raise _error(path, f"task '{task_id}' has unsafe scope {scope!r}")
+        raise unsafe_scope()
     if "\\" in scope or scope.startswith("/") or "\0" in scope:
-        raise _error(path, f"task '{task_id}' has unsafe scope '{scope}'")
+        raise unsafe_scope()
     if any(char in scope for char in "?["):
-        raise _error(path, f"task '{task_id}' has unsafe scope '{scope}'")
+        raise unsafe_scope()
     if "*" in scope and (not scope.endswith("/**") or "*" in scope[:-3]):
-        raise _error(path, f"task '{task_id}' has unsafe scope '{scope}'")
+        raise unsafe_scope()
     base = scope[:-3] if scope.endswith("/**") else scope
-    parts = PurePosixPath(base).parts
-    if not base or base == "." or ".." in parts:
-        raise _error(path, f"task '{task_id}' has unsafe scope '{scope}'")
-    return scope.rstrip("/")
+    parts = base.split("/")
+    if not base or any(part in {"", ".", ".."} for part in parts):
+        raise unsafe_scope()
+    return scope
 
 
 def _scope_parts(scope: str) -> tuple[tuple[str, ...], bool]:
@@ -250,8 +269,25 @@ def _scope_is_subset(child: str, parent: str) -> bool:
     return not child_dir and child_parts == parent_parts
 
 
-def _scope_is_allowed(scope: str, allowed_scopes: list[str] | tuple[str, ...]) -> bool:
+def scope_is_allowed(scope: str, allowed_scopes: list[str] | tuple[str, ...]) -> bool:
     return any(_scope_is_subset(scope, allowed) for allowed in allowed_scopes)
+
+
+def is_harness_governance_path(path: str) -> bool:
+    """Return whether a repository path is Harness Maintainer governance."""
+    if (
+        not isinstance(path, str)
+        or not path
+        or "\\" in path
+        or "\0" in path
+        or PurePosixPath(path).is_absolute()
+        or ".." in PurePosixPath(path).parts
+    ):
+        raise HarnessError(f"unsafe repository path {path!r}")
+    normalized = PurePosixPath(path).as_posix()
+    return not normalized.startswith(HARNESS_EVIDENCE_PREFIXES) and scope_is_allowed(
+        normalized, HARNESS_GOVERNANCE_SCOPES
+    )
 
 
 def _feature_role_scope_allowed(
@@ -274,7 +310,10 @@ def _feature_role_scope_allowed(
                 return (
                     not scope.endswith("/**")
                     and len(remainder.parts) == 1
-                    and remainder.suffix == ".md"
+                    and (
+                        remainder.name.endswith(".md")
+                        or remainder.name.endswith(".meta.json")
+                    )
                 )
             if scope.startswith(screenshot_prefix) and scope.endswith("/**"):
                 run_id = scope.removeprefix(screenshot_prefix).removesuffix("/**")
@@ -287,7 +326,10 @@ def _feature_role_scope_allowed(
                 scope.startswith(review_prefix)
                 and not scope.endswith("/**")
                 and len(remainder.parts) == 1
-                and remainder.suffix == ".md"
+                and (
+                    remainder.name.endswith(".md")
+                    or remainder.name.endswith(".meta.json")
+                )
             )
         if role == "harness-maintainer" and scope.startswith(f"{bundle}/"):
             return False
@@ -328,9 +370,11 @@ def _feature_role_scope_allowed(
         if scope == f"docs/harness/changes/{feature_id}.change-record.md":
             return True
         protected_harness_paths = {
+            ".github/workflows/harness.yml",
             "AGENTS.md",
             "HARNESS.md",
             "scripts/harness.sh",
+            "scripts/harness_control.py",
             "scripts/harness_scheduler.py",
             "scripts/screenshot_validator.py",
         }
@@ -352,9 +396,9 @@ def _feature_role_scope_allowed(
             and not scope.startswith("gradle/")
             and PurePosixPath(scope).name not in protected_names
         )
-    if role == "harness-maintainer" and scope.startswith("docs/harness/features/"):
+    if role == "harness-maintainer" and scope.startswith(HARNESS_EVIDENCE_PREFIXES):
         return False
-    return _scope_is_allowed(scope, ROLE_WRITE_SCOPES[role])
+    return scope_is_allowed(scope, ROLE_WRITE_SCOPES[role])
 
 
 def _find_cycle(nodes: list[str], edges: dict[str, list[str]]) -> list[str] | None:
@@ -430,7 +474,7 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
 
     normalized = copy.deepcopy(manifest)
     profile = normalized.setdefault("workflowProfile", "FULL")
-    if profile not in PROFILES:
+    if not isinstance(profile, str) or profile not in PROFILES:
         raise _error(path, f"invalid workflowProfile '{profile}'")
     if schema_version == 3:
         feature_id = normalized.get("featureId")
@@ -529,10 +573,12 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
             if not isinstance(task_value.get(key), list):
                 raise _error(path, f"task '{task_id}' {key} must be an array")
         task_value["readScopes"] = [
-            _validate_scope(scope, task_id, path) for scope in task_value["readScopes"]
+            validate_scope_value(scope, task_id, path)
+            for scope in task_value["readScopes"]
         ]
         task_value["writeScopes"] = [
-            _validate_scope(scope, task_id, path) for scope in task_value["writeScopes"]
+            validate_scope_value(scope, task_id, path)
+            for scope in task_value["writeScopes"]
         ]
         risk_level = task_value.get("riskLevel")
         if risk_level not in RISK_LEVELS:
@@ -566,6 +612,30 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
                 raise _error(path, f"task '{task_id}' output.summary must not be empty")
             if not all(isinstance(item, str) for item in output["changedPaths"]):
                 raise _error(path, f"task '{task_id}' output.changedPaths must contain strings")
+            for commit_field in ("baseCommit", "commit"):
+                commit = output.get(commit_field)
+                if commit_field in output and (
+                    not isinstance(commit, str)
+                    or COMMIT_PATTERN.fullmatch(commit) is None
+                ):
+                    raise _error(
+                        path,
+                        f"task '{task_id}' output.{commit_field} must be a full "
+                        "40-character Git commit",
+                    )
+            if output["changedPaths"]:
+                for commit_field in ("baseCommit", "commit"):
+                    if output.get(commit_field) is None:
+                        raise _error(
+                            path,
+                            f"task '{task_id}' output.{commit_field} must be a full "
+                            "40-character Git commit when changedPaths is non-empty",
+                        )
+                if not task_value["writeScopes"]:
+                    raise _error(
+                        path,
+                        f"read-only task '{task_id}' output.changedPaths must be empty",
+                    )
             if not all(isinstance(item, str) for item in output["evidence"]):
                 raise _error(path, f"task '{task_id}' output.evidence must contain strings")
             if not all(isinstance(item, str) for item in output["blockers"]):
@@ -613,7 +683,7 @@ def validate_manifest(manifest: dict[str, Any], path: Path | None = None) -> dic
                 for scope in by_id[dependency_id]["writeScopes"]
             ]
             for scope in task_value["writeScopes"]:
-                if not _scope_is_allowed(scope, allowed_write_scopes):
+                if not scope_is_allowed(scope, allowed_write_scopes):
                     raise _error(
                         path,
                         f"task '{task_id}' writeScopes scope '{scope}' is outside "

@@ -27,6 +27,21 @@
     ],
     "requiredTestClasses": []
   },
+  "control": {
+    "contractVersion": 1,
+    "writeScopes": [
+      "scripts/**"
+    ],
+    "reviewRequired": true,
+    "implementers": [
+      "agent-id"
+    ],
+    "evidence": {
+      "red": null,
+      "verify": null,
+      "review": null
+    }
+  },
   "execution": null,
   "blockers": []
 }

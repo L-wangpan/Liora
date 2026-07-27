@@ -107,10 +107,19 @@ Android 类别适用于产品代码 Diff；Harness Governance 类别适用于 `H
 
 - [ ] Manifest Schema 与 Profile 匹配；schema v3 位于 Feature Bundle 且只引用一个 Plan，
   历史 v1/v2 没有被无理由批量迁移。
+- [ ] 新建和活动 schema v3 Manifest 具有 exact strict `control` 字段；历史缺少 `control` 的
+  `DONE` Feature 只作为 `LEGACY_FROZEN`，没有继续转换。
+- [ ] Root Coordinator 是 Manifest 控制字段的唯一写者；Harness Maintainer、Runner、Reviewer
+  和其他 Worker 没有借编排关系越过各自 Role 与 Task Scope。
+- [ ] Harness Maintainer 的实现 Scope 精确覆盖 `scripts/harness_control.py` 与
+  `.github/workflows/harness.yml`，没有扩张到其他 workflow、任意脚本或 Feature Manifest。
+- [ ] Run/Review Markdown 具有同 Stem `.meta.json`，Sidecar 字段、路径、Revision、Commit、
+  Gate/Status/Verdict 与 Manifest 引用双向一致，并由 Runner/Reviewer 对应角色生成。
 - [ ] schema v3 Plan 章节完整；Manifest、Run、Review、Screenshot Evidence 没有被合入 Plan。
 - [ ] 同一 Feature 不同时存在平铺与 Bundle Manifest，Evidence 路径属于当前 Bundle。
 - [ ] `FAST` 没有承载源码行为、依赖/版本、权限/安全、持久数据、协议或治理变化。
-- [ ] Worker 写权限是 Role 与 Task Scope 的交集；后代 Task 没有越过父 Scope。
+- [ ] Worker 写权限是 Role 与 Task Scope 的交集；后代 Task 没有越过父 Scope；Scope 使用
+  canonical POSIX 拼写，没有通过重复 `/`、`.` 组件或尾随 `/` 绕过受保护路径。
 - [ ] `riskLevel`、`externalActions` 和 `destructive` 元数据完整，危险操作遵守运行环境限制。
 - [ ] DAG 无未知依赖、重复 ID、dependency/parent cycle 或超深递归。
 - [ ] 无依赖可达关系的 Task 不存在 write/write 或 write/read Scope 冲突。
@@ -119,6 +128,10 @@ Android 类别适用于产品代码 Diff；Harness Governance 类别适用于 `H
 - [ ] Retry 只重跑失败分支，已成功独立分支没有被重复执行。
 - [ ] Task 结果已 fan-in 为 Gate 聚合证据，没有为每个 Agent 生成低价值文件。
 - [ ] Verify 和 Review 绑定唯一 Integration Commit；最终 Reviewer 未参与实现。
+- [ ] Reviewer/Implementer 的声明一致性已机械通过；独立 Reviewer 的外部身份真实性已由
+  Review attestation 明确承担，没有被写成自动证明。
+- [ ] Profile 转换和 Evidence 失效满足机械规则；实际 Diff 是否触发 Profile 升级已进行语义
+  Review，没有只依赖 Manifest 自报字段。
 - [ ] 多 Reviewer 的 P1/P2 Finding 没有被 Coordinator 降级或遗漏。
 
 ## Review Report Minimum Evidence
@@ -130,4 +143,5 @@ Review Report 至少记录：
    UI Diff 还必须记录 Visual Layout And Screenshot 类别。
 3. 每个 Finding 的 Severity、Rule ID、文件与行号、影响和最小修复方向。
 4. 已批准例外所引用的 Feature Architecture Note。
-5. 最终结论 `APPROVED` 或 `CHANGES_REQUIRED`。
+5. Review Sidecar 的 Reviewer ID、Implementation Participants、Reviewed Commit 与 Report 路径。
+6. 最终结论 `APPROVED` 或 `CHANGES_REQUIRED`。

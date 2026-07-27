@@ -16,7 +16,9 @@ docs/harness/
     screenshot-plan.json                 # UI only
     evidence/
       runs/<run-id>.md
+      runs/<run-id>.meta.json
       reviews/<review-id>.md
+      reviews/<review-id>.meta.json
       screenshots/<run-id>/
         evidence.json
         <scenario>.png
@@ -52,6 +54,28 @@ schema v1/v2 的 `features/*.json`、`requests/`、`specs/`、`changes/`、`test
 Manifest 必须位于 `features/<feature>/manifest.json`，且 `artifacts` 只允许 `plan`、
 `latestRun` 和 `latestReview`。Plan 必须位于同一 Bundle。UI Screenshot Plan 与全部新证据
 也位于 Bundle 内。若平铺和 Bundle Manifest 使用相同 Feature ID，协议拒绝歧义。
+
+新建和活动 Manifest 必须包含以下精确 `control` 结构；具体 Scope 和参与者 ID 由 Feature
+规划填写。历史 `DONE` 缺少该对象时只按 `LEGACY_FROZEN` 读取。
+
+```json
+{
+  "control": {
+    "contractVersion": 1,
+    "writeScopes": ["scripts/**"],
+    "reviewRequired": true,
+    "implementers": ["agent-id"],
+    "evidence": {
+      "red": null,
+      "verify": null,
+      "review": null
+    }
+  }
+}
+```
+
+`control.evidence` 只引用 `.meta.json`；`artifacts.latestRun/latestReview` 只引用对应的人类可读
+Markdown。Validator 从 Sidecar 的 `reportPath` 双向核对两类引用。
 
 ## Schema v3 Profile Artifacts
 
@@ -129,6 +153,21 @@ Manifest。`evidence.json` 绑定 `featureId`、`runId` 与 `sourceCommit`，Man
 `screenshotRunId` 选择证据包；不同 Scenario 的 PNG/XML 文件名必须唯一。
 
 中间结果若包含未解决假设、失败或安全风险，必须合并进当前 Gate 产物，不能随聊天消失。
+
+### Run Sidecar
+
+Run Markdown 与同 Stem Sidecar 由 Harness Runner 一起写入。Sidecar 的精确字段为
+`schemaVersion`、`kind: run`、`featureId`、`revision`、`gate`、`runId`、`status`、
+`sourceCommit`、`reportPath`、`commands`、`requiredTestClasses`。
+
+### Review Sidecar
+
+Review Markdown 与同 Stem Sidecar 由 Review Agent 一起写入。Sidecar 的精确字段为
+`schemaVersion`、`kind: review`、`featureId`、`revision`、`reviewId`、`verdict`、
+`reviewerId`、`reviewedCommit`、`implementationParticipants`、`reportPath`。
+
+两类 Sidecar 都必须位于当前 Bundle、不得经过 symlink、不得覆盖，并绑定当前 Revision 与
+适用 Commit。Reviewer/Implementer 声明的一致性可以机械校验，但不证明外部身份真实性。
 
 ## Identity And Versioning
 
