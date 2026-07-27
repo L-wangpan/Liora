@@ -4,14 +4,14 @@
   "displayName": "Harness Control Plane Closure v1",
   "revision": 3,
   "workflowProfile": "FULL",
-  "status": "VERIFIED",
-  "previousStatus": "IMPLEMENTED",
-  "currentRole": "review",
-  "currentRoleDisplayName": "Review Agent",
+  "status": "APPROVED",
+  "previousStatus": "VERIFIED",
+  "currentRole": "workflow-coordinator",
+  "currentRoleDisplayName": "Workflow Coordinator Agent",
   "artifacts": {
     "plan": "docs/harness/features/harness-control-plane-closure-v1/plan.md",
     "latestRun": "docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-verify-r4.md",
-    "latestReview": null
+    "latestReview": "docs/harness/features/harness-control-plane-closure-v1/evidence/reviews/20260727T-control-review-r4.md"
   },
   "provenance": {
     "baseCommit": "6999153aec63bc3dcf641621451fe892142151cd",
@@ -60,7 +60,7 @@
     "evidence": {
       "red": "docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-integrity-red-r3.meta.json",
       "verify": "docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-verify-r4.meta.json",
-      "review": null
+      "review": "docs/harness/features/harness-control-plane-closure-v1/evidence/reviews/20260727T-control-review-r4.meta.json"
     }
   },
   "execution": null,
