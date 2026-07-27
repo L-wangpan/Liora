@@ -146,6 +146,23 @@ def minimal_screenshot_plan(feature_id: str) -> dict:
     }
 
 
+def valid_plan_text(marker: str = "Plan") -> str:
+    headings = (
+        "Intent",
+        "Scope",
+        "Execution Boundaries",
+        "Rules",
+        "Architecture And Design",
+        "Risks And Compatibility",
+        "Test And Verification",
+        "Rollback",
+        "Result",
+    )
+    return f"# {marker}\n\n" + "\n\n".join(
+        f"## {heading}\n\n{marker}" for heading in headings
+    ) + "\n"
+
+
 class TemporaryGitRepository:
     def __init__(self, path: Path):
         self.path = path
@@ -944,10 +961,11 @@ class RepositoryMigrationTest(unittest.TestCase):
         if owner["status"] != "DONE":
             with self.assertRaises(harness_control.ControlError) as raised:
                 harness_control.validate_ci_range(self.repo_root, base, head)
-            self.assertEqual(
-                "Harness governance changes require a completed strict FULL "
-                "Feature with current RED, Verify and Review bindings",
+            self.assertRegex(
                 str(raised.exception),
+                "new Feature Manifest must be canonical revision 1 INTENT "
+                "or a completed strict import in DONE|"
+                "Harness governance changes require a completed strict FULL Feature",
             )
             return
 
@@ -2985,6 +3003,79 @@ class EvidenceAndTransitionTest(unittest.TestCase):
             )
         self.assertFalse(outside.exists())
 
+    def test_evidence_kind_must_match_kind_specific_directory(self):
+        cases = (
+            (self.run_metadata(run_id="run-in-reviews"), "reviews", "runId"),
+            (
+                self.review_metadata(review_id="review-in-runs"),
+                "runs",
+                "reviewId",
+            ),
+        )
+        for metadata, directory, identity_field in cases:
+            with self.subTest(kind=metadata["kind"], directory=directory):
+                identity = metadata[identity_field]
+                prefix = (
+                    f"docs/harness/features/{self.manifest['featureId']}"
+                    f"/evidence/{directory}/{identity}"
+                )
+                metadata["reportPath"] = f"{prefix}.md"
+                report = self.root / metadata["reportPath"]
+                sidecar = self.root / f"{prefix}.meta.json"
+                report.parent.mkdir(parents=True, exist_ok=True)
+                report.write_text("# Evidence\n", encoding="utf-8")
+                sidecar.write_text(json.dumps(metadata), encoding="utf-8")
+
+                with self.assertRaisesRegex(
+                    harness_control.ControlError,
+                    "kind.*directory|directory.*kind|runs|reviews",
+                ):
+                    harness_control.load_evidence_metadata(
+                        sidecar.relative_to(self.root),
+                        self.root,
+                        self.manifest["featureId"],
+                    )
+
+    def test_control_cli_confines_explicit_manifest_to_caller_root(self):
+        with tempfile.TemporaryDirectory(dir=self.root.parent) as foreign_directory:
+            foreign_root = Path(foreign_directory)
+            foreign_bundle = (
+                foreign_root
+                / "docs"
+                / "harness"
+                / "features"
+                / self.manifest["featureId"]
+            )
+            foreign_bundle.mkdir(parents=True)
+            foreign_manifest = foreign_bundle / "manifest.json"
+            foreign_manifest.write_bytes(self.manifest_path.read_bytes())
+            (foreign_bundle / "plan.md").write_text("# Plan\n", encoding="utf-8")
+            original = foreign_manifest.read_bytes()
+            escaped_relative = os.path.relpath(foreign_manifest, self.root)
+
+            for supplied in (str(foreign_manifest), escaped_relative):
+                with self.subTest(supplied=supplied), redirect_stderr(io.StringIO()):
+                    result = harness_control.main(
+                        [
+                            "transition",
+                            supplied,
+                            "BLOCKED",
+                            "--expected-status",
+                            "TEST_READY",
+                            "--expected-revision",
+                            "1",
+                            "--role",
+                            "workflow-coordinator",
+                            "--dry-run",
+                            "--root",
+                            str(self.root),
+                        ]
+                    )
+
+                self.assertEqual(1, result)
+                self.assertEqual(original, foreign_manifest.read_bytes())
+                self.assertFalse((foreign_bundle / ".harness-transition.lock").exists())
+
     def test_validate_feature_rejects_symlinked_manifest(self):
         real_manifest = self.manifest_path.with_name("real-manifest.json")
         self.manifest_path.replace(real_manifest)
@@ -4390,7 +4481,7 @@ class CiTransitionTest(unittest.TestCase):
         message: str = "manifest",
     ) -> str:
         files = {} if changes is None else dict(changes)
-        files.setdefault(manifest["artifacts"]["plan"], "# Plan\n")
+        files.setdefault(manifest["artifacts"]["plan"], valid_plan_text())
         files[self.manifest_path(manifest["featureId"])] = (
             json.dumps(manifest, indent=2) + "\n"
         )
@@ -4961,6 +5052,22 @@ class CiTransitionTest(unittest.TestCase):
         ):
             harness_control.validate_ci_range(self.repo.path, base, head)
 
+    def test_ci_rejects_new_intent_manifest_with_blockers(self):
+        base = self.repo.commit({"README.md": "base\n"}, "base")
+        added = self.manifest(feature_id="blocked-initial-intent-v1")
+        added["status"] = "INTENT"
+        added["previousStatus"] = None
+        added["currentRole"] = "product-planner"
+        added["provenance"]["baseCommit"] = base
+        added["blockers"] = ["must not pre-bind blocked state"]
+        head = self.commit_manifest(added, message="forge initial blockers")
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "canonical.*INTENT.*no blockers|new Feature.*INTENT",
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
+
     def test_ci_rejects_new_intent_manifest_with_implementation_commit(self):
         base = self.repo.commit({"app/allowed.py": "OLD = True\n"}, "base")
         implementation = self.repo.commit(
@@ -5243,7 +5350,9 @@ class CiTransitionTest(unittest.TestCase):
         after["currentRole"] = "architecture"
         head = self.commit_manifest(
             after,
-            changes={after["artifacts"]["plan"]: "# Revised Plan\n"},
+            changes={
+                after["artifacts"]["plan"]: valid_plan_text("Revised Plan")
+            },
             message="revisioned plan transition",
         )
 
@@ -5253,6 +5362,31 @@ class CiTransitionTest(unittest.TestCase):
             [self.manifest_path("revisioned-plan-v1")],
             result["changedManifests"],
         )
+
+    def test_ci_rejects_structurally_invalid_revisioned_plan(self):
+        root = self.repo.commit({"README.md": "root\n"}, "root")
+        before = self.manifest(feature_id="invalid-revisioned-plan-v1")
+        before["status"] = "INTENT"
+        before["previousStatus"] = None
+        before["currentRole"] = "product-planner"
+        before["provenance"]["baseCommit"] = root
+        base = self.commit_manifest(before, message="initial planning")
+        after = deepcopy(before)
+        after["revision"] = 2
+        after["status"] = "REQUEST_READY"
+        after["previousStatus"] = "INTENT"
+        after["currentRole"] = "architecture"
+        head = self.commit_manifest(
+            after,
+            changes={after["artifacts"]["plan"]: "# Missing sections\n"},
+            message="invalid revisioned plan",
+        )
+
+        with self.assertRaisesRegex(
+            (harness_control.ControlError, harness_scheduler.HarnessError),
+            "Plan.*missing section|invalid.*plan",
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
 
     def test_ci_evidence_only_addition_is_not_revision_bound_artifact(self):
         base = self.repo.commit({"README.md": "base\n"}, "base")

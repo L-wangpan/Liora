@@ -224,8 +224,9 @@ git diff --name-only {baseCommit}..{implementationCommit}
 
 有 DAG 的 Feature 额外要求所有产生改动的终态 Task Output 记录 `baseCommit` 和 `commit`。
 Task Commit 必须存在、不是 Merge、可达 Integration Commit；Task Diff 属于自身 writeScopes，
-且与 `output.changedPaths` 完全一致。Integration Diff 必须属于 Feature Scope，并由至少一个
-成功 Task Scope 覆盖。只读 Task 的 changedPaths 必须为空。
+且与 `output.changedPaths` 完全一致。Integration Diff 必须属于 Feature Scope，并由
+`SUCCEEDED` Task 已验证的真实 Diff 路径并集覆盖；空 Diff 或仅声明宽 Scope 不产生覆盖。
+只读 Task 的 changedPaths 必须为空。
 
 ### Verify And Transition Flow
 
@@ -243,7 +244,8 @@ validate strict manifest
 ```
 
 Required Test Class 按源码位置映射到 unit 或 android task。测试执行记录开始时间并要求本次
-Run 产生报告；XML 必须包含目标 Class 且 tests > 0、failures = 0、errors = 0。实现优先使用
+Run 产生报告；XML 必须包含目标 Class 至少一个未 skipped 的 testcase，且 tests > 0、
+failures = 0、errors = 0，出现的 skipped 计数也必须合法。实现优先使用
 定向 Gradle Test 与 `--rerun-tasks`，不通过删除全仓 Build Output 制造新鲜度。
 
 Verify Task 失败时仍生成 FAILED Run Metadata 并返回非零，不修改 Manifest。Transition 在所有
@@ -332,7 +334,7 @@ git diff --check {baseCommit}..{implementationCommit}
 - Produces: shared `strict_manifest()` test fixture and RED evidence bound to the commit containing the
   failing tests.
 
-- [ ] **Step 1: Add the strict Manifest fixture and first failing contract tests**
+- [x] **Step 1: Add the strict Manifest fixture and first failing contract tests**
 
 ```python
 from copy import deepcopy
@@ -385,7 +387,7 @@ class ControlManifestTest(unittest.TestCase):
             harness_control.validate_manifest_shape(value)
 ```
 
-- [ ] **Step 2: Commit the failing tests before recording RED**
+- [x] **Step 2: Commit the failing tests before recording RED**
 
 Run:
 
@@ -398,7 +400,7 @@ python3 -m unittest scripts.tests.test_harness_control
 Expected: `ERROR` with `ImportError` or `ModuleNotFoundError` for `scripts.harness_control`. Record the
 full 40-character output of `git rev-parse HEAD`; that exact value is the RED `sourceCommit`.
 
-- [ ] **Step 3: Persist RED Run and Sidecar**
+- [x] **Step 3: Persist RED Run and Sidecar**
 
 The Markdown records Feature Revision 1, Gate RED, the exact unittest command, non-zero exit, and the
 missing control module as the expected behavior gap. The Sidecar contains schema 1, kind `run`, Feature
@@ -408,7 +410,7 @@ ID `harness-control-plane-closure-v1`, Revision 1, Gate `RED`, Run ID `20260727T
 verbatim into the patch and do not derive or guess it. Update Manifest `status` to `RED_CONFIRMED`, `previousStatus` to
 `TEST_READY`, `control.evidence.red` to the Sidecar path, and `artifacts.latestRun` to the Markdown.
 
-- [ ] **Step 4: Validate and commit the RED Gate**
+- [x] **Step 4: Validate and commit the RED Gate**
 
 Run:
 
@@ -447,7 +449,7 @@ git commit -m "docs(harness): record control plane red gate"
   - `def validate_manifest_shape(manifest: dict[str, Any], path: Path | None = None) -> None`
   - `def validate_all(directory: Path, root: Path) -> list[dict[str, str]]`
 
-- [ ] **Step 1: Extend failing tests for exact strict fields and enums**
+- [x] **Step 1: Extend failing tests for exact strict fields and enums**
 
 Add table-driven tests that reject missing/unknown `control` fields, non-positive Revision, invalid
 Profile/status/Role, non-list blockers, abbreviated Commit IDs, duplicate/unsafe write scopes, empty
@@ -469,14 +471,14 @@ def test_revision_must_be_positive_integer(self):
                 harness_control.validate_manifest_shape(value)
 ```
 
-- [ ] **Step 2: Run the focused tests and confirm behavioral RED**
+- [x] **Step 2: Run the focused tests and confirm behavioral RED**
 
 Run: `python3 -m unittest scripts.tests.test_harness_control.ControlManifestTest`
 
 Expected: import succeeds after the empty module file is introduced, but assertions fail because strict
 validation functions are absent.
 
-- [ ] **Step 3: Implement the strict shape validator**
+- [x] **Step 3: Implement the strict shape validator**
 
 Implement exact key sets and progressive enforcement:
 
@@ -516,7 +518,7 @@ def validate_manifest_shape(manifest: dict[str, Any], path: Path | None = None) 
 Promote the scheduler's safe Scope predicate to public `validate_scope_value()` and
 `scope_is_allowed()` helpers; update existing internal callers without changing semantics.
 
-- [ ] **Step 4: Run strict and scheduler regression tests**
+- [x] **Step 4: Run strict and scheduler regression tests**
 
 Run:
 
@@ -527,7 +529,7 @@ scripts/harness.sh scheduler-test
 
 Expected: all focused tests pass; existing 36 Scheduler tests remain green.
 
-- [ ] **Step 5: Commit strict shape validation**
+- [x] **Step 5: Commit strict shape validation**
 
 ```bash
 git add scripts/harness_control.py scripts/harness_scheduler.py scripts/tests/test_harness_control.py
@@ -554,7 +556,7 @@ git commit -m "feat(harness): validate strict feature control"
   - `def complete_manifest(path: Path, expected_status: str, expected_revision: int,
     dry_run: bool) -> dict[str, Any]`
 
-- [ ] **Step 1: Add failing Evidence and Transition tests**
+- [x] **Step 1: Add failing Evidence and Transition tests**
 
 Cover missing Sidecar/Report, unknown metadata fields, path escape/symlink, Feature/Revision/Commit/Gate
 mismatch, reviewer collision, legal FULL/LIGHTWEIGHT/FAST transitions, BLOCKED restore, stale expected
@@ -576,13 +578,13 @@ def test_reviewer_cannot_be_implementer(self):
         harness_control.validate_state_invariants(self.manifest, self.manifest_path, self.root, "review")
 ```
 
-- [ ] **Step 2: Run the focused tests and confirm RED**
+- [x] **Step 2: Run the focused tests and confirm RED**
 
 Run: `python3 -m unittest scripts.tests.test_harness_control.EvidenceAndTransitionTest`
 
 Expected: failures for missing metadata/state/transition functions.
 
-- [ ] **Step 3: Implement exact metadata schemas and state tables**
+- [x] **Step 3: Implement exact metadata schemas and state tables**
 
 Use separate exact key sets for Run and Review Sidecars. `control.evidence.*` references Sidecars;
 `artifacts.latestRun/latestReview` references the Sidecar `report` field. Implement Profile transition
@@ -635,13 +637,13 @@ STATE_ROLES = {
 }
 ```
 
-- [ ] **Step 4: Implement atomic Transition**
+- [x] **Step 4: Implement atomic Transition**
 
 Serialize with `json.dumps(..., indent=2, ensure_ascii=False) + "\n"`, create a same-directory temporary
 file with mode `0o600`, `fsync`, then `os.replace`. In dry-run return the candidate without touching disk.
 Refuse if actual status/revision differs from the expected CLI inputs.
 
-- [ ] **Step 5: Run tests and commit**
+- [x] **Step 5: Run tests and commit**
 
 ```bash
 python3 -m unittest scripts.tests.test_harness_control.EvidenceAndTransitionTest
@@ -670,7 +672,7 @@ Expected: focused and complete control suites pass.
   - `def validate_feature_diff(manifest: dict[str, Any], root: Path) -> None`
   - `def validate_task_diffs(manifest: dict[str, Any], root: Path) -> None`
 
-- [ ] **Step 1: Add temporary-Git-repository failing tests**
+- [x] **Step 1: Add temporary-Git-repository failing tests**
 
 Create commits with allowed and forbidden files, a Merge Commit, a Task Commit not reachable from the
 Integration Commit, and forged `changedPaths`.
@@ -690,13 +692,13 @@ def test_task_changed_paths_must_equal_commit_diff(self):
         harness_control.validate_task_diffs(value, self.repo.path)
 ```
 
-- [ ] **Step 2: Run tests and confirm Scope RED**
+- [x] **Step 2: Run tests and confirm Scope RED**
 
 Run: `python3 -m unittest scripts.tests.test_harness_control.GitScopeTest`
 
 Expected: missing Git validation functions.
 
-- [ ] **Step 3: Implement Git helpers with argument arrays**
+- [x] **Step 3: Implement Git helpers with argument arrays**
 
 Use `subprocess.run(["git", "-C", str(root), ...], text=True, capture_output=True)` without Shell.
 Normalize `git diff --name-only --diff-filter=ACDMRTUXB base..head` as repository-relative POSIX paths;
@@ -704,13 +706,13 @@ the `D` filter explicitly includes deletion-only paths in Feature and Task scope
 empty/absolute/parent paths. Use `git cat-file -e`, `git merge-base --is-ancestor`, and
 `git rev-list --parents -n 1` for existence, ancestry and Merge detection.
 
-- [ ] **Step 4: Extend terminal Task Output Contract**
+- [x] **Step 4: Extend terminal Task Output Contract**
 
 When `changedPaths` is non-empty, require full `baseCommit` and `commit` fields. Control validation—not
 the pure Scheduler—checks Git contents. Scheduler checks their types and requires empty changed paths for
 read-only terminal Tasks.
 
-- [ ] **Step 5: Run control and scheduler tests, then commit**
+- [x] **Step 5: Run control and scheduler tests, then commit**
 
 ```bash
 python3 -m unittest scripts.tests.test_harness_control.GitScopeTest
@@ -740,7 +742,7 @@ Expected: Git Scope tests and Scheduler regression suite pass.
   - `def run_verify(feature_id: str, root: Path, run_id: str | None = None) -> VerifyResult`
   - CLI `verify FEATURE_ID` JSON output containing `report`, `metadata`, `status` and command results.
 
-- [ ] **Step 1: Add failing fresh XML and Verify orchestration tests**
+- [x] **Step 1: Add failing fresh XML and Verify orchestration tests**
 
 Use fixture XML for passing, failed, zero-test and unchanged stale reports. Mock subprocess calls so tests
 do not invoke Gradle.
@@ -760,22 +762,23 @@ def test_failed_suite_is_rejected_even_when_classname_matches(self):
         harness_control.validate_fresh_test_results(self.root, before, ["sample.RequiredTest"])
 ```
 
-- [ ] **Step 2: Run focused tests and confirm RED**
+- [x] **Step 2: Run focused tests and confirm RED**
 
 Run: `python3 -m unittest scripts.tests.test_harness_control.FreshTestEvidenceTest`
 
 Expected: missing snapshot/XML/Verify functions.
 
-- [ ] **Step 3: Implement fresh report parsing**
+- [x] **Step 3: Implement fresh report parsing**
 
 Snapshot each `build/test-results/**/TEST-*.xml` as `(mtime_ns, size)`. A report is fresh only if absent
 from the before snapshot or its tuple changed. Parse every `testsuite`; require numeric tests > 0,
-failures = 0, errors = 0, and at least one fresh `testcase@classname` equal to each required class.
+failures = 0, errors = 0, valid optional skipped counts, and at least one fresh, non-skipped
+`testcase@classname` equal to each required class.
 
 Map `src/test` classes to `unit` and `src/androidTest` classes to `android`; reject missing or ambiguous
 sources and reject a Manifest that omits the mapped Harness Task.
 
-- [ ] **Step 4: Implement Verify orchestration and append-only output**
+- [x] **Step 4: Implement Verify orchestration and append-only output**
 
 Preflight always runs `validate-feature --phase verify`, Protocol and Screenshot declaration before the
 Manifest task list. Run test tasks with `HARNESS_FRESH_TESTS=1`; Bash adds `--rerun-tasks` to Gradle unit
@@ -787,7 +790,7 @@ Generate Run ID in UTC with microseconds when none is supplied. Create Report an
 Task failure produces Gate status FAILED and a non-zero CLI exit; structurally invalid preflight produces
 no Evidence because the Feature identity/path is not trusted.
 
-- [ ] **Step 5: Run mocked tests and Shell regression**
+- [x] **Step 5: Run mocked tests and Shell regression**
 
 ```bash
 python3 -m unittest scripts.tests.test_harness_control.FreshTestEvidenceTest
@@ -798,7 +801,7 @@ scripts/harness.sh screenshot-validator-test
 
 Expected: all suites pass without invoking Android/Gradle from Python unit tests.
 
-- [ ] **Step 6: Commit Verify evidence enforcement**
+- [x] **Step 6: Commit Verify evidence enforcement**
 
 ```bash
 git add scripts/harness_control.py scripts/harness.sh scripts/tests/test_harness_control.py
@@ -827,7 +830,7 @@ git commit -m "feat(harness): generate fresh verify evidence"
 - Produces stable commands `control-test`, `validate-feature`, `transition`, `complete`, `doctor`,
   `ci-validate` and strict templates.
 
-- [ ] **Step 1: Add failing Shell command and arbitrary-CWD tests**
+- [x] **Step 1: Add failing Shell command and arbitrary-CWD tests**
 
 ```python
 def test_harness_commands_work_outside_repository_root(self):
@@ -845,20 +848,20 @@ def test_unknown_control_command_fails(self):
     self.assertIn("Feature Manifest not found", result.stderr)
 ```
 
-- [ ] **Step 2: Run tests and confirm Shell RED**
+- [x] **Step 2: Run tests and confirm Shell RED**
 
 Run: `python3 -m unittest scripts.tests.test_harness_control.ShellCommandTest`
 
 Expected: new command usage or CWD failures.
 
-- [ ] **Step 3: Resolve repository root and add command routing**
+- [x] **Step 3: Resolve repository root and add command routing**
 
 At the top of `harness.sh`, compute the physical directory containing the script, derive its parent as
 repository root, and `cd` there before reading files. Add `control-test` as
 `python3 -m unittest scripts.tests.test_harness_control`; route other new commands to
 `python3 scripts/harness_control.py` using argument arrays.
 
-- [ ] **Step 4: Update templates and contracts**
+- [x] **Step 4: Update templates and contracts**
 
 The Manifest template includes the exact `control` object from this Plan. Run/Review templates document
 the matching `.meta.json` fields. Roles grant Harness Maintainer the exact CI Workflow path and new
@@ -867,7 +870,7 @@ control script, while Manifest remains Coordinator-only and Evidence remains Run
 Document which guarantees are mechanical and which remain attestations: reviewer identity and semantic
 Profile upgrade are mechanically checked for declared consistency but not externally proven.
 
-- [ ] **Step 5: Run active protocol tests and commit**
+- [x] **Step 5: Run active protocol tests and commit**
 
 ```bash
 scripts/harness.sh control-test
@@ -899,7 +902,7 @@ Expected: all tests and Protocol pass before active Feature migration is enabled
 - Consumes: strict Manifest Validator, Screenshot declaration Validator and Doctor.
 - Produces: four active strict Manifests with explicit, evidence-backed status.
 
-- [ ] **Step 1: Add the narrow BLOCKED UI declaration RED**
+- [x] **Step 1: Add the narrow BLOCKED UI declaration RED**
 
 Add schema v3 fixtures proving that structure-only declaration validation accepts a UI Feature with
 `status=BLOCKED`, `uiChange=true`, null `screenshotPlan`/`screenshotRunId`, no `screenshot-test`, and a
@@ -925,7 +928,7 @@ Expected RED for the conservative correction: six inexact/misleading blocker cas
 cases are incorrectly accepted by the fuzzy/`.get()` implementation; the valid exact-marker fixture and
 the existing non-`BLOCKED`, schema-v2, partial and runtime fail-closed cases retain their intended result.
 
-- [ ] **Step 2: Implement the declaration-only BLOCKED UI exception**
+- [x] **Step 2: Implement the declaration-only BLOCKED UI exception**
 
 In `validate_manifest_declaration`, return the non-evidence UI declaration result only when all of the
 following are true: schema v3, `structure_only`, `status == BLOCKED`, `uiChange is True`, screenshot Plan
@@ -936,7 +939,7 @@ any screenshot field is partially present, or runtime validation is requested, f
 
 Re-run the focused tests and require GREEN before editing the remaining active Manifests.
 
-- [ ] **Step 3: Add migration assertions before editing Manifests**
+- [x] **Step 3: Add migration assertions before editing Manifests**
 
 ```python
 def test_all_active_repository_features_are_strict(self):
@@ -951,7 +954,7 @@ Run: `python3 -m unittest scripts.tests.test_harness_control.RepositoryMigration
 
 Expected: four active Features fail because `control` is absent or current state invariants are invalid.
 
-- [ ] **Step 4: Migrate `codelocator-debug-v1` as BLOCKED**
+- [x] **Step 4: Migrate `codelocator-debug-v1` as BLOCKED**
 
 Use full Base `155991f4696bbfad3ee8a082daac096357dd1b3e` and Git-proven Implementation
 `8bd224e5e32923e846e48661db3e3ebcbe08ed1b`. Set `status=BLOCKED`,
@@ -959,7 +962,7 @@ Use full Base `155991f4696bbfad3ee8a082daac096357dd1b3e` and Git-proven Implemen
 current tree no longer contains the App integration and lacks Verify/Review Evidence. Scope covers its
 Bundle plus `app/build.gradle.kts` and `settings.gradle.kts` only.
 
-- [ ] **Step 5: Migrate `family-hub-ui-v1` as BLOCKED with the legacy Report unbound**
+- [x] **Step 5: Migrate `family-hub-ui-v1` as BLOCKED with the legacy Report unbound**
 
 Expand Base to `5b75b43813b230984a679ef052a79b51eb2a408e`; keep Implementation
 `14390d281bc3bd0006c0a593ddd96c36835a7bf8`. Preserve the legacy Run Markdown byte-for-byte but leave it
@@ -971,13 +974,13 @@ set `screenshotPlan` and `screenshotRunId` to null and omit `screenshot-test` on
 blockers must record the Run-ID conflict, missing screenshot binding using the exact marker, and missing
 independent final Review.
 
-- [ ] **Step 6: Migrate `family-task-v1` at TEST_READY**
+- [x] **Step 6: Migrate `family-task-v1` at TEST_READY**
 
 Set Base `95c3f4e6422d38f6a8fbfff33dc4e078552b1bc7`, clear the obsolete initial-Git-baseline blocker,
 retain `TEST_READY`, and add strict control scopes for the planned FamilyTask production/test paths and
 its Bundle. Evidence remains null.
 
-- [ ] **Step 7: Migrate `nanobanana-image-v1` as BLOCKED**
+- [x] **Step 7: Migrate `nanobanana-image-v1` as BLOCKED**
 
 Use Git-proven Base `fe39b4de5f02fc7b310bfe25ea8e43b421766787` and Implementation
 `57a07397b0836b194d7ad71a282a2891d10995b0`. Set `status=BLOCKED`,
@@ -989,7 +992,7 @@ Preserve `verification.uiChange=true`; set `screenshotPlan` and `screenshotRunId
 `screenshot-test` only under the HCC-014 BLOCKED declaration exception. The blocker must explicitly name
 the missing schema v3 Screenshot Plan/evidence binding in addition to the stale Revision 1 Gate evidence.
 
-- [ ] **Step 8: Run repository migration and Doctor tests**
+- [x] **Step 8: Run repository migration and Doctor tests**
 
 ```bash
 scripts/harness.sh control-test
@@ -1001,7 +1004,7 @@ scripts/harness.sh protocol
 Expected: no active Feature Error; historical DONE Features appear only as `LEGACY_FROZEN` warnings;
 the two unverifiable active implementations are explicitly BLOCKED.
 
-- [ ] **Step 9: Commit active migration and the authorized declaration correction**
+- [x] **Step 9: Commit active migration and the authorized declaration correction**
 
 ```bash
 git add docs/harness/features/codelocator-debug-v1 \
@@ -1029,7 +1032,7 @@ git commit -m "refactor(harness): migrate active features to strict control"
 
 - Produces `ci-validate --base BASE_SHA --head HEAD_SHA` and a GitHub Actions required-check candidate.
 
-- [ ] **Step 1: Add failing Base→Head transition tests**
+- [x] **Step 1: Add failing Base→Head transition tests**
 
 Create temporary Git commits where both `previousStatus` and `status` are forged, Revision changes without
 evidence invalidation, Harness governance files change without a FULL strict Feature, and a valid
@@ -1042,20 +1045,20 @@ def test_ci_rejects_forged_manifest_transition(self):
         harness_control.validate_ci_range(self.repo.path, base, head)
 ```
 
-- [ ] **Step 2: Run CI tests and confirm RED**
+- [x] **Step 2: Run CI tests and confirm RED**
 
 Run: `python3 -m unittest scripts.tests.test_harness_control.CiTransitionTest`
 
 Expected: missing CI range validator.
 
-- [ ] **Step 3: Implement changed-Manifest and governance ownership checks**
+- [x] **Step 3: Implement changed-Manifest and governance ownership checks**
 
 Use `git diff --name-only base..head` to locate Bundle Manifests. Load each version with
 `git show COMMIT_SHA:MANIFEST_PATH` and validate actual old→new Transition. If Harness governance paths changed,
 require at least one changed strict FULL Harness Feature whose `control.writeScopes` covers every changed
 governance path and whose final PR state contains current RED/Verify/Review bindings as applicable.
 
-- [ ] **Step 4: Add the Workflow**
+- [x] **Step 4: Add the Workflow**
 
 Use `actions/checkout` with `fetch-depth: 0`, set up Python without third-party packages, then run:
 
@@ -1070,7 +1073,7 @@ scripts/harness.sh ci-validate "$BASE_SHA" "$GITHUB_SHA"
 For pull requests, set `BASE_SHA` from the PR base SHA; for push, use the event before SHA. A zero SHA
 skips range validation but still runs all repository checks.
 
-- [ ] **Step 5: Run tests and commit CI**
+- [x] **Step 5: Run tests and commit CI**
 
 ```bash
 python3 -m unittest scripts.tests.test_harness_control.CiTransitionTest
@@ -1101,7 +1104,7 @@ git commit -m "ci(harness): enforce control plane gates"
   a later phase by an Integration Commit, PASSED Verify Evidence, APPROVED Review Evidence and DONE
   Manifest.
 
-- [ ] **Step 1: Reset Revision 2 and expose the omitted scope with a repository regression**
+- [x] **Step 1: Reset Revision 2 and expose the omitted scope with a repository regression**
 
 As a Coordinator revision reset, increment the Feature to Revision 2 at `TEST_READY` with
 `previousStatus=SPEC_READY` and Role `harness-maintainer`. Clear `artifacts.latestRun`, all
@@ -1110,7 +1113,7 @@ byte-for-byte and leave them unreferenced. Add a `RepositoryMigrationTest` that 
 binds the current full HEAD as the candidate `implementationCommit`, and calls the real
 `validate_feature_diff`.
 
-- [ ] **Step 2: Commit and confirm the focused scope RED**
+- [x] **Step 2: Commit and confirm the focused scope RED**
 
 Commit only the Plan, revision-reset Manifest and failing regression with subject
 `test(harness): expose screenshot validator scope gap`. Then run:
@@ -1123,7 +1126,7 @@ python3 -m unittest \
 Expected: exit 1 with `scripts/screenshot_validator.py` reported outside `control.writeScopes`. Record
 the literal full source commit printed by `git rev-parse HEAD`.
 
-- [ ] **Step 3: Record Revision 2 RED and apply the minimal scope correction**
+- [x] **Step 3: Record Revision 2 RED and apply the minimal scope correction**
 
 Create the append-only `20260727T-control-scope-red` Markdown and Sidecar with Feature Revision 2, Gate
 RED, Status PASSED, the exact focused command/exit/error, and `sourceCommit` equal to the literal failing
@@ -1131,14 +1134,14 @@ test commit. Add the exact canonical `scripts/screenshot_validator.py` path to
 `control.writeScopes`; transition the Manifest to `RED_CONFIRMED` with `previousStatus=TEST_READY`, bind
 only the new RED Sidecar/Markdown, and keep Verify/Review Evidence and `implementationCommit` null.
 
-- [ ] **Step 4: Prove GREEN and commit the scope gate**
+- [x] **Step 4: Prove GREEN and commit the scope gate**
 
 Run the focused test, complete Control/Scheduler/Screenshot/Protocol suites, strict target validation and
 the Base-to-HEAD diff check. Commit only the new Revision 2 RED files and Manifest with subject
 `docs(harness): record revision two scope red gate`. Confirm the two Revision 1 RED files retain their
 original SHA-256 hashes.
 
-- [ ] **Step 5: Run the complete local regression suite**
+- [x] **Step 5: Run the complete local regression suite**
 
 ```bash
 scripts/harness.sh control-test
@@ -1150,13 +1153,13 @@ git diff --check 6999153aec63bc3dcf641621451fe892142151cd..HEAD
 
 Expected: all Control/Scheduler/Screenshot tests and Protocol pass; diff check emits no output.
 
-- [ ] **Step 6: Create the Integration Commit and bind it**
+- [x] **Step 6: Create the Integration Commit and bind it**
 
 Commit any final integration-only corrections, record the resulting full `git rev-parse HEAD` as
 `provenance.implementationCommit`, and transition the Feature from `RED_CONFIRMED` to `IMPLEMENTED`
 using the new command with expected Revision 2 and Role `harness-runner`. Commit only the Manifest update.
 
-- [ ] **Step 7: Run strict Verify and transition to VERIFIED**
+- [x] **Step 7: Run strict Verify and transition to VERIFIED**
 
 Run:
 
@@ -1169,20 +1172,20 @@ Markdown/Sidecar paths listed above. Stage the append-only Evidence,
 then run `transition` from IMPLEMENTED to VERIFIED with the printed Sidecar and Role `review`. Commit the
 Evidence and Manifest reference without changing `implementationCommit`.
 
-- [ ] **Step 8: Request independent Review**
+- [x] **Step 8: Request independent Review**
 
 The Reviewer reads Manifest, Plan, Integration Diff, Run Evidence, Control/Scheduler tests and all
 applicable Harness Governance checklist items. The Reviewer must use a reviewer ID absent from
 `control.implementers`, write only the Review Markdown/Sidecar, and return `APPROVED` or
 `CHANGES_REQUIRED` without editing implementation.
 
-- [ ] **Step 9: Address findings through the state machine**
+- [x] **Step 9: Address findings through the state machine**
 
 If Review returns `CHANGES_REQUIRED`, transition VERIFIED→CHANGES_REQUIRED, fix with new failing tests,
 create a new Integration Commit, re-run Verify and request a new independent Review. Do not overwrite the
 prior Run or Review files. Repeat until no P1/P2/P3 finding remains.
 
-- [ ] **Step 10: Complete and verify final repository state**
+- [x] **Step 10: Complete and verify final repository state**
 
 With APPROVED Review Metadata, transition VERIFIED→APPROVED and run `complete` from APPROVED→DONE.
 Update the Result section with concrete Integration Commit, test counts, Run/Review paths, active migration
@@ -1218,13 +1221,28 @@ Revision 2 的首次独立 Review 产生 append-only `20260727T-control-review`�
    允许目标 Manifest 的合法控制转换、持久 CAS 锁和目标 Bundle 新增 Evidence。新 Verify
    Sidecar 使用 schema v2 记录 Commit Tree、检查 Scope 与精确命令条目。
 4. Transition 使用持久 per-Manifest 文件锁，在锁内重新读取 expected status/revision，原子
-   replace 后 fsync 父目录。`CHANGES_REQUIRED -> IMPLEMENTED` 必须同次绑定新的当前 HEAD
-   Commit 并清空旧 Verify/Review。
+   replace 后 fsync 父目录。首次 `RED_CONFIRMED -> IMPLEMENTED` 和返工
+   `CHANGES_REQUIRED -> IMPLEMENTED` 都必须同次绑定当前 HEAD；返工同时清空旧 Verify/Review。
 5. Scheduler 的 canonical Role Catalog 同时提供 Stable ID 与 display name；strict validator
    拒绝已声明字段漂移，transition 同步更新二者，legacy 缺 display 仍渐进兼容。
 
 返工完成后使用新的 Run/Review ID 重新 Verify 和独立 Review，由 Coordinator 继续状态机；
 本节不预先声明 Gate 通过。
+
+## Revision 3 Final Integrity Rework
+
+最终整分支 Review 暴露的六个 Important gap 已进入本 Revision 的测试先行闭环：required
+test class 不再接受全 skipped XML；RED Commit 具有 Base/Implementation ancestry；活动
+schema v1/v2 使用原 Legacy Contract；CI 只接受 canonical INTENT 或完整 strict import；Plan
+与 Screenshot Plan 成为 Revision-bound Bundle Artifact；Task 覆盖只来自真实 Diff 路径并集。
+首次 Implementation 绑定、显式 Manifest 的 `--root` 边界和 Evidence kind 目录也已机械化。
+
+以下 defense-in-depth 项明确保留为后续 hardening debt，不影响本 Revision 的 Gate 语义：
+
+1. Transition 对 Manifest 保留完整 dirfd/inode chain，但 Evidence Sidecar 尚未以同一 descriptor
+   生命周期持有；append-only Git history 与 CI Head validation 仍会阻止坏状态进入受保护历史。
+2. GitHub Actions 仍使用 reviewed major tags，尚未锁定完整 SHA；若威胁模型包含恶意贡献者，
+   还需使用 base-pinned reusable workflow / external required check，避免 proposed branch 自证。
 
 ## Rollback
 
@@ -1234,11 +1252,8 @@ Revision 2 的首次独立 Review 产生 append-only `20260727T-control-review`�
 
 ## Result
 
-Revision 1 implementation reached Task 9 Phase A at commit
-`47562edd720a5e525a1b5b360874ecff1e8c63e5`, where strict validation exposed that
-`scripts/screenshot_validator.py` was changed after the Feature base but omitted from
-`control.writeScopes`. Revision 1 RED Evidence remains immutable history. Revision 2 resets to
-`TEST_READY`, proves the omission with the append-only `20260727T-control-scope-red` gate, and adds only
-the exact missing scope before any new Verify, Review or Completion work. The Revision 2 source/scope
-commits and RED hashes are recorded in the Task 9 report; Integration/Verify/Review/Completion remain
-pending after this scope-correction cycle.
+Revision 1/2 的 scope omission、返工和全部旧 Run/Review 保持 append-only 历史；原执行清单已
+按实际完成情况回填。Revision 3 已完成上述 final-integrity 生产实现、回归测试和契约同步，未
+覆盖任何历史 Evidence，也未在 Plan 中复制将来的 Run/Review ID 或 Commit hash。当前 Gate、
+Integration Commit 以及最新 Run/Review 的唯一权威值始终是 Feature Manifest；后续 Coordinator
+状态转换只更新 Manifest 与新增 Evidence，不再回写本 Result 制造第二状态源。

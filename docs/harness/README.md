@@ -32,6 +32,8 @@ Coordinator 推进，后者只表示局部工作的执行状态。
 新建和活动 schema v3 Feature 还必须声明 strict `control`：Feature 写 Scope、是否需要
 Review、实现参与者和 RED/Verify/Review Sidecar 引用。缺少 `control` 的历史 `DONE`
 Feature 只作为 `LEGACY_FROZEN` 读取，重新工作前必须迁入 strict Contract。
+活动 schema v1/v2 不会被 strict 控制面解引用；`validate-feature`、`doctor` 和 `verify` 保持
+其原有 Artifact 与 Verify Contract。只有 schema v3 进入 strict Verify。
 
 ## Workflow Profiles
 
@@ -98,9 +100,11 @@ scripts/harness.sh ci-validate <base-commit> <head-commit>
 
 这些入口从任意工作目录都先定位实际仓库根。`validate-feature` 与 `doctor` 不写状态；
 `transition` / `complete` 在每个 Manifest 的持久锁内重新读取并比较期望源状态和 Revision，
-然后原子替换并同步目录；并发陈旧写者只能有一个成功。Review 返工进入 `IMPLEMENTED` 时，
-`--implementation-commit` 必填且必须绑定当前 HEAD 的新 Commit。
-`ci-validate` 校验真实 Base→Head Manifest 转换、治理 Owner、append-only Evidence 和 Git
+然后原子替换并同步目录；并发陈旧写者只能有一个成功。首次实现和 Review 返工进入
+`IMPLEMENTED` 时，`--implementation-commit` 都必填且必须绑定当前 HEAD；Task DAG 的覆盖
+只来自已验证真实 Task Diff 的并集，不来自声明 Scope。
+`ci-validate` 校验真实 Base→Head Manifest 转换、Revision-bound Plan/Screenshot Plan、治理
+Owner、append-only Evidence 和 Git
 对象绑定。它只为历史 active schema-v3 → strict Head 提供一次性的保守迁移分支；一般 active
 缺少 `control` 仍然 fail closed。
 

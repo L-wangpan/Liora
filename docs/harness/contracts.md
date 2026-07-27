@@ -37,13 +37,16 @@ scripts/harness.sh complete <feature> --expected-status <status> --expected-revi
 
 转换命令必须复用统一控制模块，在 per-Manifest 锁内重新读取并校验完整候选对象，再以
 原子写替换 Manifest，并 fsync 文件和父目录。失败和 `--dry-run` 不得留下部分写入；两个
-相同期望源状态/Revision 的竞争者只能一个成功。`CHANGES_REQUIRED -> IMPLEMENTED` 必须
-通过 `--implementation-commit` 在同一次转换中绑定一个不同、存在、从 Base 可达、等于当前
-HEAD 且满足 Scope 的 Commit，同时清空旧 Verify/Review。
+相同期望源状态/Revision 的竞争者只能一个成功。`RED_CONFIRMED -> IMPLEMENTED` 和
+`CHANGES_REQUIRED -> IMPLEMENTED` 必须通过 `--implementation-commit` 在同一次转换中绑定
+一个存在、从 Base 可达、等于当前 HEAD 且满足 Feature/Task Diff Scope 的 Commit；返工 Commit
+还必须不同于被拒绝 Commit，并清空旧 Verify/Review。
 锁持有期间，从 filesystem root 到 repository root、`docs/harness/features` 和 Feature Bundle
 的每一级 canonical 目录项都必须持续指向最初打开的 inode；锁后、替换前、写入后和返回前
 逐级通过 retained dirfd chain 复验。任意祖先的 rename、replacement、deletion 或 symlink
 substitution 一律失败，写后发现漂移也不得报告成功。
+CLI 显式 Manifest 参数必须位于调用者给定的 `--root` 内；绝对路径、`..` 或 symlink 不能把
+`transition` / `complete` 重定向到其他仓库。
 
 ## Mechanical Guarantees And Attestations
 
@@ -55,6 +58,17 @@ Harness 机械保证声明格式、状态转换、Revision 失效、路径与 Sc
 Profile 转换校验只能证明声明的 source→target、Revision 与 Evidence 清理一致。某项实际
 变化是否在语义上触发 FULL/LIGHTWEIGHT 升级仍是规划者 attestation，并由独立 Review
 复核；不能把机械一致性描述为对该语义判断的证明。
+
+活动 schema v1/v2 使用 `LEGACY_COMPATIBLE` 路径，保留原 Artifact、状态和 Verify Contract；
+strict 状态不变量只适用于 schema v3。无 `control` 的历史 `DONE` 仍是只读
+`LEGACY_FROZEN`，不能借兼容路径恢复转换。
+
+CI 新增 schema v3 Bundle 只接受 revision 1 的 canonical `INTENT`（无 Implementation、Gate
+Evidence、latest Run/Review 或 Screenshot Run 绑定），或窄化的 completed strict import。
+completed import 必须是 `DONE`、Feature Base 等于 CI Base、Implementation 可达 CI Head，且
+当前 RED/Verify/Review、Feature Diff 与 Task Diff 全部通过 strict 校验。Plan 或 Screenshot
+Plan 属于 Revision-bound Bundle Artifact：单独改写失败，已有 Bundle 必须随合法的 revisioned
+planning/rework Manifest 转换更新；Evidence-only 新增仍按 append-only 处理。
 
 ## Profile Contract
 
@@ -187,6 +201,8 @@ effective workers 减去 `RUNNING` Task 数；`serial` 最多选择一个 Task�
 2. Fan-in 后没有丢失 Required 分支失败或未解决冲突。
 3. Manifest 记录非空 `implementationCommit`，当前 HEAD 与之相符。
 4. 实现已对 Review Checklist 适用项自检。
+5. 有 Execution DAG 时，Integration Diff 的覆盖只取 `SUCCEEDED` Task 已验证的真实 Diff
+   路径并集；空 Diff、缺少 Commit provenance 或仅声明宽 Scope 的 Task 不能覆盖其他改动。
 
 ## Verification Gate
 
@@ -215,6 +231,8 @@ scripts/harness.sh verify <feature>
 7. Verify 的每个命令条目必须精确包含 `argv`、`startedAt`、`finishedAt`、`exitCode`、
    `stdout`、`stderr`；顶层 `PASSED` 时所有 `exitCode` 必须为零。
    `finishedAt` 不得早于 `startedAt`。
+8. Required Test Class 只有至少一个本次执行且未 skipped 的 testcase 才算满足；suite 的
+   `tests`、`failures`、`errors` 以及出现时的 `skipped` 必须是合法数字。
 
 ### Screenshot Evidence Contract
 

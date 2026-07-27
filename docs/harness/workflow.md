@@ -187,7 +187,13 @@ Tree 与检查 Scope 写入 schema v2 Run Sidecar；所有 Gate 命令在该 Com
 snapshot 中运行，只 overlay 已机械验证的目标 Manifest 控制转换。snapshot 仅桥接安全、
 唯一且绝对的 Android `sdk.dir`；不会复制 `local.properties` 的其他属性或 secrets。Secrets
 必须使用显式环境变量或 Gradle 安全配置。Review 返工必须先创建新的 Integration Commit，
-再用同一次 `CHANGES_REQUIRED -> IMPLEMENTED` 原子转换绑定它并清空旧下游证据。
+再用同一次 `CHANGES_REQUIRED -> IMPLEMENTED` 原子转换绑定它并清空旧下游证据。首次实现也
+必须在 `RED_CONFIRMED -> IMPLEMENTED` 时原子绑定当前 HEAD，不能先手工写入 Manifest。
+
+活动 schema v1/v2 保持 Legacy Artifact/Verify 路径，不进入 strict 状态不变量。CI 中新建
+schema v3 Bundle 必须从 canonical revision 1 `INTENT` 开始；唯一例外是所有当前 Gate、Git
+ancestry、Feature/Task Diff 都可验证的 `DONE` completed import。Plan 与 Screenshot Plan 的
+改动必须伴随同 Bundle 的 revisioned planning/rework Manifest 转换。
 
 ### Review And Completion
 

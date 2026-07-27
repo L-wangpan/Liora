@@ -65,13 +65,15 @@ snapshot 只会从安全的本机 `local.properties` 桥接一个绝对 `sdk.dir
 
 所有命令都先定位 `scripts/harness.sh` 所属仓库，因此可从任意工作目录调用。strict Feature
 只能由 `transition` / `complete` 推进；`doctor` 只输出诊断，不修改 Manifest。
-`CHANGES_REQUIRED -> IMPLEMENTED` 必须同时传入新的 `--implementation-commit`，并在同一次
-原子转换中清空被拒绝 Commit 的 Verify/Review 绑定。
+`RED_CONFIRMED -> IMPLEMENTED` 与 `CHANGES_REQUIRED -> IMPLEMENTED` 都必须同时传入
+`--implementation-commit`；Harness 在同一次原子转换中绑定当前 HEAD、核对 Feature/Task
+真实 Diff，返工边还会清空被拒绝 Commit 的 Verify/Review 绑定。
 
 ## Control Boundaries
 
-新建和活动 schema v3 Feature 必须声明 strict `control`；缺少该字段的历史 `DONE` Feature
-只按 `LEGACY_FROZEN` 读取。Root Workflow Coordinator 负责调度各 Role Worker，并且是
+新建和活动 schema v3 Feature 必须声明 strict `control`；活动 schema v1/v2 继续使用原有
+Legacy Contract 和 Verify 路径，缺少该字段的历史 `DONE` Feature 只按 `LEGACY_FROZEN`
+读取。Root Workflow Coordinator 负责调度各 Role Worker，并且是
 Manifest 状态、Revision、Role、引用与 Task 状态的唯一写者；“Root”表示编排树根，不扩大
 任何 Worker 的 Role 或 Task Scope。Run Evidence 只能由 Harness Runner 生成，Review
 Evidence 只能由独立 Review Agent 生成。

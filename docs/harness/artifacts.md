@@ -174,7 +174,10 @@ Review Markdown 与同 Stem Sidecar 由 Review Agent 一起写入。Sidecar 的�
 `reviewerId`、`reviewedCommit`、`implementationParticipants`、`reportPath`。
 
 两类 Sidecar 都必须位于当前 Bundle、不得经过 symlink、不得覆盖，并绑定当前 Revision 与
-适用 Commit。Reviewer/Implementer 声明的一致性可以机械校验，但不证明外部身份真实性。
+适用 Commit；`kind: run` 只能位于 `evidence/runs/`，`kind: review` 只能位于
+`evidence/reviews/`。RED `sourceCommit` 必须存在且从 Feature Base 可达；绑定 Implementation
+后还必须是该 Commit 的祖先。Reviewer/Implementer 声明的一致性可以机械校验，但不证明外部
+身份真实性。
 进入新的 `VERIFIED`、`APPROVED` 或 `DONE` 必须引用 schema v2 Verify；历史
 `CHANGES_REQUIRED` 可读取其被拒绝的 v1 Verify，仅用于完成返工失效转换。
 

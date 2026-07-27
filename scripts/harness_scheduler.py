@@ -61,7 +61,10 @@ HARNESS_GOVERNANCE_SCOPES = (
     "scripts/screenshot_validator.py",
     "scripts/tests/**",
 )
-HARNESS_EVIDENCE_PREFIXES = (
+# Feature Bundles are excluded from generic Harness governance ownership because
+# their Manifest/revision controls mutable plans separately and their evidence is
+# append-only. The remaining historical directories are evidence-only.
+HARNESS_NON_GOVERNANCE_PREFIXES = (
     "docs/harness/features/",
     "docs/harness/runs/",
     "docs/harness/reviews/",
@@ -286,9 +289,9 @@ def is_harness_governance_path(path: str) -> bool:
     ):
         raise HarnessError(f"unsafe repository path {path!r}")
     normalized = PurePosixPath(path).as_posix()
-    return not normalized.startswith(HARNESS_EVIDENCE_PREFIXES) and scope_is_allowed(
-        normalized, HARNESS_GOVERNANCE_SCOPES
-    )
+    return not normalized.startswith(
+        HARNESS_NON_GOVERNANCE_PREFIXES
+    ) and scope_is_allowed(normalized, HARNESS_GOVERNANCE_SCOPES)
 
 
 def _feature_role_scope_allowed(
@@ -397,7 +400,9 @@ def _feature_role_scope_allowed(
             and not scope.startswith("gradle/")
             and PurePosixPath(scope).name not in protected_names
         )
-    if role == "harness-maintainer" and scope.startswith(HARNESS_EVIDENCE_PREFIXES):
+    if role == "harness-maintainer" and scope.startswith(
+        HARNESS_NON_GOVERNANCE_PREFIXES
+    ):
         return False
     return scope_is_allowed(scope, ROLE_WRITE_SCOPES[role])
 

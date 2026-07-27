@@ -85,7 +85,34 @@ run_verify() {
     return 1
   fi
 
-  if [[ -f "scripts/harness_control.py" ]]; then
+  local flat_manifest="docs/harness/features/$feature_id.json"
+  local bundle_manifest="docs/harness/features/$feature_id/manifest.json"
+  local manifest_path=""
+  if [[ -f "$flat_manifest" && -f "$bundle_manifest" ]]; then
+    resolve_manifest_path "$feature_id" >/dev/null
+    return 1
+  elif [[ -f "$bundle_manifest" ]]; then
+    manifest_path="$bundle_manifest"
+  elif [[ -f "$flat_manifest" ]]; then
+    manifest_path="$flat_manifest"
+  fi
+
+  local schema_version=""
+  if [[ -n "$manifest_path" ]]; then
+    schema_version="$(
+      python3 - "$manifest_path" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+manifest = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+print(manifest.get("schemaVersion", 1))
+PY
+    )"
+  fi
+
+  if [[ -f "scripts/harness_control.py" && \
+        ( -z "$manifest_path" || "$schema_version" == "3" ) ]]; then
     local control_args=(verify "$feature_id")
     if (( $# > 0 )); then
       control_args+=("$@")
@@ -94,8 +121,9 @@ run_verify() {
     return
   fi
 
-  local manifest_path
-  manifest_path="$(resolve_manifest_path "$feature_id")" || return 1
+  if [[ -z "$manifest_path" ]]; then
+    manifest_path="$(resolve_manifest_path "$feature_id")" || return 1
+  fi
 
   local manifest_data
   manifest_data="$(

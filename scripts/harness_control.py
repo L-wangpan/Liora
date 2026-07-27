@@ -36,6 +36,7 @@ from scripts.harness_scheduler import (
     manifest_paths,
     scope_is_allowed,
     validate_manifest,
+    validate_plan_document,
     validate_scope_value,
 )
 from scripts.screenshot_validator import (
@@ -180,6 +181,7 @@ class ControlError(ValueError):
 
 class EnforcementMode(str, Enum):
     STRICT = "STRICT"
+    LEGACY_COMPATIBLE = "LEGACY_COMPATIBLE"
     LEGACY_FROZEN = "LEGACY_FROZEN"
 
 
@@ -235,6 +237,8 @@ def enforcement_mode(manifest: dict[str, Any]) -> EnforcementMode:
         return EnforcementMode.STRICT
     if control is None and manifest.get("status") == "DONE":
         return EnforcementMode.LEGACY_FROZEN
+    if manifest.get("schemaVersion") in {1, 2}:
+        return EnforcementMode.LEGACY_COMPATIBLE
     raise ControlError("active Feature requires control contractVersion 1")
 
 
@@ -363,7 +367,7 @@ def validate_manifest_shape(
 ) -> None:
     validate_manifest(manifest, path)
     mode = enforcement_mode(manifest)
-    if mode is EnforcementMode.LEGACY_FROZEN:
+    if mode is not EnforcementMode.STRICT:
         return
     _validate_exact_keys(manifest["control"], CONTROL_KEYS, "control")
     _validate_positive_revision(manifest["revision"])
@@ -391,6 +395,11 @@ def _run_git(root: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
 def git_commit_exists(root: Path, commit: str) -> bool:
     result = _run_git(root, "cat-file", "-e", "--", f"{commit}^{{commit}}")
     return result.returncode == 0
+
+
+def _git_repository_available(root: Path) -> bool:
+    result = _run_git(root, "rev-parse", "--is-inside-work-tree")
+    return result.returncode == 0 and result.stdout.strip() == "true"
 
 
 def git_is_ancestor(root: Path, base: str, head: str) -> bool:
@@ -877,10 +886,8 @@ def validate_task_diffs(manifest: dict[str, Any], root: Path) -> None:
         return
     _require_git_commit(root, implementation, "provenance.implementationCommit")
 
-    successful_scopes: list[str] = []
+    successful_diff_paths: list[str] = []
     for task in execution["tasks"]:
-        if task["status"] == "SUCCEEDED":
-            successful_scopes.extend(task["writeScopes"])
         output = task.get("output")
         if not isinstance(output, dict):
             continue
@@ -902,11 +909,14 @@ def validate_task_diffs(manifest: dict[str, Any], root: Path) -> None:
         actual_paths = git_changed_paths(root, task_base, task_commit)
         if claimed_paths != actual_paths:
             raise ControlError(f"task '{task['id']}' changedPaths does not match Git diff")
+        task_scope_paths = _git_scope_paths(root, task_base, task_commit)
         _require_paths_in_scopes(
-            _git_scope_paths(root, task_base, task_commit),
+            task_scope_paths,
             task["writeScopes"],
             f"outside task writeScopes for '{task['id']}'",
         )
+        if task["status"] == "SUCCEEDED":
+            successful_diff_paths.extend(task_scope_paths)
 
     _require_paths_in_scopes(
         _git_scope_paths(
@@ -914,8 +924,8 @@ def validate_task_diffs(manifest: dict[str, Any], root: Path) -> None:
             manifest["provenance"]["baseCommit"],
             implementation,
         ),
-        successful_scopes,
-        "not covered by successful task scopes",
+        list(dict.fromkeys(successful_diff_paths)),
+        "not covered by successful task scopes backed by validated task diffs",
     )
 
 
@@ -1013,6 +1023,26 @@ def _suite_count(suite: ElementTree.Element, field: str, report: str) -> int:
     return int(value)
 
 
+def _optional_suite_count(
+    suite: ElementTree.Element, field: str, report: str
+) -> int:
+    value = suite.get(field)
+    if value is None:
+        return 0
+    if not value.isdecimal():
+        raise ControlError(
+            f"test suite in {report} has invalid numeric {field} count"
+        )
+    return int(value)
+
+
+def _is_skipped_testcase(testcase: ElementTree.Element) -> bool:
+    return any(
+        child.tag.rsplit("}", 1)[-1] == "skipped"
+        for child in testcase
+    )
+
+
 def validate_fresh_test_results(
     root: Path,
     before: dict[str, tuple[int, int]],
@@ -1043,6 +1073,7 @@ def validate_fresh_test_results(
             tests = _suite_count(suite, "tests", relative)
             failures = _suite_count(suite, "failures", relative)
             errors = _suite_count(suite, "errors", relative)
+            _optional_suite_count(suite, "skipped", relative)
             if tests <= 0:
                 raise ControlError(f"fresh test XML contains zero tests: {relative}")
             if failures != 0 or errors != 0:
@@ -1051,7 +1082,7 @@ def validate_fresh_test_results(
                 if testcase.tag.rsplit("}", 1)[-1] != "testcase":
                     continue
                 classname = testcase.get("classname")
-                if classname:
+                if classname and not _is_skipped_testcase(testcase):
                     observed_classes.add(classname)
 
     for required_class in required_classes:
@@ -1862,6 +1893,12 @@ def load_evidence_metadata(
         _validate_exact_keys(metadata, REVIEW_METADATA_KEYS, "Review Evidence metadata")
     else:
         raise ControlError("Evidence metadata kind must be run or review")
+    evidence_directory = path.parts[len(expected_parent.parts)]
+    expected_directory = "runs" if kind == "run" else "reviews"
+    if evidence_directory != expected_directory:
+        raise ControlError(
+            f"Evidence kind {kind!r} must use the {expected_directory} directory"
+        )
     _validate_metadata_common(metadata, path, feature_id)
     if kind == "run":
         _validate_run_metadata(metadata)
@@ -2016,6 +2053,31 @@ def _validate_verify_git_identity(
         )
 
 
+def _validate_red_git_identity(
+    root: Path,
+    manifest: dict[str, Any],
+    metadata: dict[str, Any],
+) -> None:
+    source_commit = metadata["sourceCommit"]
+    base_commit = manifest["provenance"]["baseCommit"]
+    _require_git_commit(root, base_commit, "provenance.baseCommit")
+    _require_git_commit(root, source_commit, "RED Evidence sourceCommit")
+    if not git_is_ancestor(root, base_commit, source_commit):
+        raise ControlError(
+            "RED Evidence sourceCommit is not reachable from provenance.baseCommit"
+        )
+    implementation_commit = manifest["provenance"]["implementationCommit"]
+    if implementation_commit is None:
+        return
+    _require_git_commit(
+        root, implementation_commit, "provenance.implementationCommit"
+    )
+    if not git_is_ancestor(root, source_commit, implementation_commit):
+        raise ControlError(
+            "RED Evidence sourceCommit is not an ancestor of implementationCommit"
+        )
+
+
 def _validate_execution_completion(manifest: dict[str, Any]) -> None:
     execution = manifest.get("execution")
     if execution is None:
@@ -2036,7 +2098,7 @@ def validate_state_invariants(
     if phase not in PHASES:
         raise ControlError(f"invalid validation phase {phase!r}")
     validate_manifest_shape(manifest)
-    if enforcement_mode(manifest) is EnforcementMode.LEGACY_FROZEN:
+    if enforcement_mode(manifest) is not EnforcementMode.STRICT:
         return
     _validate_manifest_location(
         path, root, manifest["featureId"], manifest["schemaVersion"]
@@ -2050,6 +2112,14 @@ def validate_state_invariants(
     _validate_previous_status(manifest, valid_states)
     evidence = _evidence_metadata(manifest, root)
     implementation_commit = manifest["provenance"]["implementationCommit"]
+
+    red = evidence.get("red")
+    if (
+        red is not None
+        and verify_git_root is not None
+        and _git_repository_available(verify_git_root)
+    ):
+        _validate_red_git_identity(verify_git_root, manifest, red)
 
     review = evidence.get("review")
     if review is not None:
@@ -2168,7 +2238,7 @@ def validate_feature(
     validate_state_invariants(
         manifest, path, root, phase, verify_git_root=root
     )
-    if enforcement_mode(manifest) is EnforcementMode.LEGACY_FROZEN:
+    if enforcement_mode(manifest) is not EnforcementMode.STRICT:
         return []
     validate_feature_diff(manifest, root)
     validate_task_diffs(manifest, root)
@@ -2643,6 +2713,134 @@ def _is_append_only_evidence_path(path: str) -> bool:
     }
 
 
+def _revision_bound_bundle_artifact(path: str) -> str | None:
+    parts = PurePosixPath(path).parts
+    if len(parts) < 5 or parts[:3] != ("docs", "harness", "features"):
+        return None
+    feature_id = parts[3]
+    if FEATURE_ID_PATTERN.fullmatch(feature_id) is None:
+        raise ControlError(f"invalid Feature Bundle path {path!r}")
+    if parts[4] == "evidence" or (
+        len(parts) == 5 and parts[4] == "manifest.json"
+    ):
+        return None
+    return feature_id
+
+
+def _validate_bundle_artifact_structure(
+    manifest: dict[str, Any], snapshot_root: Path
+) -> None:
+    plan_path = snapshot_root / manifest["artifacts"]["plan"]
+    try:
+        validate_plan_document(plan_path, snapshot_root)
+    except HarnessError as error:
+        raise ControlError(f"invalid Feature Plan: {error}") from error
+    try:
+        validate_manifest_declaration(
+            manifest,
+            _state_manifest_path(snapshot_root, manifest),
+            snapshot_root,
+            structure_only=True,
+        )
+    except ScreenshotValidationError as error:
+        raise ControlError(
+            f"invalid Feature screenshot plan declaration: {error}"
+        ) from error
+
+
+def _validate_canonical_new_manifest(
+    manifest: dict[str, Any], root: Path, base: str, head: str
+) -> None:
+    evidence = manifest["control"]["evidence"]
+    if manifest["status"] == "INTENT":
+        if manifest["revision"] != 1:
+            raise ControlError("canonical new Feature INTENT requires revision 1")
+        if manifest.get("previousStatus") is not None:
+            raise ControlError(
+                "canonical new Feature INTENT requires previousStatus null"
+            )
+        if manifest["provenance"]["baseCommit"] != base:
+            raise ControlError(
+                "canonical new Feature INTENT baseCommit must equal CI base"
+            )
+        if manifest["provenance"]["implementationCommit"] is not None:
+            raise ControlError(
+                "canonical new Feature INTENT requires implementationCommit null"
+            )
+        if (
+            any(evidence[slot] is not None for slot in ("red", "verify", "review"))
+            or manifest["artifacts"]["latestRun"] is not None
+            or manifest["artifacts"]["latestReview"] is not None
+        ):
+            raise ControlError(
+                "canonical new Feature INTENT requires all Evidence and latest "
+                "artifact bindings to be null"
+            )
+        if manifest["verification"]["screenshotRunId"] is not None:
+            raise ControlError(
+                "canonical new Feature INTENT requires screenshotRunId null"
+            )
+        if manifest["blockers"]:
+            raise ControlError("canonical new Feature INTENT requires no blockers")
+        return
+
+    if manifest["status"] != "DONE":
+        raise ControlError(
+            "new Feature Manifest must be canonical revision 1 INTENT or a "
+            "completed strict import in DONE"
+        )
+    if manifest["provenance"]["baseCommit"] != base:
+        raise ControlError("completed strict import Feature base must equal CI base")
+    implementation = manifest["provenance"]["implementationCommit"]
+    if implementation is None:
+        raise ControlError("completed strict import requires implementationCommit")
+    _require_git_commit(
+        root, implementation, "completed import implementationCommit"
+    )
+    if not git_is_ancestor(root, implementation, head):
+        raise ControlError(
+            "completed import implementationCommit must be an ancestor of CI head"
+        )
+    if not all(evidence[slot] is not None for slot in ("red", "verify", "review")):
+        raise ControlError(
+            "completed strict import requires current RED, Verify and Review Evidence"
+        )
+    validate_feature_diff(manifest, root)
+    validate_task_diffs(manifest, root)
+
+
+def _validate_revision_bound_bundle_changes(
+    artifacts_by_feature: dict[str, list[str]],
+    manifest_versions: dict[
+        str, tuple[dict[str, Any] | None, dict[str, Any], Path]
+    ],
+) -> None:
+    planning_states = {
+        "INTENT",
+        "REQUEST_READY",
+        "SPEC_READY",
+        "TEST_READY",
+        "CHANGE_READY",
+    }
+    for feature_id, paths in sorted(artifacts_by_feature.items()):
+        version = manifest_versions.get(feature_id)
+        if version is None:
+            raise ControlError(
+                f"revision-bound bundle artifact {paths[0]!r} changed without "
+                "its Feature Manifest"
+            )
+        before, after, after_root = version
+        if before is not None and (
+            after["revision"] != before["revision"] + 1
+            or after["status"] not in planning_states
+        ):
+            raise ControlError(
+                f"revision-bound bundle artifact {paths[0]!r} requires a "
+                "revisioned planning or rework transition"
+            )
+        _validate_bundle_artifact_structure(after, after_root)
+
+
 def _git_range_commit_parents(
     root: Path, base: str, head: str
 ) -> list[tuple[str, list[str]]]:
@@ -2884,11 +3082,19 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
             )
 
     changed_paths = _git_scope_paths(root, base, head)
+    artifacts_by_feature: dict[str, list[str]] = {}
+    for changed_path in changed_paths:
+        feature_id = _revision_bound_bundle_artifact(changed_path)
+        if feature_id is not None:
+            artifacts_by_feature.setdefault(feature_id, []).append(changed_path)
     governance_paths = sorted(
         path for path in changed_paths if is_harness_governance_path(path)
     )
     changed_manifest_paths: list[str] = []
     head_manifests: list[dict[str, Any]] = []
+    manifest_versions: dict[
+        str, tuple[dict[str, Any] | None, dict[str, Any], Path]
+    ] = {}
     snapshot_directories: list[tempfile.TemporaryDirectory] = []
     try:
         for entry in entries:
@@ -2954,6 +3160,12 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
                     "transition",
                     verify_git_root=root,
                 )
+                _validate_canonical_new_manifest(after, root, base, head)
+                manifest_versions[after["featureId"]] = (
+                    None,
+                    after,
+                    after_root,
+                )
                 head_manifests.append(after)
                 continue
 
@@ -2989,7 +3201,16 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
                 raise ControlError(
                     f"illegal Git transition for {manifest_path}: {error}"
                 ) from error
+            manifest_versions[after["featureId"]] = (
+                before,
+                after,
+                after_root,
+            )
             head_manifests.append(after)
+
+        _validate_revision_bound_bundle_changes(
+            artifacts_by_feature, manifest_versions
+        )
 
         governance_owners: list[str] = []
         governance_owner_errors: list[ControlError] = []
@@ -3386,32 +3607,40 @@ def _transition_manifest_locked(
     rework_edge = (
         before["status"] == "CHANGES_REQUIRED" and target == "IMPLEMENTED"
     )
-    if implementation_commit is not None and not rework_edge:
+    initial_binding_edge = (
+        before["status"] == "RED_CONFIRMED" and target == "IMPLEMENTED"
+    )
+    binding_edge = rework_edge or initial_binding_edge
+    if implementation_commit is not None and not binding_edge:
         raise ControlError(
-            "--implementation-commit is accepted only for "
-            "CHANGES_REQUIRED -> IMPLEMENTED"
+            "--implementation-commit is accepted only for IMPLEMENTED "
+            "binding edges"
         )
-    if rework_edge:
+    if binding_edge:
         if implementation_commit is None:
+            source = before["status"]
             raise ControlError(
-                "CHANGES_REQUIRED -> IMPLEMENTED requires a new implementation commit"
+                f"{source} -> IMPLEMENTED requires an implementation commit"
             )
         _validate_required_commit(
-            implementation_commit, "replacement implementation commit"
+            implementation_commit, "implementation commit"
         )
-        if implementation_commit == before["provenance"]["implementationCommit"]:
+        if (
+            rework_edge
+            and implementation_commit
+            == before["provenance"]["implementationCommit"]
+        ):
             raise ControlError(
                 "replacement implementation commit must differ from rejected commit"
             )
         _require_git_commit(
-            root, implementation_commit, "replacement implementation commit"
+            root, implementation_commit, "implementation commit"
         )
         base_commit = before["provenance"]["baseCommit"]
         _require_git_commit(root, base_commit, "provenance.baseCommit")
         if not git_is_ancestor(root, base_commit, implementation_commit):
             raise ControlError(
-                "provenance.baseCommit is not an ancestor of replacement "
-                "implementation commit"
+                "provenance.baseCommit is not an ancestor of implementation commit"
             )
         head = _run_git(root, "rev-parse", "--verify", "HEAD")
         current_head = head.stdout.strip().lower()
@@ -3419,7 +3648,7 @@ def _transition_manifest_locked(
             raise ControlError(f"cannot resolve current Git HEAD: {head.stderr.strip()}")
         if current_head != implementation_commit:
             raise ControlError(
-                "replacement implementation commit must equal current Git HEAD"
+                "implementation commit must equal current Git HEAD"
             )
 
     candidate = deepcopy(before)
@@ -3427,7 +3656,7 @@ def _transition_manifest_locked(
     candidate["previousStatus"] = before["status"]
     candidate["currentRole"] = role
     candidate["currentRoleDisplayName"] = ROLE_DISPLAY_NAMES[role]
-    if rework_edge:
+    if binding_edge:
         candidate["provenance"]["implementationCommit"] = implementation_commit
     if before["status"] == "BLOCKED" and target != "BLOCKED":
         candidate["blockers"] = []
@@ -3443,7 +3672,7 @@ def _transition_manifest_locked(
             candidate["provenance"]["implementationCommit"] = None
             candidate["artifacts"]["latestRun"] = None
     _attach_transition_evidence(candidate, target, evidence, root)
-    if rework_edge:
+    if binding_edge:
         validate_feature_diff(candidate, root)
         validate_task_diffs(candidate, root)
     validate_transition(
@@ -3502,11 +3731,17 @@ def complete_manifest(
 
 
 def _resolve_manifest_argument(value: str, root: Path) -> Path:
+    root = root.resolve()
     candidate = Path(value)
-    if candidate.is_absolute():
-        return candidate
     if candidate.suffix == ".json" or len(candidate.parts) > 1:
-        return root / candidate
+        explicit = candidate if candidate.is_absolute() else root / candidate
+        try:
+            relative = explicit.resolve(strict=False).relative_to(root)
+        except ValueError as error:
+            raise ControlError(
+                f"unsafe Feature Manifest path outside --root: {candidate!s}"
+            ) from error
+        return _safe_repository_path(relative, root, "Feature Manifest")
     return find_manifest_path(root / "docs/harness/features", value)
 
 
@@ -3523,11 +3758,7 @@ def _doctor_results(root: Path) -> list[dict[str, str]]:
             manifest = load_manifest(path)
             mode = enforcement_mode(manifest)
             validate_feature(path, root, "protocol")
-            severity = (
-                "WARNING"
-                if mode is EnforcementMode.LEGACY_FROZEN
-                else "INFO"
-            )
+            severity = "INFO" if mode is EnforcementMode.STRICT else "WARNING"
             message = mode.value
             feature_id = manifest.get("featureId", path.parent.name)
         except (ControlError, HarnessError, OSError, ValueError) as error:
