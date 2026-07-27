@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "kind": "run",
+  "featureId": "harness-control-plane-hardening-v1",
+  "revision": 1,
+  "gate": "RED",
+  "runId": "20260728T-hardening-red",
+  "status": "PASSED",
+  "sourceCommit": "3e7aa98fa6a66448524d078d085638e9dfed6d82",
+  "reportPath": "docs/harness/features/harness-control-plane-hardening-v1/evidence/runs/20260728T-hardening-red.md",
+  "commands": [
+    "python3 -m unittest scripts.tests.test_harness_control.ControlPlaneHardeningTest"
+  ],
+  "requiredTestClasses": []
+}
