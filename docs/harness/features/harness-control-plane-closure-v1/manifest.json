@@ -4,8 +4,8 @@
   "displayName": "Harness Control Plane Closure v1",
   "revision": 3,
   "workflowProfile": "FULL",
-  "status": "APPROVED",
-  "previousStatus": "VERIFIED",
+  "status": "DONE",
+  "previousStatus": "APPROVED",
   "currentRole": "workflow-coordinator",
   "currentRoleDisplayName": "Workflow Coordinator Agent",
   "artifacts": {
