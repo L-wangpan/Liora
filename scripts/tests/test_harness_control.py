@@ -2741,16 +2741,16 @@ class EvidenceAndTransitionTest(unittest.TestCase):
         self.addCleanup(outside_directory.cleanup)
         outside_lock = Path(outside_directory.name) / "outside-lock"
         outside_lock.write_text("do-not-touch", encoding="utf-8")
-        real_open_directory = harness_control._open_directory_nofollow
+        real_open_anchor = harness_control._open_bundle_anchor
 
         def swap_lock(path, trusted_root):
-            descriptor = real_open_directory(path, trusted_root)
+            anchor = real_open_anchor(path, trusted_root)
             (self.bundle / ".harness-transition.lock").symlink_to(outside_lock)
-            return descriptor
+            return anchor
 
         with mock.patch.object(
             harness_control,
-            "_open_directory_nofollow",
+            "_open_bundle_anchor",
             side_effect=swap_lock,
         ), self.assertRaisesRegex(
             harness_control.ControlError, "lock.*symbolic link|lock.*invalid"
@@ -2902,6 +2902,147 @@ class EvidenceAndTransitionTest(unittest.TestCase):
                 (moved_bundle / "manifest.json").read_text(encoding="utf-8")
             )["status"],
         )
+
+    def test_transition_rejects_features_parent_rename_before_writer(self):
+        self.manifest["status"] = "INTENT"
+        self.manifest["previousStatus"] = None
+        self.manifest["currentRole"] = "product-planner"
+        self.write_manifest()
+        original_payload = self.manifest_path.read_bytes()
+        features = self.bundle.parent
+        moved_features = features.with_name("features-prewrite-moved")
+        real_atomic_write = harness_control._atomic_write_manifest_at
+        retained_descriptors: list[int] = []
+
+        def replace_features_parent(*arguments, **keywords):
+            retained_descriptors.extend(arguments[0].descriptors)
+            features.rename(moved_features)
+            self.bundle.mkdir(parents=True)
+            self.manifest_path.write_bytes(original_payload)
+            return real_atomic_write(*arguments, **keywords)
+
+        with mock.patch.object(
+            harness_control,
+            "_atomic_write_manifest_at",
+            side_effect=replace_features_parent,
+        ), self.assertRaisesRegex(
+            harness_control.ControlError,
+            "canonical|ancestor|directory entry|path chain",
+        ):
+            harness_control.transition_manifest(
+                self.manifest_path,
+                "REQUEST_READY",
+                "INTENT",
+                1,
+                None,
+                "architecture",
+                False,
+            )
+
+        self.assertEqual(
+            "INTENT",
+            json.loads(self.manifest_path.read_text(encoding="utf-8"))["status"],
+        )
+        self.assertEqual(
+            "INTENT",
+            json.loads(
+                (
+                    moved_features
+                    / self.bundle.name
+                    / "manifest.json"
+                ).read_text(encoding="utf-8")
+            )["status"],
+        )
+        for descriptor in retained_descriptors:
+            with self.assertRaises(OSError):
+                os.fstat(descriptor)
+
+    def test_transition_rejects_features_parent_rename_before_final_success(self):
+        self.manifest["status"] = "INTENT"
+        self.manifest["previousStatus"] = None
+        self.manifest["currentRole"] = "product-planner"
+        self.write_manifest()
+        original_payload = self.manifest_path.read_bytes()
+        features = self.bundle.parent
+        moved_features = features.with_name("features-postwrite-moved")
+        real_validate = harness_control._validate_canonical_bundle_entry
+        validations = 0
+
+        def replace_features_before_final(anchor):
+            nonlocal validations
+            validations += 1
+            if validations == 5:
+                features.rename(moved_features)
+                self.bundle.mkdir(parents=True)
+                self.manifest_path.write_bytes(original_payload)
+            return real_validate(anchor)
+
+        with mock.patch.object(
+            harness_control,
+            "_validate_canonical_bundle_entry",
+            side_effect=replace_features_before_final,
+        ), self.assertRaisesRegex(
+            harness_control.ControlError,
+            "canonical|ancestor|directory entry|path chain",
+        ):
+            harness_control.transition_manifest(
+                self.manifest_path,
+                "REQUEST_READY",
+                "INTENT",
+                1,
+                None,
+                "architecture",
+                False,
+            )
+
+        self.assertEqual(
+            "INTENT",
+            json.loads(self.manifest_path.read_text(encoding="utf-8"))["status"],
+        )
+        self.assertEqual(
+            "REQUEST_READY",
+            json.loads(
+                (
+                    moved_features
+                    / self.bundle.name
+                    / "manifest.json"
+                ).read_text(encoding="utf-8")
+            )["status"],
+        )
+
+    def test_transition_closes_full_anchor_chain_after_success(self):
+        self.manifest["status"] = "INTENT"
+        self.manifest["previousStatus"] = None
+        self.manifest["currentRole"] = "product-planner"
+        self.write_manifest()
+        real_open_anchor = harness_control._open_bundle_anchor
+        retained_descriptors: list[int] = []
+
+        def capture_anchor(path, root):
+            anchor = real_open_anchor(path, root)
+            retained_descriptors.extend(anchor.descriptors)
+            return anchor
+
+        with mock.patch.object(
+            harness_control,
+            "_open_bundle_anchor",
+            side_effect=capture_anchor,
+        ):
+            candidate = harness_control.transition_manifest(
+                self.manifest_path,
+                "REQUEST_READY",
+                "INTENT",
+                1,
+                None,
+                "architecture",
+                True,
+            )
+
+        self.assertEqual("REQUEST_READY", candidate["status"])
+        self.assertTrue(retained_descriptors)
+        for descriptor in retained_descriptors:
+            with self.assertRaises(OSError):
+                os.fstat(descriptor)
 
     def test_transition_rejects_invalid_source_state(self):
         before = strict_manifest()

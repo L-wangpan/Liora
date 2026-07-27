@@ -208,10 +208,21 @@ class GitObjectEntry:
 
 @dataclass(frozen=True)
 class BundleAnchor:
-    parent_descriptor: int
-    bundle_descriptor: int
-    bundle_name: str
-    identity: tuple[int, int]
+    descriptors: tuple[int, ...]
+    child_names: tuple[str, ...]
+    child_identities: tuple[tuple[int, int], ...]
+
+    @property
+    def parent_descriptor(self) -> int:
+        return self.descriptors[-2]
+
+    @property
+    def bundle_descriptor(self) -> int:
+        return self.descriptors[-1]
+
+    @property
+    def bundle_name(self) -> str:
+        return self.child_names[-1]
 
 
 def enforcement_mode(manifest: dict[str, Any]) -> EnforcementMode:
@@ -3107,33 +3118,6 @@ def _clear_rework_evidence(candidate: dict[str, Any], root: Path) -> None:
         candidate["artifacts"]["latestRun"] = red["reportPath"]
 
 
-def _open_directory_nofollow(path: Path, trusted_root: Path) -> int:
-    absolute = path.absolute()
-    root_lexical = trusted_root.absolute()
-    try:
-        relative = absolute.relative_to(root_lexical)
-    except ValueError as error:
-        raise ControlError(f"directory escapes trusted repository root: {path}") from error
-    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-    nofollow = getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(root_lexical.resolve(), directory_flags | nofollow)
-    try:
-        for part in relative.parts:
-            next_descriptor = os.open(
-                part,
-                directory_flags | nofollow,
-                dir_fd=descriptor,
-            )
-            os.close(descriptor)
-            descriptor = next_descriptor
-        return descriptor
-    except OSError as error:
-        os.close(descriptor)
-        raise ControlError(
-            f"Feature Bundle path contains a symbolic link or invalid directory: {path}"
-        ) from error
-
-
 def _read_manifest_at(
     bundle_descriptor: int,
 ) -> tuple[dict[str, Any], bytes, tuple[int, int]]:
@@ -3167,57 +3151,88 @@ def _read_manifest_at(
 
 
 def _open_bundle_anchor(path: Path, root: Path) -> BundleAnchor:
-    parent_descriptor = _open_directory_nofollow(path.parent.parent, root)
+    root_lexical = root.absolute()
     try:
-        bundle_descriptor = os.open(
-            path.parent.name,
-            os.O_RDONLY
-            | getattr(os, "O_DIRECTORY", 0)
-            | getattr(os, "O_NOFOLLOW", 0),
-            dir_fd=parent_descriptor,
-        )
-    except OSError as error:
-        os.close(parent_descriptor)
+        relative_bundle = path.parent.absolute().relative_to(root_lexical)
+        physical_root = root_lexical.resolve(strict=True)
+    except (ValueError, OSError, RuntimeError) as error:
         raise ControlError(
-            "canonical Feature Bundle is missing, invalid, or a symbolic link"
+            "canonical Feature Bundle escapes or has no valid repository root"
         ) from error
+    child_names = physical_root.parts[1:] + relative_bundle.parts
+    directory_flags = (
+        os.O_RDONLY
+        | getattr(os, "O_DIRECTORY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+    )
+    descriptors: list[int] = []
+    identities: list[tuple[int, int]] = []
     try:
-        metadata = os.fstat(bundle_descriptor)
+        descriptors.append(os.open(physical_root.anchor, directory_flags))
+        for child_name in child_names:
+            child_descriptor = os.open(
+                child_name,
+                directory_flags,
+                dir_fd=descriptors[-1],
+            )
+            descriptors.append(child_descriptor)
+            metadata = os.fstat(child_descriptor)
+            identities.append((metadata.st_dev, metadata.st_ino))
         anchor = BundleAnchor(
-            parent_descriptor,
-            bundle_descriptor,
-            path.parent.name,
-            (metadata.st_dev, metadata.st_ino),
+            tuple(descriptors),
+            tuple(child_names),
+            tuple(identities),
         )
         _validate_canonical_bundle_entry(anchor)
-    except BaseException:
-        os.close(bundle_descriptor)
-        os.close(parent_descriptor)
-        raise
+    except BaseException as error:
+        for descriptor in reversed(descriptors):
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
+        if isinstance(error, ControlError):
+            raise
+        raise ControlError(
+            "canonical Feature path chain is missing, invalid, or uses a symbolic link"
+        ) from error
     return anchor
 
 
+def _close_bundle_anchor(anchor: BundleAnchor) -> None:
+    for descriptor in reversed(anchor.descriptors):
+        try:
+            os.close(descriptor)
+        except OSError:
+            pass
+
+
 def _validate_canonical_bundle_entry(anchor: BundleAnchor) -> None:
-    try:
-        current = os.stat(
-            anchor.bundle_name,
-            dir_fd=anchor.parent_descriptor,
-            follow_symlinks=False,
-        )
-        held = os.fstat(anchor.bundle_descriptor)
-    except OSError as error:
-        raise ControlError("canonical Feature Bundle directory entry changed") from error
-    current_identity = (current.st_dev, current.st_ino)
-    held_identity = (held.st_dev, held.st_ino)
     if (
-        not stat.S_ISDIR(current.st_mode)
-        or not stat.S_ISDIR(held.st_mode)
-        or current_identity != anchor.identity
-        or held_identity != anchor.identity
+        len(anchor.descriptors) != len(anchor.child_names) + 1
+        or len(anchor.child_names) != len(anchor.child_identities)
     ):
-        raise ControlError("canonical Feature Bundle directory entry changed")
-
-
+        raise ControlError("canonical Feature path chain is invalid")
+    for index, (child_name, expected_identity) in enumerate(
+        zip(anchor.child_names, anchor.child_identities)
+    ):
+        try:
+            current = os.stat(
+                child_name,
+                dir_fd=anchor.descriptors[index],
+                follow_symlinks=False,
+            )
+            held = os.fstat(anchor.descriptors[index + 1])
+        except OSError as error:
+            raise ControlError("canonical Feature path chain changed") from error
+        current_identity = (current.st_dev, current.st_ino)
+        held_identity = (held.st_dev, held.st_ino)
+        if (
+            not stat.S_ISDIR(current.st_mode)
+            or not stat.S_ISDIR(held.st_mode)
+            or current_identity != expected_identity
+            or held_identity != expected_identity
+        ):
+            raise ControlError("canonical Feature path chain changed")
 def _atomic_write_manifest_at(
     anchor: BundleAnchor,
     manifest: dict[str, Any],
@@ -3293,8 +3308,7 @@ def _atomic_write_manifest(path: Path, manifest: dict[str, Any]) -> None:
             anchor, manifest, expected_payload, expected_identity
         )
     finally:
-        os.close(anchor.bundle_descriptor)
-        os.close(anchor.parent_descriptor)
+        _close_bundle_anchor(anchor)
 
 
 @contextmanager
@@ -3310,8 +3324,7 @@ def _manifest_transition_lock(path: Path):
             dir_fd=anchor.bundle_descriptor,
         )
     except OSError as error:
-        os.close(anchor.bundle_descriptor)
-        os.close(anchor.parent_descriptor)
+        _close_bundle_anchor(anchor)
         raise ControlError("transition lock is invalid or a symbolic link") from error
     try:
         lock_metadata = os.fstat(descriptor)
@@ -3337,8 +3350,7 @@ def _manifest_transition_lock(path: Path):
             fcntl.flock(descriptor, fcntl.LOCK_UN)
         finally:
             os.close(descriptor)
-            os.close(anchor.bundle_descriptor)
-            os.close(anchor.parent_descriptor)
+            _close_bundle_anchor(anchor)
 
 
 def _transition_manifest_locked(

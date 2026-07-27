@@ -40,8 +40,9 @@ scripts/harness.sh complete <feature> --expected-status <status> --expected-revi
 相同期望源状态/Revision 的竞争者只能一个成功。`CHANGES_REQUIRED -> IMPLEMENTED` 必须
 通过 `--implementation-commit` 在同一次转换中绑定一个不同、存在、从 Base 可达、等于当前
 HEAD 且满足 Scope 的 Commit，同时清空旧 Verify/Review。
-锁持有期间，canonical `docs/harness/features/<feature>` 目录项必须持续指向最初打开的 Bundle
-inode；替换前和写入后都要通过 parent dirfd 复验。rename、replacement、deletion 或 symlink
+锁持有期间，从 filesystem root 到 repository root、`docs/harness/features` 和 Feature Bundle
+的每一级 canonical 目录项都必须持续指向最初打开的 inode；锁后、替换前、写入后和返回前
+逐级通过 retained dirfd chain 复验。任意祖先的 rename、replacement、deletion 或 symlink
 substitution 一律失败，写后发现漂移也不得报告成功。
 
 ## Mechanical Guarantees And Attestations
