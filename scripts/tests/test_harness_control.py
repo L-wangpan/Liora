@@ -4895,6 +4895,12 @@ class CiTransitionTest(unittest.TestCase):
         added["provenance"]["baseCommit"] = base
         self.assertEqual(1, added["revision"])
         self.assertIsNone(added["provenance"]["implementationCommit"])
+        self.assertEqual(
+            {"red": None, "verify": None, "review": None},
+            added["control"]["evidence"],
+        )
+        self.assertIsNone(added["artifacts"]["latestRun"])
+        self.assertIsNone(added["artifacts"]["latestReview"])
         add_head = self.commit_manifest(added, message="add strict manifest")
         harness_control.validate_ci_range(self.repo.path, base, add_head)
 
@@ -4975,6 +4981,55 @@ class CiTransitionTest(unittest.TestCase):
         with self.assertRaisesRegex(
             harness_control.ControlError,
             "new Feature.*implementationCommit.*null|canonical.*implementationCommit",
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_rejects_new_intent_manifest_with_prebound_red_evidence(self):
+        base = self.repo.commit({"README.md": "base\n"}, "base")
+        feature_id = "intent-with-red-v1"
+        added = self.manifest(feature_id=feature_id)
+        added["status"] = "INTENT"
+        added["previousStatus"] = None
+        added["currentRole"] = "product-planner"
+        added["provenance"] = {
+            "baseCommit": base,
+            "implementationCommit": None,
+        }
+        prefix = f"docs/harness/features/{feature_id}/evidence/runs"
+        red_report = f"{prefix}/prebound-red.md"
+        red_sidecar = f"{prefix}/prebound-red.meta.json"
+        red_metadata = {
+            "schemaVersion": 1,
+            "kind": "run",
+            "featureId": feature_id,
+            "revision": 1,
+            "gate": "RED",
+            "runId": "prebound-red",
+            "status": "PASSED",
+            "sourceCommit": base,
+            "reportPath": red_report,
+            "commands": ["fixture"],
+            "requiredTestClasses": [],
+        }
+        added["control"]["evidence"]["red"] = red_sidecar
+        added["artifacts"]["latestRun"] = red_report
+        head = self.commit_manifest(
+            added,
+            changes={
+                red_report: "# RED\n",
+                red_sidecar: json.dumps(red_metadata) + "\n",
+            },
+            message="prebind red evidence to initial intent",
+        )
+        loaded = harness_control.load_evidence_metadata(
+            Path(red_sidecar), self.repo.path, feature_id
+        )
+        self.assertEqual(base, loaded["sourceCommit"])
+        self.assertEqual(red_report, loaded["reportPath"])
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "(?:new Feature|canonical).*(?:Evidence|evidence|artifact)",
         ):
             harness_control.validate_ci_range(self.repo.path, base, head)
 
