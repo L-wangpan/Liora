@@ -228,6 +228,14 @@ class BundleAnchor:
 
 
 def enforcement_mode(manifest: dict[str, Any]) -> EnforcementMode:
+    schema_version = manifest.get("schemaVersion")
+    if type(schema_version) is not int or schema_version not in {1, 2, 3}:
+        raise ControlError("schemaVersion must be integer 1, 2, or 3")
+    if schema_version in {1, 2}:
+        if manifest.get("control") is None and manifest.get("status") == "DONE":
+            return EnforcementMode.LEGACY_FROZEN
+        return EnforcementMode.LEGACY_COMPATIBLE
+
     control = manifest.get("control")
     if (
         isinstance(control, dict)
@@ -237,8 +245,6 @@ def enforcement_mode(manifest: dict[str, Any]) -> EnforcementMode:
         return EnforcementMode.STRICT
     if control is None and manifest.get("status") == "DONE":
         return EnforcementMode.LEGACY_FROZEN
-    if manifest.get("schemaVersion") in {1, 2}:
-        return EnforcementMode.LEGACY_COMPATIBLE
     raise ControlError("active Feature requires control contractVersion 1")
 
 
@@ -295,6 +301,21 @@ def _validate_commit(value: Any, label: str) -> None:
 def _validate_required_commit(value: Any, label: str) -> None:
     if not isinstance(value, str) or COMMIT_PATTERN.fullmatch(value) is None:
         raise ControlError(f"{label} must be a full 40-character Git commit")
+
+
+def _canonical_required_commit(value: Any, label: str) -> str:
+    _validate_required_commit(value, label)
+    return value.lower()
+
+
+def _same_commit_id(left: Any, right: Any) -> bool:
+    if left is None or right is None:
+        return left is right
+    return (
+        isinstance(left, str)
+        and isinstance(right, str)
+        and left.lower() == right.lower()
+    )
 
 
 def _validate_provenance_shape(provenance: Any, status: str) -> None:
@@ -918,15 +939,20 @@ def validate_task_diffs(manifest: dict[str, Any], root: Path) -> None:
         if task["status"] == "SUCCEEDED":
             successful_diff_paths.extend(task_scope_paths)
 
-    _require_paths_in_scopes(
+    successful_paths = set(successful_diff_paths)
+    integration_paths = set(
         _git_scope_paths(
             root,
             manifest["provenance"]["baseCommit"],
             implementation,
-        ),
-        list(dict.fromkeys(successful_diff_paths)),
-        "not covered by successful task scopes backed by validated task diffs",
+        )
     )
+    uncovered_paths = sorted(integration_paths.difference(successful_paths))
+    if uncovered_paths:
+        raise ControlError(
+            f"{uncovered_paths[0]!r} is not covered by successful task scopes "
+            "backed by exact validated task diff paths"
+        )
 
 
 def validate_all(directory: Path, root: Path) -> list[dict[str, str]]:
@@ -1827,7 +1853,9 @@ def _validate_run_metadata(metadata: dict[str, Any]) -> None:
             execution_tree["checkedScopes"],
             "Run Evidence executionTree.checkedScopes",
         )
-        if execution_tree["sourceCommit"] != metadata["sourceCommit"]:
+        if not _same_commit_id(
+            execution_tree["sourceCommit"], metadata["sourceCommit"]
+        ):
             raise ControlError("Run Evidence executionTree sourceCommit mismatch")
 
 
@@ -2047,7 +2075,7 @@ def _validate_verify_git_identity(
             f"cannot resolve Git tree for Verify sourceCommit {commit}: "
             f"{result.stderr.strip()}"
         )
-    if execution_tree["sourceTree"] != expected_tree:
+    if not _same_commit_id(execution_tree["sourceTree"], expected_tree):
         raise ControlError(
             "Verify Evidence executionTree.sourceTree does not match Git tree"
         )
@@ -2131,11 +2159,13 @@ def validate_state_invariants(
             manifest["control"]["implementers"]
         ):
             raise ControlError("Review implementation participants mismatch")
-        if review["reviewedCommit"] != implementation_commit:
+        if not _same_commit_id(review["reviewedCommit"], implementation_commit):
             raise ControlError("Review Evidence Commit mismatch")
 
     verify = evidence.get("verify")
-    if verify is not None and verify["sourceCommit"] != implementation_commit:
+    if verify is not None and not _same_commit_id(
+        verify["sourceCommit"], implementation_commit
+    ):
         raise ControlError("Verify Evidence Commit mismatch")
     if verify is not None and verify["schemaVersion"] == 2:
         if verify["executionTree"]["checkedScopes"] != manifest["control"][
@@ -2702,10 +2732,25 @@ def _manifest_reference(path: str) -> tuple[str, str] | None:
     return feature_id, layout
 
 
-def _is_append_only_evidence_path(path: str) -> bool:
+def _is_canonical_bundle_evidence_path(path: str) -> bool:
     parts = PurePosixPath(path).parts
-    if len(parts) >= 4 and parts[:3] == ("docs", "harness", "features"):
-        return len(parts) >= 7 and parts[4] == "evidence"
+    if (
+        len(parts) < 7
+        or parts[:3] != ("docs", "harness", "features")
+        or parts[4] != "evidence"
+    ):
+        return False
+    if parts[5] in {"runs", "reviews"}:
+        return len(parts) == 7
+    if parts[5] == "screenshots":
+        return len(parts) >= 8
+    return False
+
+
+def _is_append_only_evidence_path(path: str) -> bool:
+    if _is_canonical_bundle_evidence_path(path):
+        return True
+    parts = PurePosixPath(path).parts
     return len(parts) >= 4 and parts[:3] in {
         ("docs", "harness", "runs"),
         ("docs", "harness", "reviews"),
@@ -2720,7 +2765,7 @@ def _revision_bound_bundle_artifact(path: str) -> str | None:
     feature_id = parts[3]
     if FEATURE_ID_PATTERN.fullmatch(feature_id) is None:
         raise ControlError(f"invalid Feature Bundle path {path!r}")
-    if parts[4] == "evidence" or (
+    if _is_canonical_bundle_evidence_path(path) or (
         len(parts) == 5 and parts[4] == "manifest.json"
     ):
         return None
@@ -2759,7 +2804,7 @@ def _validate_canonical_new_manifest(
             raise ControlError(
                 "canonical new Feature INTENT requires previousStatus null"
             )
-        if manifest["provenance"]["baseCommit"] != base:
+        if not _same_commit_id(manifest["provenance"]["baseCommit"], base):
             raise ControlError(
                 "canonical new Feature INTENT baseCommit must equal CI base"
             )
@@ -2789,7 +2834,7 @@ def _validate_canonical_new_manifest(
             "new Feature Manifest must be canonical revision 1 INTENT or a "
             "completed strict import in DONE"
         )
-    if manifest["provenance"]["baseCommit"] != base:
+    if not _same_commit_id(manifest["provenance"]["baseCommit"], base):
         raise ControlError("completed strict import Feature base must equal CI base")
     implementation = manifest["provenance"]["implementationCommit"]
     if implementation is None:
@@ -3062,6 +3107,8 @@ def _validate_governance_owner(
 
 def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
     root = root.resolve()
+    base = _canonical_required_commit(base, "CI base commit")
+    head = _canonical_required_commit(head, "CI head commit")
     _require_git_commit(root, base, "CI base commit")
     _require_git_commit(root, head, "CI head commit")
     if not git_is_ancestor(root, base, head):
@@ -3622,13 +3669,15 @@ def _transition_manifest_locked(
             raise ControlError(
                 f"{source} -> IMPLEMENTED requires an implementation commit"
             )
-        _validate_required_commit(
+        implementation_commit = _canonical_required_commit(
             implementation_commit, "implementation commit"
         )
         if (
             rework_edge
-            and implementation_commit
-            == before["provenance"]["implementationCommit"]
+            and _same_commit_id(
+                implementation_commit,
+                before["provenance"]["implementationCommit"],
+            )
         ):
             raise ControlError(
                 "replacement implementation commit must differ from rejected commit"

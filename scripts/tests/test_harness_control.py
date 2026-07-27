@@ -577,6 +577,30 @@ class GitScopeTest(unittest.TestCase):
         ):
             harness_control.validate_task_diffs(value, self.repo.path)
 
+    def test_literal_glob_filename_covers_only_itself_in_task_diff_union(self):
+        base = self.repo.commit({"README.md": "base\n"}, "base")
+        task_commit = self.repo.commit(
+            {"app/**": "literal glob-looking filename\n"}, "validated task"
+        )
+        implementation = self.repo.commit(
+            {"app/uncovered.py": "UNCOVERED = True\n"},
+            "extra integration path",
+        )
+        value = self.task_manifest(
+            feature_base=base,
+            implementation=implementation,
+            task_base=base,
+            task_commit=task_commit,
+            actual_scope="app/**",
+            claimed_paths=["app/**"],
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "validated task|not covered",
+        ):
+            harness_control.validate_task_diffs(value, self.repo.path)
+
     def test_union_of_validated_task_diffs_covers_integration_paths(self):
         base = self.repo.commit({"app/base.kt": "one"}, "base")
         first = self.repo.commit({"app/first.kt": "one"}, "first task")
@@ -648,6 +672,32 @@ class ControlManifestTest(unittest.TestCase):
         self.assertIsNot(mode, harness_control.EnforcementMode.STRICT)
         self.assertIsNot(mode, harness_control.EnforcementMode.LEGACY_FROZEN)
         harness_control.validate_manifest_shape(value)
+
+    def test_legacy_schema_is_classified_before_extra_control_object(self):
+        for schema_version in (1, 2):
+            with self.subTest(schema_version=schema_version):
+                value = legacy_active_manifest(schema_version)
+                value["control"] = {"contractVersion": 1}
+
+                self.assertEqual(
+                    harness_control.EnforcementMode.LEGACY_COMPATIBLE,
+                    harness_control.enforcement_mode(value),
+                )
+
+    def test_missing_malformed_and_unknown_schema_versions_fail_closed(self):
+        for schema_version in (None, True, "3", 4):
+            with self.subTest(schema_version=schema_version):
+                value = strict_manifest()
+                if schema_version is None:
+                    value.pop("schemaVersion")
+                else:
+                    value["schemaVersion"] = schema_version
+
+                with self.assertRaisesRegex(
+                    harness_control.ControlError,
+                    "schemaVersion.*integer 1, 2, or 3",
+                ):
+                    harness_control.enforcement_mode(value)
 
     def test_contract_version_must_be_integer_one(self):
         for contract_version in (True, 1.0, 2, "1"):
@@ -1818,6 +1868,17 @@ class VerifyCommandTest(unittest.TestCase):
             encoding="utf-8",
         )
         harness = self.harness_fixture(shell_root)
+        bundle = (
+            shell_root
+            / "docs"
+            / "harness"
+            / "features"
+            / self.manifest["featureId"]
+        )
+        bundle.mkdir(parents=True)
+        (bundle / "manifest.json").write_text(
+            json.dumps(self.manifest) + "\n", encoding="utf-8"
+        )
 
         result = subprocess.run(
             ["bash", str(harness), "verify", self.manifest["featureId"]],
@@ -1834,8 +1895,14 @@ class VerifyCommandTest(unittest.TestCase):
             ),
         )
 
-    def test_shell_verify_routes_active_schema_two_through_legacy_path(self):
-        shell_root = self.root / "legacy-verify-shell-fixture"
+    def legacy_shell_fixture(
+        self,
+        name: str,
+        *,
+        schema_version: object,
+        include_schema: bool = True,
+    ) -> tuple[Path, Path, str]:
+        shell_root = self.root / name
         shell_root.mkdir()
         harness = self.harness_fixture(shell_root)
         control = shell_root / "scripts" / "harness_control.py"
@@ -1850,7 +1917,9 @@ class VerifyCommandTest(unittest.TestCase):
             "from pathlib import Path\n"
             "class HarnessError(ValueError):\n    pass\n"
             "def find_manifest_path(directory, feature_id):\n"
-            "    path = directory / f'{feature_id}.json'\n"
+            "    flat = directory / f'{feature_id}.json'\n"
+            "    bundle = directory / feature_id / 'manifest.json'\n"
+            "    path = bundle if bundle.is_file() else flat\n"
             "    if not path.is_file():\n        raise HarnessError('missing')\n"
             "    return path\n"
             "def required_artifacts_for_manifest(manifest):\n"
@@ -1888,52 +1957,89 @@ class VerifyCommandTest(unittest.TestCase):
             },
             "legacy verify fixture",
         )
-        feature_id = "legacy-active-v2"
+        feature_id = f"{name}-feature"
+        manifest = {
+            "featureId": feature_id,
+            "displayName": "Legacy Active",
+            "revision": 1,
+            "workflowProfile": "LIGHTWEIGHT",
+            "status": "IMPLEMENTED",
+            "previousStatus": "CHANGE_READY",
+            "currentRole": "harness-runner",
+            "artifacts": {
+                "changeSpec": change_spec.relative_to(shell_root).as_posix()
+            },
+            "provenance": {
+                "baseCommit": implementation,
+                "implementationCommit": implementation,
+            },
+            "verification": {
+                "requiredHarnessTasks": [],
+                "requiredTestClasses": [],
+            },
+            "control": {"contractVersion": 1},
+            "execution": None,
+            "blockers": [],
+        }
+        if include_schema:
+            manifest["schemaVersion"] = schema_version
         manifest_path = (
-            shell_root / "docs" / "harness" / "features" / f"{feature_id}.json"
+            shell_root
+            / "docs"
+            / "harness"
+            / "features"
+            / feature_id
+            / "manifest.json"
         )
         manifest_path.parent.mkdir(parents=True)
-        manifest_path.write_text(
-            json.dumps(
-                {
-                    "schemaVersion": 2,
-                    "featureId": feature_id,
-                    "displayName": "Legacy Active",
-                    "revision": 1,
-                    "workflowProfile": "LIGHTWEIGHT",
-                    "status": "IMPLEMENTED",
-                    "previousStatus": "CHANGE_READY",
-                    "currentRole": "harness-runner",
-                    "artifacts": {
-                        "changeSpec": change_spec.relative_to(shell_root).as_posix()
-                    },
-                    "provenance": {
-                        "baseCommit": implementation,
-                        "implementationCommit": implementation,
-                    },
-                    "verification": {
-                        "requiredHarnessTasks": [],
-                        "requiredTestClasses": [],
-                    },
-                    "execution": None,
-                    "blockers": [],
-                }
-            )
-            + "\n",
-            encoding="utf-8",
-        )
+        manifest_path.write_text(json.dumps(manifest) + "\n", encoding="utf-8")
+        return shell_root, harness, feature_id
 
-        result = subprocess.run(
-            ["bash", str(harness), "verify", feature_id],
-            cwd=shell_root,
-            text=True,
-            capture_output=True,
-        )
+    def test_shell_verify_routes_schema_one_and_two_with_control_through_legacy(self):
+        for schema_version in (1, 2):
+            with self.subTest(schema_version=schema_version):
+                shell_root, harness, feature_id = self.legacy_shell_fixture(
+                    f"legacy-schema-{schema_version}", schema_version=schema_version
+                )
+                result = subprocess.run(
+                    ["bash", str(harness), "verify", feature_id],
+                    cwd=shell_root,
+                    text=True,
+                    capture_output=True,
+                )
 
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertFalse((shell_root / "strict-control-called").exists())
-        self.assertTrue((shell_root / "legacy-screenshot-called").is_file())
-        self.assertIn("Feature verification passed", result.stdout)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertFalse((shell_root / "strict-control-called").exists())
+                self.assertTrue((shell_root / "legacy-screenshot-called").is_file())
+                self.assertIn("Feature verification passed", result.stdout)
+
+    def test_shell_verify_rejects_missing_malformed_and_unknown_schema(self):
+        fixtures = (
+            ("missing", None, False),
+            ("boolean", True, True),
+            ("string", "3", True),
+            ("unknown", 4, True),
+        )
+        for name, schema_version, include_schema in fixtures:
+            with self.subTest(name=name):
+                shell_root, harness, feature_id = self.legacy_shell_fixture(
+                    f"invalid-schema-{name}",
+                    schema_version=schema_version,
+                    include_schema=include_schema,
+                )
+                result = subprocess.run(
+                    ["bash", str(harness), "verify", feature_id],
+                    cwd=shell_root,
+                    text=True,
+                    capture_output=True,
+                )
+
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn(
+                    "schemaVersion must be integer 1, 2, or 3",
+                    result.stderr,
+                )
+                self.assertFalse((shell_root / "strict-control-called").exists())
 
     def test_shell_verify_forwards_deterministic_run_id_from_arbitrary_cwd(self):
         shell_root = self.root / "verify-run-id-shell-fixture"
@@ -3123,6 +3229,26 @@ class EvidenceAndTransitionTest(unittest.TestCase):
                 self.manifest, self.manifest_path, self.root, "review"
             )
 
+    def test_sidecar_commit_identity_comparisons_are_case_insensitive(self):
+        self.make_approved(profile="LIGHTWEIGHT")
+        implementation = "a" * 40
+        self.manifest["provenance"]["implementationCommit"] = implementation
+
+        verify_path = self.root / self.manifest["control"]["evidence"]["verify"]
+        verify = json.loads(verify_path.read_text(encoding="utf-8"))
+        verify["sourceCommit"] = implementation.upper()
+        verify["executionTree"]["sourceCommit"] = implementation
+        verify_path.write_text(json.dumps(verify), encoding="utf-8")
+
+        review_path = self.root / self.manifest["control"]["evidence"]["review"]
+        review = json.loads(review_path.read_text(encoding="utf-8"))
+        review["reviewedCommit"] = implementation.upper()
+        review_path.write_text(json.dumps(review), encoding="utf-8")
+
+        harness_control.validate_state_invariants(
+            self.manifest, self.manifest_path, self.root, "review"
+        )
+
     def test_manifest_artifacts_must_match_sidecar_reports(self):
         self.manifest["status"] = "RED_CONFIRMED"
         self.manifest["previousStatus"] = "TEST_READY"
@@ -4100,6 +4226,27 @@ class EvidenceAndTransitionTest(unittest.TestCase):
             transitioned["control"]["evidence"]["red"],
         )
 
+    def test_initial_binding_canonicalizes_uppercase_current_head(self):
+        _repository, implementation = self.prepare_red_confirmed_repository(
+            {"scripts/fix.py": "FIXED = True\n"}
+        )
+
+        transitioned = harness_control.transition_manifest(
+            self.manifest_path,
+            "IMPLEMENTED",
+            "RED_CONFIRMED",
+            1,
+            None,
+            "harness-runner",
+            False,
+            implementation_commit=implementation.upper(),
+        )
+
+        self.assertEqual(
+            implementation,
+            transitioned["provenance"]["implementationCommit"],
+        )
+
     def test_initial_implementation_binding_accepts_valid_task_provenance(self):
         repository, implementation = self.prepare_red_confirmed_repository(
             {"scripts/harness_control.py": "FIXED = True\n"}
@@ -4976,6 +5123,27 @@ class CiTransitionTest(unittest.TestCase):
         head = self.repo.run("rev-parse", "HEAD")
 
         harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_allows_canonical_bundle_screenshot_evidence_without_manifest(self):
+        base = self.repo.commit({"README.md": "base\n"}, "base")
+        screenshot = (
+            "docs/harness/features/ci-control-v1/evidence/screenshots/"
+            "run-1/default.png"
+        )
+        head = self.repo.commit({screenshot: "PNG fixture\n"}, "screenshot evidence")
+
+        harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_rejects_unknown_bundle_evidence_directory_without_manifest(self):
+        base = self.repo.commit({"README.md": "base\n"}, "base")
+        unknown = "docs/harness/features/ci-control-v1/evidence/notes/a.md"
+        head = self.repo.commit({unknown: "# Unbound note\n"}, "unknown evidence")
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "bundle artifact.*Manifest|revision-bound",
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
 
     def test_ci_validates_manifest_add_delete_rename_and_modify_fail_closed(self):
         base = self.repo.commit({"README.md": "base\n"}, "base")

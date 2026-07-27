@@ -106,13 +106,19 @@ import sys
 from pathlib import Path
 
 manifest = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-print(manifest.get("schemaVersion", 1))
+schema_version = manifest.get("schemaVersion")
+if type(schema_version) is not int or schema_version not in {1, 2, 3}:
+    raise SystemExit("schemaVersion must be integer 1, 2, or 3")
+print(schema_version)
 PY
     )"
   fi
 
-  if [[ -f "scripts/harness_control.py" && \
-        ( -z "$manifest_path" || "$schema_version" == "3" ) ]]; then
+  if [[ -z "$manifest_path" || "$schema_version" == "3" ]]; then
+    if [[ ! -f "scripts/harness_control.py" ]]; then
+      echo "schemaVersion 3 Verify requires scripts/harness_control.py" >&2
+      return 1
+    fi
     local control_args=(verify "$feature_id")
     if (( $# > 0 )); then
       control_args+=("$@")
@@ -166,7 +172,7 @@ for artifact_name in required_artifacts:
     if artifact_name == "plan":
         validate_plan_document(Path(artifact_path), Path("docs/harness/features"))
 
-print(f"COMMIT\t{implementation_commit}")
+print(f"COMMIT\t{implementation_commit.lower()}")
 for task in manifest.get("verification", {}).get("requiredHarnessTasks", []):
     print(f"TASK\t{task}")
 for test_class in manifest.get("verification", {}).get("requiredTestClasses", []):
