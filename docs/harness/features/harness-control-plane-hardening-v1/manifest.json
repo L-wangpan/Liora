@@ -4,10 +4,10 @@
   "displayName": "Harness Control Plane Hardening v1",
   "revision": 1,
   "workflowProfile": "FULL",
-  "status": "RED_CONFIRMED",
-  "previousStatus": "TEST_READY",
-  "currentRole": "harness-maintainer",
-  "currentRoleDisplayName": "Harness Maintainer Agent",
+  "status": "IMPLEMENTED",
+  "previousStatus": "RED_CONFIRMED",
+  "currentRole": "harness-runner",
+  "currentRoleDisplayName": "Harness Runner Agent",
   "artifacts": {
     "plan": "docs/harness/features/harness-control-plane-hardening-v1/plan.md",
     "latestRun": "docs/harness/features/harness-control-plane-hardening-v1/evidence/runs/20260728T-hardening-red.md",
@@ -15,7 +15,7 @@
   },
   "provenance": {
     "baseCommit": "f09ce774bdc79fa6b1a7caa86b3194254d0d1ca2",
-    "implementationCommit": null
+    "implementationCommit": "5aa7fb1290049f3ae5d1b0bc9053a33c14aef91b"
   },
   "verification": {
     "uiChange": false,
