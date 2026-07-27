@@ -4551,6 +4551,54 @@ class EvidenceAndTransitionTest(unittest.TestCase):
         ):
             harness_control.validate_transition(before, after, self.root)
 
+    def test_direct_non_binding_transition_cannot_replace_implementation(self):
+        self.make_verified(profile="LIGHTWEIGHT")
+        before = deepcopy(self.manifest)
+        before["status"] = "IMPLEMENTED"
+        before["previousStatus"] = "CHANGE_READY"
+        before["currentRole"] = "harness-runner"
+        before["control"]["evidence"]["verify"] = None
+        before["artifacts"]["latestRun"] = None
+        before["provenance"]["implementationCommit"] = "a" * 40
+
+        after = deepcopy(self.manifest)
+        after["provenance"]["implementationCommit"] = "b" * 40
+        verify_path = self.root / after["control"]["evidence"]["verify"]
+        verify = json.loads(verify_path.read_text(encoding="utf-8"))
+        verify["sourceCommit"] = "b" * 40
+        verify["executionTree"]["sourceCommit"] = "b" * 40
+        verify_path.write_text(json.dumps(verify), encoding="utf-8")
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "non-binding.*implementationCommit|cannot change implementationCommit",
+        ):
+            harness_control.validate_transition(before, after, self.root)
+
+    def test_changes_required_planning_rework_clears_implementation_identity(self):
+        cases = (
+            ("FULL", "SPEC_READY", "test-designer"),
+            ("FULL", "TEST_READY", "implementation"),
+            ("LIGHTWEIGHT", "CHANGE_READY", "change-executor"),
+        )
+        for profile, target, role in cases:
+            with self.subTest(profile=profile, target=target):
+                before = self.make_changes_required(profile=profile)
+                after = deepcopy(before)
+                after["status"] = target
+                after["previousStatus"] = "CHANGES_REQUIRED"
+                after["currentRole"] = role
+                after["control"]["evidence"] = {
+                    "red": None,
+                    "verify": None,
+                    "review": None,
+                }
+                after["provenance"]["implementationCommit"] = None
+                after["artifacts"]["latestRun"] = None
+                after["artifacts"]["latestReview"] = None
+
+                harness_control.validate_transition(before, after, self.root)
+
     def test_completion_is_atomic_and_dry_run_does_not_write(self):
         self.make_approved()
         self.write_manifest()
@@ -5143,6 +5191,163 @@ class CiTransitionTest(unittest.TestCase):
             harness_control.ControlError, "illegal Git transition"
         ):
             harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_rejects_implementation_swap_on_verified_edge(self):
+        feature_id = "ci-implementation-swap-v1"
+        feature_base = self.repo.commit({"README.md": "base\n"}, "feature base")
+        implementation_a = self.repo.commit(
+            {"app/allowed.py": "IMPLEMENTATION = 'A'\n"}, "implementation A"
+        )
+        before = self.manifest(feature_id=feature_id)
+        before["workflowProfile"] = "LIGHTWEIGHT"
+        before["status"] = "IMPLEMENTED"
+        before["previousStatus"] = "CHANGE_READY"
+        before["currentRole"] = "harness-runner"
+        before["provenance"] = {
+            "baseCommit": feature_base,
+            "implementationCommit": implementation_a,
+        }
+        before["control"]["writeScopes"] = ["app/**"]
+        base = self.commit_manifest(before, message="implemented A")
+
+        implementation_b = self.repo.commit(
+            {"app/allowed.py": "IMPLEMENTATION = 'B'\n"}, "implementation B"
+        )
+        after = deepcopy(before)
+        after["status"] = "VERIFIED"
+        after["previousStatus"] = "IMPLEMENTED"
+        after["currentRole"] = "review"
+        after["provenance"]["implementationCommit"] = implementation_b
+        evidence = self.evidence_files(
+            after,
+            red_commit=feature_base,
+            implementation_commit=implementation_b,
+        )
+        prefix = f"docs/harness/features/{feature_id}/evidence"
+        verify_report = f"{prefix}/runs/verify-1.md"
+        verify_sidecar = f"{prefix}/runs/verify-1.meta.json"
+        after["control"]["evidence"]["verify"] = verify_sidecar
+        after["artifacts"]["latestRun"] = verify_report
+        head = self.commit_manifest(
+            after,
+            changes={
+                verify_report: evidence[verify_report],
+                verify_sidecar: evidence[verify_sidecar],
+            },
+            message="forge verified implementation B",
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "non-binding.*implementationCommit|cannot change implementationCommit",
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_accepts_red_confirmed_initial_implementation_binding(self):
+        feature_id = "ci-initial-binding-v1"
+        bundle = f"docs/harness/features/{feature_id}"
+        feature_base = self.repo.commit({"README.md": "base\n"}, "feature base")
+        red_commit = self.repo.commit(
+            {"app/red_test.py": "raise AssertionError('RED')\n"}, "red"
+        )
+        before = self.manifest(feature_id=feature_id)
+        before["status"] = "RED_CONFIRMED"
+        before["previousStatus"] = "TEST_READY"
+        before["currentRole"] = "implementation"
+        before["provenance"] = {
+            "baseCommit": feature_base,
+            "implementationCommit": None,
+        }
+        before["control"]["writeScopes"] = ["app/**", f"{bundle}/**"]
+        evidence = self.evidence_files(
+            before,
+            red_commit=red_commit,
+            implementation_commit=red_commit,
+        )
+        prefix = f"{bundle}/evidence"
+        red_report = f"{prefix}/runs/red-1.md"
+        red_sidecar = f"{prefix}/runs/red-1.meta.json"
+        before["control"]["evidence"]["red"] = red_sidecar
+        before["artifacts"]["latestRun"] = red_report
+        base = self.commit_manifest(
+            before,
+            changes={
+                red_report: evidence[red_report],
+                red_sidecar: evidence[red_sidecar],
+            },
+            message="red confirmed",
+        )
+
+        implementation = self.repo.commit(
+            {"app/implementation.py": "FIXED = True\n"}, "implementation"
+        )
+        after = deepcopy(before)
+        after["status"] = "IMPLEMENTED"
+        after["previousStatus"] = "RED_CONFIRMED"
+        after["currentRole"] = "harness-runner"
+        after["provenance"]["implementationCommit"] = implementation
+        head = self.commit_manifest(after, message="bind implementation")
+
+        harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_accepts_changes_required_replacement_binding(self):
+        feature_id = "ci-replacement-binding-v1"
+        bundle = f"docs/harness/features/{feature_id}"
+        feature_base = self.repo.commit({"README.md": "base\n"}, "feature base")
+        rejected = self.repo.commit(
+            {"app/allowed.py": "IMPLEMENTATION = 'rejected'\n"},
+            "rejected implementation",
+        )
+        before = self.manifest(feature_id=feature_id)
+        before["workflowProfile"] = "LIGHTWEIGHT"
+        before["status"] = "CHANGES_REQUIRED"
+        before["previousStatus"] = "VERIFIED"
+        before["currentRole"] = "implementation"
+        before["provenance"] = {
+            "baseCommit": feature_base,
+            "implementationCommit": rejected,
+        }
+        before["control"]["writeScopes"] = ["app/**", f"{bundle}/**"]
+        evidence = self.evidence_files(
+            before,
+            red_commit=feature_base,
+            implementation_commit=rejected,
+        )
+        prefix = f"{bundle}/evidence"
+        red_report = f"{prefix}/runs/red-1.md"
+        red_sidecar = f"{prefix}/runs/red-1.meta.json"
+        verify_report = f"{prefix}/runs/verify-1.md"
+        verify_sidecar = f"{prefix}/runs/verify-1.meta.json"
+        review_report = f"{prefix}/reviews/review-1.md"
+        review_sidecar = f"{prefix}/reviews/review-1.meta.json"
+        review = json.loads(evidence[review_sidecar])
+        review["verdict"] = "CHANGES_REQUIRED"
+        evidence[review_sidecar] = json.dumps(review) + "\n"
+        before["control"]["evidence"] = {
+            "red": red_sidecar,
+            "verify": verify_sidecar,
+            "review": review_sidecar,
+        }
+        before["artifacts"]["latestRun"] = verify_report
+        before["artifacts"]["latestReview"] = review_report
+        base = self.commit_manifest(before, changes=evidence, message="review rejected")
+
+        replacement = self.repo.commit(
+            {"app/allowed.py": "IMPLEMENTATION = 'replacement'\n"},
+            "replacement implementation",
+        )
+        after = deepcopy(before)
+        after["status"] = "IMPLEMENTED"
+        after["previousStatus"] = "CHANGES_REQUIRED"
+        after["currentRole"] = "harness-runner"
+        after["provenance"]["implementationCommit"] = replacement
+        after["control"]["evidence"]["verify"] = None
+        after["control"]["evidence"]["review"] = None
+        after["artifacts"]["latestRun"] = red_report
+        after["artifacts"]["latestReview"] = None
+        head = self.commit_manifest(after, message="bind replacement")
+
+        harness_control.validate_ci_range(self.repo.path, base, head)
 
     def test_ci_rejects_revision_change_without_evidence_invalidation(self):
         before = self.manifest()

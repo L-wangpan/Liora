@@ -737,6 +737,19 @@ def _validate_verify_manifest_delta(
     before = _git_json_object(
         root, implementation, manifest_path, "implementation Feature Manifest"
     )
+    if (
+        before["status"] == "CHANGE_READY"
+        and manifest["status"] == "IMPLEMENTED"
+        and before["provenance"]["implementationCommit"] is None
+        and _same_commit_id(
+            manifest["provenance"]["implementationCommit"], implementation
+        )
+    ):
+        # The implementation commit cannot contain the later atomic Manifest
+        # binding to itself. Project the already Git-validated identity onto
+        # the snapshot solely for this working-tree transition comparison.
+        before = deepcopy(before)
+        before["provenance"]["implementationCommit"] = implementation
     directory, before_root = _manifest_snapshot(
         root, implementation, manifest_path, before
     )
@@ -2335,16 +2348,97 @@ def _validate_revision_invalidation(after: dict[str, Any]) -> None:
         raise ControlError(f"Revision change must clear {stale}")
 
 
+def _is_implementation_binding_edge(source: str, target: str) -> bool:
+    return target == "IMPLEMENTED" and source in {
+        "RED_CONFIRMED",
+        "CHANGES_REQUIRED",
+    }
+
+
+def _is_planning_rework_edge(source: str, target: str) -> bool:
+    return source == "CHANGES_REQUIRED" and target in {
+        "SPEC_READY",
+        "TEST_READY",
+        "CHANGE_READY",
+    }
+
+
+def _validate_implementation_identity_transition(
+    before: dict[str, Any],
+    after: dict[str, Any],
+    revision_changed: bool,
+) -> bool:
+    if revision_changed:
+        return False
+
+    source = before["status"]
+    target = after["status"]
+    before_commit = before["provenance"]["implementationCommit"]
+    after_commit = after["provenance"]["implementationCommit"]
+
+    if source == "RED_CONFIRMED" and target == "IMPLEMENTED":
+        if before_commit is not None or after_commit is None:
+            raise ControlError(
+                "RED_CONFIRMED -> IMPLEMENTED must bind implementationCommit "
+                "from null to a Git object"
+            )
+        return True
+
+    if source == "CHANGES_REQUIRED" and target == "IMPLEMENTED":
+        if before_commit is None or after_commit is None:
+            raise ControlError(
+                "CHANGES_REQUIRED -> IMPLEMENTED must replace implementationCommit"
+            )
+        if _same_commit_id(before_commit, after_commit):
+            raise ControlError(
+                "CHANGES_REQUIRED rework must bind a new implementationCommit"
+            )
+        return True
+
+    if _is_planning_rework_edge(source, target):
+        if after_commit is not None:
+            raise ControlError(
+                "CHANGES_REQUIRED planning rework must clear implementationCommit"
+            )
+        return False
+
+    if not _same_commit_id(before_commit, after_commit):
+        raise ControlError(
+            "non-binding transition cannot change implementationCommit"
+        )
+    return False
+
+
+def _validate_transition_implementation_binding(
+    manifest: dict[str, Any], root: Path, transition_head: str | None
+) -> None:
+    implementation = manifest["provenance"]["implementationCommit"]
+    base = manifest["provenance"]["baseCommit"]
+    _require_git_commit(root, base, "provenance.baseCommit")
+    _require_git_commit(root, implementation, "provenance.implementationCommit")
+    if not git_is_ancestor(root, base, implementation):
+        raise ControlError(
+            "provenance.baseCommit is not an ancestor of implementationCommit"
+        )
+    if transition_head is not None:
+        _require_git_commit(root, transition_head, "transition Head")
+        if not git_is_ancestor(root, implementation, transition_head):
+            raise ControlError(
+                "bound implementationCommit is not reachable from transition Head"
+            )
+    validate_feature_diff(manifest, root)
+    validate_task_diffs(manifest, root)
+
+
 def _validate_rework_invalidation(
     before: dict[str, Any], after: dict[str, Any], root: Path
 ) -> None:
     target = after["status"]
-    if before["status"] != "CHANGES_REQUIRED" or target not in {
-        "IMPLEMENTED",
-        "SPEC_READY",
-        "TEST_READY",
-        "CHANGE_READY",
-    }:
+    source = before["status"]
+    if source != "CHANGES_REQUIRED" or not (
+        _is_implementation_binding_edge(source, target)
+        or _is_planning_rework_edge(source, target)
+    ):
         return
 
     evidence = after["control"]["evidence"]
@@ -2354,13 +2448,6 @@ def _validate_rework_invalidation(
         raise ControlError("CHANGES_REQUIRED rework must clear latest Review")
 
     if target == "IMPLEMENTED":
-        if _same_commit_id(
-            after["provenance"]["implementationCommit"],
-            before["provenance"]["implementationCommit"],
-        ):
-            raise ControlError(
-                "CHANGES_REQUIRED rework must bind a new implementationCommit"
-            )
         red_path = evidence["red"]
         expected_latest_run = None
         if red_path is not None:
@@ -2374,7 +2461,6 @@ def _validate_rework_invalidation(
 
     if (
         evidence["red"] is not None
-        or after["provenance"]["implementationCommit"] is not None
         or after["artifacts"]["latestRun"] is not None
     ):
         raise ControlError("CHANGES_REQUIRED planning rework must clear downstream state")
@@ -2398,6 +2484,7 @@ def validate_transition(
     before_root: Path | None = None,
     after_root: Path | None = None,
     verify_git_root: Path | None = None,
+    transition_head: str | None = None,
 ) -> None:
     validate_manifest_shape(before)
     validate_manifest_shape(after)
@@ -2488,6 +2575,9 @@ def validate_transition(
     if after.get("previousStatus") != source:
         raise ControlError("transition previousStatus must equal source status")
     _validate_rework_invalidation(before, after, after_state_root)
+    binding_edge = _validate_implementation_identity_transition(
+        before, after, revision_changed
+    )
     validate_state_invariants(
         after,
         after_path,
@@ -2495,6 +2585,10 @@ def validate_transition(
         "transition",
         verify_git_root=verify_git_root,
     )
+    if binding_edge and verify_git_root is not None:
+        _validate_transition_implementation_binding(
+            after, verify_git_root, transition_head
+        )
 
 
 def _is_pre_control_active_v3(manifest: dict[str, Any]) -> bool:
@@ -3253,6 +3347,7 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
                         before_root=before_root,
                         after_root=after_root,
                         verify_git_root=root,
+                        transition_head=head,
                     )
             except (ControlError, HarnessError, OSError, ValueError) as error:
                 raise ControlError(
@@ -3661,13 +3756,12 @@ def _transition_manifest_locked(
         raise ControlError("transition requires target role")
     _validate_role(role, target)
 
-    rework_edge = (
-        before["status"] == "CHANGES_REQUIRED" and target == "IMPLEMENTED"
-    )
+    source_status = before["status"]
+    rework_edge = source_status == "CHANGES_REQUIRED" and target == "IMPLEMENTED"
     initial_binding_edge = (
-        before["status"] == "RED_CONFIRMED" and target == "IMPLEMENTED"
+        source_status == "RED_CONFIRMED" and target == "IMPLEMENTED"
     )
-    binding_edge = rework_edge or initial_binding_edge
+    binding_edge = _is_implementation_binding_edge(source_status, target)
     if implementation_commit is not None and not binding_edge:
         raise ControlError(
             "--implementation-commit is accepted only for IMPLEMENTED "
@@ -3731,11 +3825,12 @@ def _transition_manifest_locked(
             candidate["provenance"]["implementationCommit"] = None
             candidate["artifacts"]["latestRun"] = None
     _attach_transition_evidence(candidate, target, evidence, root)
-    if binding_edge:
-        validate_feature_diff(candidate, root)
-        validate_task_diffs(candidate, root)
     validate_transition(
-        before, candidate, root, verify_git_root=root
+        before,
+        candidate,
+        root,
+        verify_git_root=root,
+        transition_head=implementation_commit if binding_edge else None,
     )
     if not dry_run:
         _atomic_write_manifest_at(
