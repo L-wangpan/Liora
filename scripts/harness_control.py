@@ -667,7 +667,7 @@ def _validate_scoped_tracked_identity(
         indexed = index_entries.get(path)
         index_mismatch = indexed is None or (
             indexed.mode != committed.mode
-            or indexed.object_id != committed.object_id
+            or not _same_commit_id(indexed.object_id, committed.object_id)
         )
         if index_mismatch:
             if (
@@ -871,7 +871,7 @@ def _git_commit_is_merge(root: Path, commit: str) -> bool:
             f"Git parent lookup failed for {commit}: {result.stderr.strip()}"
         )
     fields = result.stdout.strip().split()
-    if not fields or fields[0].lower() != commit.lower():
+    if not fields or not _same_commit_id(fields[0], commit):
         raise ControlError(f"Git parent lookup returned invalid output for {commit}")
     return len(fields) > 2
 
@@ -1680,6 +1680,13 @@ def run_verify(
         commands.append(_run_verify_command(validate_command, root))
         return VerifyResult("FAILED", None, None, commands)
 
+    mode = enforcement_mode(manifest)
+    if mode is not EnforcementMode.STRICT:
+        raise ControlError(
+            f"{mode.value} Feature {feature_id} cannot be verified by the strict "
+            "Verify controller"
+        )
+
     try:
         execution_tree = _validate_verify_execution_tree(root, manifest)
     except (ControlError, HarnessError, OSError) as error:
@@ -2347,9 +2354,9 @@ def _validate_rework_invalidation(
         raise ControlError("CHANGES_REQUIRED rework must clear latest Review")
 
     if target == "IMPLEMENTED":
-        if (
-            after["provenance"]["implementationCommit"]
-            == before["provenance"]["implementationCommit"]
+        if _same_commit_id(
+            after["provenance"]["implementationCommit"],
+            before["provenance"]["implementationCommit"],
         ):
             raise ControlError(
                 "CHANGES_REQUIRED rework must bind a new implementationCommit"
@@ -2453,7 +2460,10 @@ def validate_transition(
                 raise ControlError(
                     f"transition changed control.{field} without Revision increment"
                 )
-        if before["provenance"]["baseCommit"] != after["provenance"]["baseCommit"]:
+        if not _same_commit_id(
+            before["provenance"]["baseCommit"],
+            after["provenance"]["baseCommit"],
+        ):
             raise ControlError("transition changed baseCommit without Revision increment")
         if before["artifacts"]["plan"] != after["artifacts"]["plan"]:
             raise ControlError("transition changed plan without Revision increment")
@@ -2673,7 +2683,7 @@ def _validate_pre_control_active_v3_migration(
             resolved = _resolve_pre_control_commit(
                 root, before_value, f"pre-control provenance.{field}"
             )
-            if after_value != resolved:
+            if not _same_commit_id(after_value, resolved):
                 raise ControlError(
                     f"pre-control migration changed provenance.{field} identity"
                 )
@@ -3091,15 +3101,15 @@ def _validate_governance_owner(
             )
         implementation_entry = _git_object_entry(root, implementation, path)
         head_entry = _git_object_entry(root, head, path)
-        implementation_identity = (
-            None
-            if implementation_entry is None
-            else (implementation_entry.mode, implementation_entry.object_id)
-        )
-        head_identity = (
-            None if head_entry is None else (head_entry.mode, head_entry.object_id)
-        )
-        if implementation_identity != head_identity:
+        same_identity = implementation_entry is None and head_entry is None
+        if implementation_entry is not None and head_entry is not None:
+            same_identity = (
+                implementation_entry.mode == head_entry.mode
+                and _same_commit_id(
+                    implementation_entry.object_id, head_entry.object_id
+                )
+            )
+        if not same_identity:
             raise ControlError(
                 f"governance path {path!r} at CI head differs from implementationCommit"
             )
@@ -3695,7 +3705,7 @@ def _transition_manifest_locked(
         current_head = head.stdout.strip().lower()
         if head.returncode != 0 or COMMIT_PATTERN.fullmatch(current_head) is None:
             raise ControlError(f"cannot resolve current Git HEAD: {head.stderr.strip()}")
-        if current_head != implementation_commit:
+        if not _same_commit_id(current_head, implementation_commit):
             raise ControlError(
                 "implementation commit must equal current Git HEAD"
             )

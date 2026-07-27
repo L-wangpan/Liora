@@ -2041,6 +2041,89 @@ class VerifyCommandTest(unittest.TestCase):
                 )
                 self.assertFalse((shell_root / "strict-control-called").exists())
 
+    def test_shell_verify_rejects_schema_three_frozen_feature_without_traceback(self):
+        shell_root = self.root / "frozen-schema-three"
+        scripts_root = Path(__file__).resolve().parents[1]
+        harness = self.harness_fixture(shell_root)
+        for filename in (
+            "harness_control.py",
+            "harness_scheduler.py",
+            "screenshot_validator.py",
+        ):
+            target = shell_root / "scripts" / filename
+            target.write_text(
+                (scripts_root / filename).read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+
+        repository = TemporaryGitRepository(shell_root)
+        implementation = repository.commit(
+            {
+                str(harness.relative_to(shell_root)): harness.read_text(
+                    encoding="utf-8"
+                ),
+                "scripts/harness_control.py": (
+                    shell_root / "scripts" / "harness_control.py"
+                ).read_text(encoding="utf-8"),
+                "scripts/harness_scheduler.py": (
+                    shell_root / "scripts" / "harness_scheduler.py"
+                ).read_text(encoding="utf-8"),
+                "scripts/screenshot_validator.py": (
+                    shell_root / "scripts" / "screenshot_validator.py"
+                ).read_text(encoding="utf-8"),
+            },
+            "production controller fixture",
+        )
+        feature_id = "frozen-schema-three-v1"
+        bundle = (
+            shell_root / "docs" / "harness" / "features" / feature_id
+        )
+        bundle.mkdir(parents=True)
+        plan = f"docs/harness/features/{feature_id}/plan.md"
+        (shell_root / plan).write_text("# Frozen Plan\n", encoding="utf-8")
+        frozen = strict_manifest()
+        frozen.update(
+            {
+                "featureId": feature_id,
+                "status": "DONE",
+                "previousStatus": "APPROVED",
+                "currentRole": "workflow-coordinator",
+                "currentRoleDisplayName": "Workflow Coordinator Agent",
+            }
+        )
+        frozen["artifacts"] = {
+            "plan": plan,
+            "latestRun": None,
+            "latestReview": None,
+        }
+        frozen["provenance"] = {
+            "baseCommit": implementation,
+            "implementationCommit": implementation,
+        }
+        frozen["verification"] = {
+            "requiredHarnessTasks": [],
+            "requiredTestClasses": [],
+        }
+        frozen.pop("control")
+        (bundle / "manifest.json").write_text(
+            json.dumps(frozen) + "\n", encoding="utf-8"
+        )
+
+        result = subprocess.run(
+            ["bash", str(harness), "verify", feature_id],
+            cwd=shell_root,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertNotEqual(0, result.returncode)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertNotIn("KeyError", result.stderr)
+        self.assertRegex(
+            result.stderr,
+            "LEGACY_FROZEN.*cannot be verified|cannot verify.*LEGACY_FROZEN",
+        )
+
     def test_shell_verify_forwards_deterministic_run_id_from_arbitrary_cwd(self):
         shell_root = self.root / "verify-run-id-shell-fixture"
         control = shell_root / "scripts" / "harness_control.py"
@@ -4247,6 +4330,31 @@ class EvidenceAndTransitionTest(unittest.TestCase):
             transitioned["provenance"]["implementationCommit"],
         )
 
+    def test_production_rework_rejects_case_only_current_head_binding(self):
+        repository = TemporaryGitRepository(self.root)
+        rejected = repository.commit({"README.md": "rejected\n"}, "rejected")
+        self.make_changes_required(profile="LIGHTWEIGHT")
+        self.manifest["provenance"] = {
+            "baseCommit": rejected,
+            "implementationCommit": rejected,
+        }
+        self.write_manifest()
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "replacement implementation commit must differ",
+        ):
+            harness_control.transition_manifest(
+                self.manifest_path,
+                "IMPLEMENTED",
+                "CHANGES_REQUIRED",
+                1,
+                None,
+                "harness-runner",
+                False,
+                implementation_commit=rejected.upper(),
+            )
+
     def test_initial_implementation_binding_accepts_valid_task_provenance(self):
         repository, implementation = self.prepare_red_confirmed_repository(
             {"scripts/harness_control.py": "FIXED = True\n"}
@@ -4410,6 +4518,38 @@ class EvidenceAndTransitionTest(unittest.TestCase):
             harness_control.ControlError, "rework must clear"
         ):
             harness_control.validate_transition(self.manifest, after, self.root)
+
+    def test_direct_rework_rejects_case_only_implementation_identity(self):
+        before = self.make_changes_required(profile="LIGHTWEIGHT")
+        implementation = "a" * 40
+        before["provenance"]["implementationCommit"] = implementation
+
+        verify_path = self.root / before["control"]["evidence"]["verify"]
+        verify = json.loads(verify_path.read_text(encoding="utf-8"))
+        verify["sourceCommit"] = implementation
+        verify["executionTree"]["sourceCommit"] = implementation
+        verify_path.write_text(json.dumps(verify), encoding="utf-8")
+
+        review_path = self.root / before["control"]["evidence"]["review"]
+        review = json.loads(review_path.read_text(encoding="utf-8"))
+        review["reviewedCommit"] = implementation
+        review_path.write_text(json.dumps(review), encoding="utf-8")
+
+        after = deepcopy(before)
+        after["status"] = "IMPLEMENTED"
+        after["previousStatus"] = "CHANGES_REQUIRED"
+        after["currentRole"] = "harness-runner"
+        after["provenance"]["implementationCommit"] = implementation.upper()
+        after["control"]["evidence"]["verify"] = None
+        after["control"]["evidence"]["review"] = None
+        after["artifacts"]["latestRun"] = None
+        after["artifacts"]["latestReview"] = None
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "rework must bind a new implementationCommit",
+        ):
+            harness_control.validate_transition(before, after, self.root)
 
     def test_completion_is_atomic_and_dry_run_does_not_write(self):
         self.make_approved()
