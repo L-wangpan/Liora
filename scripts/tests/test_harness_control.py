@@ -2620,17 +2620,107 @@ class EvidenceAndTransitionTest(unittest.TestCase):
             "red test",
         )
         red = self.run_metadata(source_commit=red_commit, run_id="red-gate")
-        self.write_run(red, slot="red")
+        red_sidecar = self.write_run(red, slot="red")
+        evidence_commit = repository.commit({}, "record red evidence")
         self.manifest["status"] = "RED_CONFIRMED"
         self.manifest["previousStatus"] = "TEST_READY"
         self.manifest["currentRole"] = "harness-maintainer"
         self.write_manifest()
-        repository.run("add", "-A")
-        repository.run("commit", "-qm", "record red gate")
+        manifest_commit = repository.commit({}, "record red gate")
         implementation = repository.commit(
             implementation_changes, "implementation"
         )
+        bundle = f"docs/harness/features/{self.manifest['featureId']}"
+        self.initial_task_specs = [
+            (
+                "red-test",
+                "harness-maintainer",
+                ["scripts/tests/**"],
+                base,
+                red_commit,
+            ),
+            (
+                "red-evidence",
+                "harness-runner",
+                [red["reportPath"], red_sidecar],
+                red_commit,
+                evidence_commit,
+            ),
+            (
+                "red-transition",
+                "workflow-coordinator",
+                [f"{bundle}/manifest.json"],
+                evidence_commit,
+                manifest_commit,
+            ),
+            (
+                "implementation",
+                "harness-maintainer",
+                list(implementation_changes),
+                manifest_commit,
+                implementation,
+            ),
+        ]
         return repository, implementation
+
+    def attach_successful_execution_tasks(
+        self,
+        repository: TemporaryGitRepository,
+        final_task_commit: str,
+    ) -> None:
+        tasks = []
+        previous_task = None
+        for task_id, role, scopes, task_base, task_commit in self.initial_task_specs:
+            if not harness_control.git_is_ancestor(
+                repository.path, task_commit, final_task_commit
+            ):
+                continue
+            tasks.append(
+                {
+                    "id": task_id,
+                    "kind": "task",
+                    "role": role,
+                    "parentTask": None,
+                    "dependsOn": [] if previous_task is None else [previous_task],
+                    "readScopes": [],
+                    "writeScopes": scopes,
+                    "status": "SUCCEEDED",
+                    "attempt": 1,
+                    "maxAttempts": 1,
+                    "required": True,
+                    "riskLevel": "LOW",
+                    "output": {
+                        "summary": f"completed {task_id}",
+                        "changedPaths": harness_control.git_changed_paths(
+                            repository.path, task_base, task_commit
+                        ),
+                        "baseCommit": task_base,
+                        "commit": task_commit,
+                        "evidence": [],
+                        "blockers": [],
+                    },
+                }
+            )
+            previous_task = task_id
+        self.manifest["execution"] = {
+            "revision": 1,
+            "strategy": "serial",
+            "maxWorkers": 1,
+            "maxDepth": 1,
+            "tasks": tasks,
+        }
+        self.write_manifest()
+
+    def assert_valid_execution_provenance(
+        self,
+        repository: TemporaryGitRepository,
+        implementation: str,
+    ) -> None:
+        candidate = deepcopy(self.manifest)
+        candidate["provenance"]["implementationCommit"] = implementation
+        harness_control.validate_manifest_shape(candidate, self.manifest_path)
+        harness_control.validate_feature_diff(candidate, repository.path)
+        harness_control.validate_task_diffs(candidate, repository.path)
 
     def test_task_one_red_sidecar_schema_is_accepted(self):
         repository_root = Path(__file__).resolve().parents[2]
@@ -3919,6 +4009,65 @@ class EvidenceAndTransitionTest(unittest.TestCase):
             transitioned["control"]["evidence"]["red"],
         )
 
+    def test_initial_implementation_binding_accepts_valid_task_provenance(self):
+        repository, implementation = self.prepare_red_confirmed_repository(
+            {"scripts/harness_control.py": "FIXED = True\n"}
+        )
+        self.attach_successful_execution_tasks(repository, implementation)
+        self.assert_valid_execution_provenance(repository, implementation)
+
+        try:
+            transitioned = harness_control.transition_manifest(
+                self.manifest_path,
+                "IMPLEMENTED",
+                "RED_CONFIRMED",
+                1,
+                None,
+                "harness-runner",
+                False,
+                implementation_commit=implementation,
+            )
+        except harness_control.ControlError as error:
+            self.fail(f"valid task provenance was rejected: {error}")
+
+        self.assertEqual(
+            implementation,
+            transitioned["provenance"]["implementationCommit"],
+        )
+        self.assertEqual(
+            ["red-test", "red-evidence", "red-transition", "implementation"],
+            [task["id"] for task in transitioned["execution"]["tasks"]],
+        )
+
+    def test_initial_binding_rejects_uncovered_task_diff_atomically(self):
+        repository, task_commit = self.prepare_red_confirmed_repository(
+            {"scripts/harness_control.py": "FIXED = True\n"}
+        )
+        self.attach_successful_execution_tasks(repository, task_commit)
+        self.assert_valid_execution_provenance(repository, task_commit)
+        implementation = repository.commit(
+            {"scripts/tests/uncovered_test.py": "UNCOVERED = True\n"},
+            "uncovered integration path",
+        )
+        original = self.manifest_path.read_bytes()
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "only.*CHANGES_REQUIRED|validated task|not covered",
+        ):
+            harness_control.transition_manifest(
+                self.manifest_path,
+                "IMPLEMENTED",
+                "RED_CONFIRMED",
+                1,
+                None,
+                "harness-runner",
+                False,
+                implementation_commit=implementation,
+            )
+
+        self.assertEqual(original, self.manifest_path.read_bytes())
+
     def test_initial_implementation_binding_rejects_nonexistent_candidate_atomically(self):
         _repository, _implementation = self.prepare_red_confirmed_repository(
             {"scripts/fix.py": "FIXED = True\n"}
@@ -4330,8 +4479,10 @@ class CiTransitionTest(unittest.TestCase):
         implementation: str,
         feature_id: str = "governance-owner-v1",
         write_scopes: list[str] | None = None,
+        revision: int = 1,
     ) -> tuple[dict, dict[str, str]]:
         owner = self.manifest(feature_id=feature_id)
+        owner["revision"] = revision
         owner["status"] = "DONE"
         owner["previousStatus"] = "APPROVED"
         owner["currentRole"] = "workflow-coordinator"
@@ -4742,6 +4893,8 @@ class CiTransitionTest(unittest.TestCase):
         added["previousStatus"] = None
         added["currentRole"] = "product-planner"
         added["provenance"]["baseCommit"] = base
+        self.assertEqual(1, added["revision"])
+        self.assertIsNone(added["provenance"]["implementationCommit"])
         add_head = self.commit_manifest(added, message="add strict manifest")
         harness_control.validate_ci_range(self.repo.path, base, add_head)
 
@@ -4786,6 +4939,45 @@ class CiTransitionTest(unittest.TestCase):
         ):
             harness_control.validate_ci_range(self.repo.path, base, head)
 
+    def test_ci_rejects_new_intent_manifest_with_revision_two(self):
+        base = self.repo.commit({"README.md": "base\n"}, "base")
+        added = self.manifest(feature_id="forged-revision-v1")
+        added["revision"] = 2
+        added["status"] = "INTENT"
+        added["previousStatus"] = None
+        added["currentRole"] = "product-planner"
+        added["provenance"]["baseCommit"] = base
+        head = self.commit_manifest(added, message="forge initial revision")
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "new Feature.*revision.*1|canonical.*revision",
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_rejects_new_intent_manifest_with_implementation_commit(self):
+        base = self.repo.commit({"app/allowed.py": "OLD = True\n"}, "base")
+        implementation = self.repo.commit(
+            {"app/allowed.py": "NEW = True\n"}, "premature implementation"
+        )
+        added = self.manifest(feature_id="forged-implementation-v1")
+        added["status"] = "INTENT"
+        added["previousStatus"] = None
+        added["currentRole"] = "product-planner"
+        added["provenance"] = {
+            "baseCommit": base,
+            "implementationCommit": implementation,
+        }
+        head = self.commit_manifest(
+            added, message="forge initial implementation binding"
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "new Feature.*implementationCommit.*null|canonical.*implementationCommit",
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
+
     def test_ci_accepts_completed_strict_import_with_exact_bindings(self):
         base = self.repo.commit({"app/allowed.py": "OLD = True\n"}, "base")
         implementation = self.repo.commit(
@@ -4796,6 +4988,7 @@ class CiTransitionTest(unittest.TestCase):
             implementation=implementation,
             feature_id="completed-import-v1",
             write_scopes=["app/**"],
+            revision=3,
         )
         head = self.commit_manifest(
             imported,
@@ -4809,6 +5002,7 @@ class CiTransitionTest(unittest.TestCase):
             [self.manifest_path("completed-import-v1")],
             result["changedManifests"],
         )
+        self.assertEqual(3, imported["revision"])
 
     def test_ci_completed_strict_import_requires_done_state(self):
         base = self.repo.commit({"app/allowed.py": "OLD = True\n"}, "base")
