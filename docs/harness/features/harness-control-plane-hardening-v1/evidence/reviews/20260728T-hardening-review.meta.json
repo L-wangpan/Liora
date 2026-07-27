@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "kind": "review",
+  "featureId": "harness-control-plane-hardening-v1",
+  "revision": 1,
+  "reviewId": "20260728T-hardening-review",
+  "verdict": "APPROVED",
+  "reviewerId": "independent-harness-reviewer-20260728",
+  "reviewedCommit": "5aa7fb1290049f3ae5d1b0bc9053a33c14aef91b",
+  "implementationParticipants": ["wangpan602@xiaohongshu.com"],
+  "reportPath": "docs/harness/features/harness-control-plane-hardening-v1/evidence/reviews/20260728T-hardening-review.md"
+}
