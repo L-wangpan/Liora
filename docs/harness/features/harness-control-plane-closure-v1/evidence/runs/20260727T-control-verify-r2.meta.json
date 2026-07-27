@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 2,
+  "kind": "run",
+  "featureId": "harness-control-plane-closure-v1",
+  "revision": 2,
+  "gate": "VERIFY",
+  "runId": "20260727T-control-verify-r2",
+  "status": "PASSED",
+  "sourceCommit": "f45eaaad2e0baed272f08a33aeb404e3030c0bfa",
+  "reportPath": "docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-verify-r2.md",
+  "commands": [
+    {
+      "argv": [
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+        "scripts/harness_control.py",
+        "validate-feature",
+        "docs/harness/features/harness-control-plane-closure-v1/manifest.json",
+        "--phase",
+        "verify"
+      ],
+      "exitCode": 0,
+      "stdout": "[\n  {\n    \"kind\": \"run\",\n    \"path\": \"docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-scope-red.meta.json\",\n    \"report\": \"docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-scope-red.md\"\n  }\n]",
+      "stderr": "",
+      "startedAt": "2026-07-27T07:54:40.551774Z",
+      "finishedAt": "2026-07-27T07:54:41.401741Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "protocol"
+      ],
+      "exitCode": 0,
+      "stdout": "{\"manifestsValidated\": 15, \"uiFeaturesValidated\": 3}\nHarness protocol checks passed.",
+      "stderr": "",
+      "startedAt": "2026-07-27T07:54:41.402034Z",
+      "finishedAt": "2026-07-27T07:54:42.490501Z"
+    },
+    {
+      "argv": [
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+        "scripts/screenshot_validator.py",
+        "validate-manifest",
+        "docs/harness/features/harness-control-plane-closure-v1/manifest.json"
+      ],
+      "exitCode": 0,
+      "stdout": "{\"featureId\": \"harness-control-plane-closure-v1\", \"uiChange\": false}",
+      "stderr": "",
+      "startedAt": "2026-07-27T07:54:42.490892Z",
+      "finishedAt": "2026-07-27T07:54:42.528930Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "protocol"
+      ],
+      "exitCode": 0,
+      "stdout": "{\"manifestsValidated\": 15, \"uiFeaturesValidated\": 3}\nHarness protocol checks passed.",
+      "stderr": "",
+      "startedAt": "2026-07-27T07:54:42.581073Z",
+      "finishedAt": "2026-07-27T07:54:42.975109Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "scheduler-test"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ".......................................\n----------------------------------------------------------------------\nRan 39 tests in 0.161s\n\nOK",
+      "startedAt": "2026-07-27T07:54:42.975542Z",
+      "finishedAt": "2026-07-27T07:54:43.284276Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "screenshot-validator-test"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "........................\n----------------------------------------------------------------------\nRan 24 tests in 2.510s\n\nOK",
+      "startedAt": "2026-07-27T07:54:43.284508Z",
+      "finishedAt": "2026-07-27T07:54:45.877593Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "control-test"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "...............................................................................................................................................................\n----------------------------------------------------------------------\nRan 159 tests in 29.839s\n\nOK",
+      "startedAt": "2026-07-27T07:54:45.877810Z",
+      "finishedAt": "2026-07-27T07:55:15.907904Z"
+    }
+  ],
+  "requiredTestClasses": [],
+  "executionTree": {
+    "sourceCommit": "f45eaaad2e0baed272f08a33aeb404e3030c0bfa",
+    "sourceTree": "3fb58f62b335b85e338cd20da6249d4b9c16b645",
+    "checkedScopes": [
+      ".gitignore",
+      ".github/workflows/harness.yml",
+      "HARNESS.md",
+      "docs/harness/README.md",
+      "docs/harness/artifacts.md",
+      "docs/harness/contracts.md",
+      "docs/harness/review-checklist.md",
+      "docs/harness/roles.md",
+      "docs/harness/workflow.md",
+      "docs/harness/templates/**",
+      "docs/harness/features/harness-control-plane-closure-v1/**",
+      "docs/harness/features/codelocator-debug-v1/**",
+      "docs/harness/features/family-hub-ui-v1/**",
+      "docs/harness/features/family-task-v1/**",
+      "docs/harness/features/nanobanana-image-v1/**",
+      "scripts/harness.sh",
+      "scripts/harness_control.py",
+      "scripts/harness_scheduler.py",
+      "scripts/screenshot_validator.py",
+      "scripts/tests/**"
+    ]
+  }
+}
