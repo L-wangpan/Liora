@@ -1823,6 +1823,139 @@ class VerifyExecutionTreeTest(unittest.TestCase):
         )
         self.assertEqual(self.implementation, sidecar["executionTree"]["sourceCommit"])
 
+    def test_verify_snapshot_bridges_only_validated_android_sdk_locator(self):
+        sdk_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(sdk_directory.cleanup)
+        sdk_root = Path(sdk_directory.name).resolve()
+        secret = "super-secret-local-property"
+        (self.repo.path / "local.properties").write_text(
+            f"sdk.dir={sdk_root}\nAPI_TOKEN={secret}\nKEEP_ME=private\n",
+            encoding="utf-8",
+        )
+        observed_configs: list[str | None] = []
+
+        def fake_gradle(argv, command_root, *, fresh_tests=False):
+            command_root = Path(command_root)
+            local_properties = command_root / "local.properties"
+            observed_configs.append(
+                local_properties.read_text(encoding="utf-8")
+                if local_properties.exists()
+                else None
+            )
+            if list(argv) == ["scripts/harness.sh", "unit"]:
+                report = (
+                    command_root
+                    / "app/build/test-results/test/TEST-sdk-bridge.xml"
+                )
+                report.parent.mkdir(parents=True, exist_ok=True)
+                report.write_text(
+                    '<testsuite tests="1" failures="0" errors="0">'
+                    '<testcase classname="sdk.BridgeTest" name="runs"/>'
+                    "</testsuite>",
+                    encoding="utf-8",
+                )
+            return {
+                "argv": list(argv),
+                "exitCode": 0,
+                "stdout": "fake Gradle ok",
+                "stderr": "",
+                "startedAt": "2026-07-27T01:00:00Z",
+                "finishedAt": "2026-07-27T01:00:01Z",
+            }
+
+        with mock.patch.dict(
+            os.environ,
+            {"ANDROID_HOME": "", "ANDROID_SDK_ROOT": ""},
+        ), mock.patch.object(
+            harness_control, "_run_verify_command", side_effect=fake_gradle
+        ):
+            result = harness_control.run_verify(
+                self.manifest["featureId"], self.repo.path, "sdk-bridge"
+            )
+
+        self.assertEqual("PASSED", result.status)
+        self.assertTrue(observed_configs)
+        self.assertEqual(
+            [f"sdk.dir={sdk_root}\n"] * len(observed_configs),
+            observed_configs,
+        )
+        sidecar = (self.repo.path / result.metadata).read_text(encoding="utf-8")
+        self.assertNotIn(secret, sidecar)
+        self.assertNotIn("KEEP_ME", sidecar)
+
+    def test_verify_snapshot_rejects_unsafe_android_sdk_configuration(self):
+        sdk_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(sdk_directory.cleanup)
+        sdk_root = Path(sdk_directory.name).resolve()
+        local_properties = self.repo.path / "local.properties"
+        outside_properties = self.repo.path.parent / "outside-local.properties"
+        outside_properties.write_text(
+            f"sdk.dir={sdk_root}\n", encoding="utf-8"
+        )
+        invalid_cases = {
+            "duplicate": f"sdk.dir={sdk_root}\nsdk.dir={sdk_root}\n",
+            "relative": "sdk.dir=relative/android-sdk\n",
+            "nul": f"sdk.dir={sdk_root}\x00suffix\n",
+            "missing": f"sdk.dir={self.repo.path.parent / 'missing-sdk'}\n",
+            "symlink": None,
+        }
+
+        for label, content in invalid_cases.items():
+            with self.subTest(label=label):
+                if local_properties.exists() or local_properties.is_symlink():
+                    local_properties.unlink()
+                if content is None:
+                    local_properties.symlink_to(outside_properties)
+                else:
+                    local_properties.write_text(content, encoding="utf-8")
+                with mock.patch.dict(
+                    os.environ,
+                    {"ANDROID_HOME": "", "ANDROID_SDK_ROOT": ""},
+                ), self.assertRaisesRegex(
+                    harness_control.ControlError,
+                    "local.properties|sdk.dir|Android SDK|symbolic link",
+                ):
+                    with harness_control._verify_execution_snapshot(
+                        self.repo.path,
+                        "docs/harness/features/execution-tree-v1/manifest.json",
+                        self.implementation,
+                        self.manifest,
+                    ):
+                        pass
+
+    def test_verify_snapshot_preserves_explicit_sdk_environment_without_file(self):
+        local_properties = self.repo.path / "local.properties"
+        if local_properties.exists() or local_properties.is_symlink():
+            local_properties.unlink()
+        sdk_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(sdk_directory.cleanup)
+        sdk_root = str(Path(sdk_directory.name).resolve())
+
+        with mock.patch.dict(
+            os.environ,
+            {"ANDROID_HOME": sdk_root, "ANDROID_SDK_ROOT": sdk_root},
+        ), harness_control._verify_execution_snapshot(
+            self.repo.path,
+            "docs/harness/features/execution-tree-v1/manifest.json",
+            self.implementation,
+            self.manifest,
+        ) as snapshot_root:
+            self.assertFalse((snapshot_root / "local.properties").exists())
+            command = harness_control._run_verify_command(
+                [
+                    sys.executable,
+                    "-c",
+                    (
+                        "import os; print(os.environ['ANDROID_HOME']); "
+                        "print(os.environ['ANDROID_SDK_ROOT'])"
+                    ),
+                ],
+                snapshot_root,
+            )
+
+        self.assertEqual(0, command["exitCode"], command["stderr"])
+        self.assertEqual(f"{sdk_root}\n{sdk_root}", command["stdout"])
+
 
 class EvidenceAndTransitionTest(unittest.TestCase):
     def setUp(self):
@@ -2646,12 +2779,12 @@ class EvidenceAndTransitionTest(unittest.TestCase):
         real_atomic_write = harness_control._atomic_write_manifest_at
 
         def swap_manifest(
-            bundle_descriptor, candidate, expected_payload, expected_identity
+            anchor, candidate, expected_payload, expected_identity
         ):
             self.manifest_path.unlink()
             self.manifest_path.symlink_to(outside_manifest)
             return real_atomic_write(
-                bundle_descriptor,
+                anchor,
                 candidate,
                 expected_payload,
                 expected_identity,
@@ -2676,6 +2809,98 @@ class EvidenceAndTransitionTest(unittest.TestCase):
 
         self.assertEqual(
             "do-not-touch", outside_manifest.read_text(encoding="utf-8")
+        )
+
+    def test_transition_rejects_canonical_bundle_rename_and_replacement(self):
+        self.manifest["status"] = "INTENT"
+        self.manifest["previousStatus"] = None
+        self.manifest["currentRole"] = "product-planner"
+        self.write_manifest()
+        original_payload = self.manifest_path.read_bytes()
+        moved_bundle = self.bundle.with_name(f"{self.bundle.name}-moved")
+        real_atomic_write = harness_control._atomic_write_manifest_at
+
+        def replace_canonical_bundle(*arguments, **keywords):
+            self.bundle.rename(moved_bundle)
+            self.bundle.mkdir()
+            self.manifest_path.write_bytes(original_payload)
+            return real_atomic_write(*arguments, **keywords)
+
+        with mock.patch.object(
+            harness_control,
+            "_atomic_write_manifest_at",
+            side_effect=replace_canonical_bundle,
+        ), self.assertRaisesRegex(
+            harness_control.ControlError,
+            "canonical|Bundle.*changed|directory entry",
+        ):
+            harness_control.transition_manifest(
+                self.manifest_path,
+                "REQUEST_READY",
+                "INTENT",
+                1,
+                None,
+                "architecture",
+                False,
+            )
+
+        self.assertEqual(
+            "INTENT",
+            json.loads(self.manifest_path.read_text(encoding="utf-8"))["status"],
+        )
+        self.assertEqual(
+            "INTENT",
+            json.loads(
+                (moved_bundle / "manifest.json").read_text(encoding="utf-8")
+            )["status"],
+        )
+
+    def test_transition_reports_failure_when_bundle_drifts_after_replace(self):
+        self.manifest["status"] = "INTENT"
+        self.manifest["previousStatus"] = None
+        self.manifest["currentRole"] = "product-planner"
+        self.write_manifest()
+        original_payload = self.manifest_path.read_bytes()
+        moved_bundle = self.bundle.with_name(f"{self.bundle.name}-postwrite")
+        real_validate = harness_control._validate_canonical_bundle_entry
+        validations = 0
+
+        def drift_after_replace(anchor):
+            nonlocal validations
+            validations += 1
+            if validations == 4:
+                self.bundle.rename(moved_bundle)
+                self.bundle.mkdir()
+                self.manifest_path.write_bytes(original_payload)
+            return real_validate(anchor)
+
+        with mock.patch.object(
+            harness_control,
+            "_validate_canonical_bundle_entry",
+            side_effect=drift_after_replace,
+        ), self.assertRaisesRegex(
+            harness_control.ControlError,
+            "canonical|Bundle.*changed|directory entry",
+        ):
+            harness_control.transition_manifest(
+                self.manifest_path,
+                "REQUEST_READY",
+                "INTENT",
+                1,
+                None,
+                "architecture",
+                False,
+            )
+
+        self.assertEqual(
+            "INTENT",
+            json.loads(self.manifest_path.read_text(encoding="utf-8"))["status"],
+        )
+        self.assertEqual(
+            "REQUEST_READY",
+            json.loads(
+                (moved_bundle / "manifest.json").read_text(encoding="utf-8")
+            )["status"],
         )
 
     def test_transition_rejects_invalid_source_state(self):

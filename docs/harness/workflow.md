@@ -184,7 +184,9 @@ UI Feature 还执行 `screenshot-test`：机器检查 PNG 与 hierarchy 的尺�
 Harness Runner 将 Scenario 证据索引汇入 Verification Run Report。
 Verify 在命令执行前将声明 Scope 内的当前内容与 `implementationCommit` 对账，并把 Commit
 Tree 与检查 Scope 写入 schema v2 Run Sidecar；所有 Gate 命令在该 Commit 的隔离 detached
-snapshot 中运行，只 overlay 已机械验证的目标 Manifest 控制转换。Review 返工必须先创建新的 Integration Commit，
+snapshot 中运行，只 overlay 已机械验证的目标 Manifest 控制转换。snapshot 仅桥接安全、
+唯一且绝对的 Android `sdk.dir`；不会复制 `local.properties` 的其他属性或 secrets。Secrets
+必须使用显式环境变量或 Gradle 安全配置。Review 返工必须先创建新的 Integration Commit，
 再用同一次 `CHANGES_REQUIRED -> IMPLEMENTED` 原子转换绑定它并清空旧下游证据。
 
 ### Review And Completion

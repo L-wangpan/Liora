@@ -206,6 +206,14 @@ class GitObjectEntry:
     path: str
 
 
+@dataclass(frozen=True)
+class BundleAnchor:
+    parent_descriptor: int
+    bundle_descriptor: int
+    bundle_name: str
+    identity: tuple[int, int]
+
+
 def enforcement_mode(manifest: dict[str, Any]) -> EnforcementMode:
     control = manifest.get("control")
     if (
@@ -1306,6 +1314,107 @@ def _failed_verify_result(
     return VerifyResult("FAILED", report, metadata, commands)
 
 
+def _validated_android_sdk_locator(coordinator_root: Path) -> str | None:
+    local_properties = coordinator_root / "local.properties"
+    try:
+        initial = local_properties.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(initial.st_mode):
+        raise ControlError(
+            "local.properties must be a regular non-symbolic-link file"
+        )
+    try:
+        descriptor = os.open(
+            local_properties,
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+        )
+    except OSError as error:
+        raise ControlError(
+            "local.properties must be a regular non-symbolic-link file"
+        ) from error
+    try:
+        opened = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or (opened.st_dev, opened.st_ino) != (initial.st_dev, initial.st_ino)
+        ):
+            raise ControlError("local.properties changed while being validated")
+        with os.fdopen(descriptor, "rb") as stream:
+            descriptor = -1
+            payload = stream.read(1024 * 1024 + 1)
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+    if len(payload) > 1024 * 1024:
+        raise ControlError("local.properties is too large to validate safely")
+    if b"\0" in payload:
+        raise ControlError("local.properties contains an unsafe NUL byte")
+    try:
+        content = payload.decode("utf-8")
+    except UnicodeError as error:
+        raise ControlError("local.properties must be valid UTF-8") from error
+
+    values: list[str] = []
+    for line in content.splitlines():
+        stripped = line.lstrip()
+        if not stripped or stripped.startswith(("#", "!")):
+            continue
+        if re.match(r"^sdk\.dir(?:\s|=|:|$)", stripped) is None:
+            continue
+        match = re.fullmatch(r"sdk\.dir\s*=\s*(.*?)\s*", stripped)
+        if match is None or not match.group(1):
+            raise ControlError(
+                "local.properties sdk.dir must use sdk.dir=<absolute-path>"
+            )
+        values.append(match.group(1))
+    if len(values) != 1:
+        raise ControlError(
+            "local.properties must contain exactly one sdk.dir entry"
+        )
+    value = values[0]
+    candidate = Path(value)
+    if not candidate.is_absolute() or ".." in candidate.parts:
+        raise ControlError("local.properties sdk.dir must be an absolute safe path")
+    try:
+        resolved = candidate.resolve(strict=True)
+    except (OSError, RuntimeError) as error:
+        raise ControlError("local.properties sdk.dir does not exist") from error
+    if not resolved.is_dir():
+        raise ControlError("local.properties sdk.dir must name an existing directory")
+    return str(resolved)
+
+
+def _write_snapshot_sdk_locator(snapshot_root: Path, sdk_locator: str | None) -> None:
+    destination = snapshot_root / "local.properties"
+    if destination.exists() or destination.is_symlink():
+        if destination.is_symlink() or not destination.is_file():
+            raise ControlError(
+                "snapshot local.properties must be a regular non-symbolic-link file"
+            )
+        destination.unlink()
+    if sdk_locator is None:
+        return
+    descriptor = os.open(
+        destination,
+        os.O_CREAT
+        | os.O_EXCL
+        | os.O_WRONLY
+        | getattr(os, "O_NOFOLLOW", 0),
+        0o600,
+    )
+    try:
+        payload = f"sdk.dir={sdk_locator}\n".encode("utf-8")
+        with os.fdopen(descriptor, "wb") as stream:
+            descriptor = -1
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
 @contextmanager
 def _verify_execution_snapshot(
     coordinator_root: Path,
@@ -1313,6 +1422,7 @@ def _verify_execution_snapshot(
     implementation_commit: str,
     manifest: dict[str, Any],
 ):
+    sdk_locator = _validated_android_sdk_locator(coordinator_root)
     with tempfile.TemporaryDirectory(prefix="harness-verify-snapshot-") as directory:
         snapshot_root = Path(directory) / "repository"
         clone = subprocess.run(
@@ -1351,6 +1461,7 @@ def _verify_execution_snapshot(
             json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
+        _write_snapshot_sdk_locator(snapshot_root, sdk_locator)
         yield snapshot_root
 
 
@@ -3055,12 +3166,65 @@ def _read_manifest_at(
     return manifest, payload, (metadata.st_dev, metadata.st_ino)
 
 
+def _open_bundle_anchor(path: Path, root: Path) -> BundleAnchor:
+    parent_descriptor = _open_directory_nofollow(path.parent.parent, root)
+    try:
+        bundle_descriptor = os.open(
+            path.parent.name,
+            os.O_RDONLY
+            | getattr(os, "O_DIRECTORY", 0)
+            | getattr(os, "O_NOFOLLOW", 0),
+            dir_fd=parent_descriptor,
+        )
+    except OSError as error:
+        os.close(parent_descriptor)
+        raise ControlError(
+            "canonical Feature Bundle is missing, invalid, or a symbolic link"
+        ) from error
+    try:
+        metadata = os.fstat(bundle_descriptor)
+        anchor = BundleAnchor(
+            parent_descriptor,
+            bundle_descriptor,
+            path.parent.name,
+            (metadata.st_dev, metadata.st_ino),
+        )
+        _validate_canonical_bundle_entry(anchor)
+    except BaseException:
+        os.close(bundle_descriptor)
+        os.close(parent_descriptor)
+        raise
+    return anchor
+
+
+def _validate_canonical_bundle_entry(anchor: BundleAnchor) -> None:
+    try:
+        current = os.stat(
+            anchor.bundle_name,
+            dir_fd=anchor.parent_descriptor,
+            follow_symlinks=False,
+        )
+        held = os.fstat(anchor.bundle_descriptor)
+    except OSError as error:
+        raise ControlError("canonical Feature Bundle directory entry changed") from error
+    current_identity = (current.st_dev, current.st_ino)
+    held_identity = (held.st_dev, held.st_ino)
+    if (
+        not stat.S_ISDIR(current.st_mode)
+        or not stat.S_ISDIR(held.st_mode)
+        or current_identity != anchor.identity
+        or held_identity != anchor.identity
+    ):
+        raise ControlError("canonical Feature Bundle directory entry changed")
+
+
 def _atomic_write_manifest_at(
-    bundle_descriptor: int,
+    anchor: BundleAnchor,
     manifest: dict[str, Any],
     expected_payload: bytes,
     expected_identity: tuple[int, int],
 ) -> None:
+    bundle_descriptor = anchor.bundle_descriptor
     payload = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode(
         "utf-8"
     )
@@ -3098,6 +3262,7 @@ def _atomic_write_manifest_at(
             raise ControlError(
                 "Feature Manifest changed concurrently before atomic replace"
             )
+        _validate_canonical_bundle_entry(anchor)
         os.replace(
             temporary_name,
             "manifest.json",
@@ -3106,6 +3271,7 @@ def _atomic_write_manifest_at(
         )
         temporary_name = ""
         os.fsync(bundle_descriptor)
+        _validate_canonical_bundle_entry(anchor)
     finally:
         if descriptor >= 0:
             os.close(descriptor)
@@ -3118,30 +3284,34 @@ def _atomic_write_manifest_at(
 
 def _atomic_write_manifest(path: Path, manifest: dict[str, Any]) -> None:
     root = _repository_root_from_manifest(path)
-    bundle_descriptor = _open_directory_nofollow(path.parent, root)
+    anchor = _open_bundle_anchor(path, root)
     try:
-        _, expected_payload, expected_identity = _read_manifest_at(bundle_descriptor)
+        _, expected_payload, expected_identity = _read_manifest_at(
+            anchor.bundle_descriptor
+        )
         _atomic_write_manifest_at(
-            bundle_descriptor, manifest, expected_payload, expected_identity
+            anchor, manifest, expected_payload, expected_identity
         )
     finally:
-        os.close(bundle_descriptor)
+        os.close(anchor.bundle_descriptor)
+        os.close(anchor.parent_descriptor)
 
 
 @contextmanager
 def _manifest_transition_lock(path: Path):
     root = _repository_root_from_manifest(path)
-    bundle_descriptor = _open_directory_nofollow(path.parent, root)
+    anchor = _open_bundle_anchor(path, root)
     flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
     try:
         descriptor = os.open(
             ".harness-transition.lock",
             flags,
             0o600,
-            dir_fd=bundle_descriptor,
+            dir_fd=anchor.bundle_descriptor,
         )
     except OSError as error:
-        os.close(bundle_descriptor)
+        os.close(anchor.bundle_descriptor)
+        os.close(anchor.parent_descriptor)
         raise ControlError("transition lock is invalid or a symbolic link") from error
     try:
         lock_metadata = os.fstat(descriptor)
@@ -3152,7 +3322,7 @@ def _manifest_transition_lock(path: Path):
         fcntl.flock(descriptor, fcntl.LOCK_EX)
         current_lock = os.stat(
             ".harness-transition.lock",
-            dir_fd=bundle_descriptor,
+            dir_fd=anchor.bundle_descriptor,
             follow_symlinks=False,
         )
         if (
@@ -3160,19 +3330,21 @@ def _manifest_transition_lock(path: Path):
             or current_lock.st_ino != lock_metadata.st_ino
         ):
             raise ControlError("transition lock changed during acquisition")
-        yield root, bundle_descriptor
+        _validate_canonical_bundle_entry(anchor)
+        yield root, anchor
     finally:
         try:
             fcntl.flock(descriptor, fcntl.LOCK_UN)
         finally:
             os.close(descriptor)
-            os.close(bundle_descriptor)
+            os.close(anchor.bundle_descriptor)
+            os.close(anchor.parent_descriptor)
 
 
 def _transition_manifest_locked(
     path: Path,
     root: Path,
-    bundle_descriptor: int,
+    anchor: BundleAnchor,
     target: str,
     expected_status: str,
     expected_revision: int,
@@ -3181,7 +3353,9 @@ def _transition_manifest_locked(
     dry_run: bool,
     implementation_commit: str | None,
 ) -> dict[str, Any]:
-    before, before_payload, before_identity = _read_manifest_at(bundle_descriptor)
+    before, before_payload, before_identity = _read_manifest_at(
+        anchor.bundle_descriptor
+    )
     validate_manifest_shape(before, path)
     if before["status"] != expected_status:
         raise ControlError(
@@ -3265,8 +3439,9 @@ def _transition_manifest_locked(
     )
     if not dry_run:
         _atomic_write_manifest_at(
-            bundle_descriptor, candidate, before_payload, before_identity
+            anchor, candidate, before_payload, before_identity
         )
+    _validate_canonical_bundle_entry(anchor)
     return candidate
 
 
@@ -3281,11 +3456,11 @@ def transition_manifest(
     implementation_commit: str | None = None,
 ) -> dict[str, Any]:
     path = path.absolute()
-    with _manifest_transition_lock(path) as (root, bundle_descriptor):
+    with _manifest_transition_lock(path) as (root, anchor):
         return _transition_manifest_locked(
             path,
             root,
-            bundle_descriptor,
+            anchor,
             target,
             expected_status,
             expected_revision,

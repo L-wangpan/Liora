@@ -40,6 +40,9 @@ scripts/harness.sh complete <feature> --expected-status <status> --expected-revi
 相同期望源状态/Revision 的竞争者只能一个成功。`CHANGES_REQUIRED -> IMPLEMENTED` 必须
 通过 `--implementation-commit` 在同一次转换中绑定一个不同、存在、从 Base 可达、等于当前
 HEAD 且满足 Scope 的 Commit，同时清空旧 Verify/Review。
+锁持有期间，canonical `docs/harness/features/<feature>` 目录项必须持续指向最初打开的 Bundle
+inode；替换前和写入后都要通过 parent dirfd 复验。rename、replacement、deletion 或 symlink
+substitution 一律失败，写后发现漂移也不得报告成功。
 
 ## Mechanical Guarantees And Attestations
 
@@ -205,6 +208,9 @@ scripts/harness.sh verify <feature>
    控制转换、精确持久锁和目标 Bundle 新增 regular、无 symlink Evidence。所有 Gate 命令在
    该 Commit 的隔离 detached snapshot 中运行。新 Verify Sidecar 使用 schema v2 记录 Source
    Commit、Git Tree 与已检查 Scope。
+   snapshot 只可从 regular、无 symlink 的 Coordinator `local.properties` 读取唯一、绝对且
+   存在的 `sdk.dir`，并写入仅含该 locator 的临时配置；不得复制 API Key 或其他本机属性。
+   没有该文件时，显式 `ANDROID_HOME` / `ANDROID_SDK_ROOT` 环境保持继承。
 7. Verify 的每个命令条目必须精确包含 `argv`、`startedAt`、`finishedAt`、`exitCode`、
    `stdout`、`stderr`；顶层 `PASSED` 时所有 `exitCode` 必须为零。
    `finishedAt` 不得早于 `startedAt`。

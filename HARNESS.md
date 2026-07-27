@@ -60,6 +60,8 @@ scripts/harness.sh ci-validate <base-commit> <head-commit>
 会证明声明 Scope 内的当前实现内容与 `implementationCommit` 一致；目标 Manifest 的合法
 控制转换、精确的 Bundle 锁和目标 Bundle 新增 regular Evidence 不作为实现漂移。随后所有
 Gate 命令都在由该 Commit 创建的隔离 detached snapshot 中运行，不执行 Coordinator 工作树。
+snapshot 只会从安全的本机 `local.properties` 桥接一个绝对 `sdk.dir`，生成只含该字段的临时
+配置；API Key 和其他本机属性不会复制。Secrets 必须通过显式环境变量或 Gradle 安全配置提供。
 
 所有命令都先定位 `scripts/harness.sh` 所属仓库，因此可从任意工作目录调用。strict Feature
 只能由 `transition` / `complete` 推进；`doctor` 只输出诊断，不修改 Manifest。
