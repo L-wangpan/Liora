@@ -1,0 +1,77 @@
+# Harness Control Plane Closure v1 Revision 3 Integrity RED Run Report
+
+## Identity
+
+- Feature ID：`harness-control-plane-closure-v1`
+- Run ID：`20260727T-control-integrity-red-r3`
+- Feature Revision：3
+- Source Commit：`51871c963c86aab628fec06a448c60a5bbbd19ca`
+- Workflow Profile：`FULL`
+- Planning Artifact：`docs/harness/features/harness-control-plane-closure-v1/plan.md`
+
+## Gate
+
+- Gate：RED
+- Status：PASSED
+- Meaning：最终完整性审查发现的控制面缺口均被独立、可复现的回归测试准确触发。
+
+## Command
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.tests.test_harness_control
+```
+
+## Evidence
+
+- 退出码：1（RED Gate 的预期结果）。
+- 共运行 199 个测试：171 PASS，28 个预期 RED，无既有测试回归或夹具 ERROR。
+- Required Test Classes：无。
+- 独立测试审查：APPROVED，0 Critical、0 Important、0 blocking Minor。
+- 审查覆盖：全部负例走生产校验路径，且合法兼容路径由正向样例保护。
+
+预期 RED 分组：
+
+- Fresh JUnit XML skipped/count：4。
+- RED Evidence Git identity 与原子挂载：4。
+- schema v1/v2 compatibility 与 production entry points：5。
+- 新 Manifest canonical INTENT / completed strict import：8。
+- revision-bound Bundle artifact ownership：2。
+- Task diff provenance / exact path coverage：3。
+- 初次 `RED_CONFIRMED -> IMPLEMENTED` 原子绑定：2。
+
+失败用例：
+
+```text
+CiTransitionTest.test_ci_completed_strict_import_requires_done_state
+CiTransitionTest.test_ci_completed_strict_import_requires_feature_base_equal_ci_base
+CiTransitionTest.test_ci_completed_strict_import_requires_implementation_ancestor_of_head
+CiTransitionTest.test_ci_completed_strict_import_validates_diff_scope
+CiTransitionTest.test_ci_rejects_new_intent_manifest_with_implementation_commit
+CiTransitionTest.test_ci_rejects_new_intent_manifest_with_prebound_red_evidence
+CiTransitionTest.test_ci_rejects_new_intent_manifest_with_revision_two
+CiTransitionTest.test_ci_rejects_new_manifest_that_starts_mid_lifecycle
+CiTransitionTest.test_ci_rejects_plan_only_bundle_change
+CiTransitionTest.test_ci_rejects_screenshot_plan_only_bundle_change
+ControlManifestTest.test_active_schema_one_uses_legacy_compatibility_not_strict_control
+ControlManifestTest.test_active_schema_two_uses_legacy_compatibility_not_strict_control
+EvidenceAndTransitionTest.test_initial_implementation_binding_accepts_valid_task_provenance
+EvidenceAndTransitionTest.test_red_confirmed_transition_atomically_binds_implementation_commit
+EvidenceAndTransitionTest.test_transition_rejects_invalid_red_source_without_manifest_mutation
+FreshTestEvidenceTest.test_malformed_skipped_count_fails_closed
+FreshTestEvidenceTest.test_namespaced_nested_skipped_required_class_is_rejected
+FreshTestEvidenceTest.test_required_class_with_only_skipped_testcase_is_rejected
+FreshTestEvidenceTest.test_skipped_testcase_child_is_rejected_without_suite_count
+GitScopeTest.test_nonempty_task_diff_scope_cannot_cover_unclaimed_integration_path
+GitScopeTest.test_real_empty_task_diff_cannot_cover_later_integration_path
+GitScopeTest.test_unbound_empty_write_task_cannot_cover_integration_diff
+LegacyValidationEntryPointTest.test_doctor_entry_point_does_not_report_active_schema_one_as_error
+LegacyValidationEntryPointTest.test_validate_feature_entry_point_accepts_active_schema_one
+RedEvidenceGitIdentityTest.test_bound_red_must_be_ancestor_of_implementation
+RedEvidenceGitIdentityTest.test_red_source_commit_must_be_reachable_from_feature_base
+RedEvidenceGitIdentityTest.test_red_source_commit_must_exist
+VerifyCommandTest.test_shell_verify_routes_active_schema_two_through_legacy_path
+```
+
+## Screenshot Evidence
+
+UI Change 为 `false`，N/A。

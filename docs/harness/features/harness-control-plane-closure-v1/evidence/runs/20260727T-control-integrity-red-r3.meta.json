@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "kind": "run",
+  "featureId": "harness-control-plane-closure-v1",
+  "revision": 3,
+  "gate": "RED",
+  "runId": "20260727T-control-integrity-red-r3",
+  "status": "PASSED",
+  "sourceCommit": "51871c963c86aab628fec06a448c60a5bbbd19ca",
+  "reportPath": "docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-integrity-red-r3.md",
+  "commands": [
+    "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.tests.test_harness_control"
+  ],
+  "requiredTestClasses": []
+}
