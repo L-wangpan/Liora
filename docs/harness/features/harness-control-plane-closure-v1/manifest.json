@@ -4,13 +4,13 @@
   "displayName": "Harness Control Plane Closure v1",
   "revision": 3,
   "workflowProfile": "FULL",
-  "status": "IMPLEMENTED",
-  "previousStatus": "RED_CONFIRMED",
-  "currentRole": "harness-runner",
-  "currentRoleDisplayName": "Harness Runner Agent",
+  "status": "VERIFIED",
+  "previousStatus": "IMPLEMENTED",
+  "currentRole": "review",
+  "currentRoleDisplayName": "Review Agent",
   "artifacts": {
     "plan": "docs/harness/features/harness-control-plane-closure-v1/plan.md",
-    "latestRun": "docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-integrity-red-r3.md",
+    "latestRun": "docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-verify-r4.md",
     "latestReview": null
   },
   "provenance": {
@@ -59,7 +59,7 @@
     ],
     "evidence": {
       "red": "docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-integrity-red-r3.meta.json",
-      "verify": null,
+      "verify": "docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-verify-r4.meta.json",
       "review": null
     }
   },
