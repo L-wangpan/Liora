@@ -2,20 +2,20 @@
   "schemaVersion": 3,
   "featureId": "harness-control-plane-closure-v1",
   "displayName": "Harness Control Plane Closure v1",
-  "revision": 2,
+  "revision": 3,
   "workflowProfile": "FULL",
-  "status": "CHANGES_REQUIRED",
-  "previousStatus": "VERIFIED",
+  "status": "TEST_READY",
+  "previousStatus": "CHANGES_REQUIRED",
   "currentRole": "harness-maintainer",
   "currentRoleDisplayName": "Harness Maintainer Agent",
   "artifacts": {
     "plan": "docs/harness/features/harness-control-plane-closure-v1/plan.md",
-    "latestRun": "docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-verify.md",
-    "latestReview": "docs/harness/features/harness-control-plane-closure-v1/evidence/reviews/20260727T-control-review.md"
+    "latestRun": null,
+    "latestReview": null
   },
   "provenance": {
     "baseCommit": "6999153aec63bc3dcf641621451fe892142151cd",
-    "implementationCommit": "d73775dc64d72f1bb9c465a82eb5bdad72d04077"
+    "implementationCommit": null
   },
   "verification": {
     "uiChange": false,
@@ -58,9 +58,9 @@
       "root"
     ],
     "evidence": {
-      "red": "docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-scope-red.meta.json",
-      "verify": "docs/harness/features/harness-control-plane-closure-v1/evidence/runs/20260727T-control-verify.meta.json",
-      "review": "docs/harness/features/harness-control-plane-closure-v1/evidence/reviews/20260727T-control-review.meta.json"
+      "red": null,
+      "verify": null,
+      "review": null
     }
   },
   "execution": null,
