@@ -686,7 +686,7 @@ class RepositoryMigrationTest(unittest.TestCase):
 
         harness_control.validate_feature_diff(manifest, self.repo_root)
 
-    def test_real_four_pre_control_active_migrations_reach_owner_gate(self):
+    def test_real_pre_control_active_migrations_match_owner_lifecycle(self):
         base = "6999153aec63bc3dcf641621451fe892142151cd"
         head = subprocess.run(
             ["git", "-C", str(self.repo_root), "rev-parse", "HEAD"],
@@ -694,12 +694,34 @@ class RepositoryMigrationTest(unittest.TestCase):
             text=True,
             capture_output=True,
         ).stdout.strip()
+        owner_id = "harness-control-plane-closure-v1"
+        owner_path = f"docs/harness/features/{owner_id}/manifest.json"
+        owner = json.loads(
+            (self.repo_root / owner_path).read_text(encoding="utf-8")
+        )
 
-        with self.assertRaisesRegex(
-            harness_control.ControlError,
-            "governance changes require a completed strict FULL Feature",
-        ):
-            harness_control.validate_ci_range(self.repo_root, base, head)
+        if owner["status"] != "DONE":
+            with self.assertRaises(harness_control.ControlError) as raised:
+                harness_control.validate_ci_range(self.repo_root, base, head)
+            self.assertEqual(
+                "Harness governance changes require a completed strict FULL "
+                "Feature with current RED, Verify and Review bindings",
+                str(raised.exception),
+            )
+            return
+
+        result = harness_control.validate_ci_range(self.repo_root, base, head)
+        expected_manifests = {
+            "docs/harness/features/codelocator-debug-v1/manifest.json",
+            "docs/harness/features/family-hub-ui-v1/manifest.json",
+            "docs/harness/features/family-task-v1/manifest.json",
+            "docs/harness/features/nanobanana-image-v1/manifest.json",
+            owner_path,
+        }
+        self.assertTrue(
+            expected_manifests.issubset(set(result["changedManifests"]))
+        )
+        self.assertEqual([owner_id], result["governanceOwners"])
 
 
 class FreshTestEvidenceTest(unittest.TestCase):
