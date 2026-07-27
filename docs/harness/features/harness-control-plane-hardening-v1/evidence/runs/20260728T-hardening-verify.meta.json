@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 2,
+  "kind": "run",
+  "featureId": "harness-control-plane-hardening-v1",
+  "revision": 1,
+  "gate": "VERIFY",
+  "runId": "20260728T-hardening-verify",
+  "status": "PASSED",
+  "sourceCommit": "5aa7fb1290049f3ae5d1b0bc9053a33c14aef91b",
+  "reportPath": "docs/harness/features/harness-control-plane-hardening-v1/evidence/runs/20260728T-hardening-verify.md",
+  "commands": [
+    {
+      "argv": [
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+        "scripts/harness_control.py",
+        "validate-feature",
+        "docs/harness/features/harness-control-plane-hardening-v1/manifest.json",
+        "--phase",
+        "verify"
+      ],
+      "exitCode": 0,
+      "stdout": "[\n  {\n    \"kind\": \"run\",\n    \"path\": \"docs/harness/features/harness-control-plane-hardening-v1/evidence/runs/20260728T-hardening-red.meta.json\",\n    \"report\": \"docs/harness/features/harness-control-plane-hardening-v1/evidence/runs/20260728T-hardening-red.md\"\n  }\n]",
+      "stderr": "",
+      "startedAt": "2026-07-27T17:06:20.220228Z",
+      "finishedAt": "2026-07-27T17:06:20.424458Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "protocol"
+      ],
+      "exitCode": 0,
+      "stdout": "{\"manifestsValidated\": 16, \"uiFeaturesValidated\": 3}\nHarness protocol checks passed.",
+      "stderr": "",
+      "startedAt": "2026-07-27T17:06:20.424594Z",
+      "finishedAt": "2026-07-27T17:06:21.102236Z"
+    },
+    {
+      "argv": [
+        "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
+        "scripts/screenshot_validator.py",
+        "validate-manifest",
+        "docs/harness/features/harness-control-plane-hardening-v1/manifest.json"
+      ],
+      "exitCode": 0,
+      "stdout": "{\"featureId\": \"harness-control-plane-hardening-v1\", \"uiChange\": false}",
+      "stderr": "",
+      "startedAt": "2026-07-27T17:06:21.102371Z",
+      "finishedAt": "2026-07-27T17:06:21.132994Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "protocol"
+      ],
+      "exitCode": 0,
+      "stdout": "{\"manifestsValidated\": 16, \"uiFeaturesValidated\": 3}\nHarness protocol checks passed.",
+      "stderr": "",
+      "startedAt": "2026-07-27T17:06:21.174344Z",
+      "finishedAt": "2026-07-27T17:06:21.522263Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "scheduler-test"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ".......................................\n----------------------------------------------------------------------\nRan 39 tests in 0.180s\n\nOK",
+      "startedAt": "2026-07-27T17:06:21.522427Z",
+      "finishedAt": "2026-07-27T17:06:21.802266Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "screenshot-validator-test"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "........................\n----------------------------------------------------------------------\nRan 24 tests in 2.840s\n\nOK",
+      "startedAt": "2026-07-27T17:06:21.802403Z",
+      "finishedAt": "2026-07-27T17:06:24.724028Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "control-test"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"features\": [\n    {\n      \"featureId\": \"impl-v1\",\n      \"status\": \"FAILED\"\n    }\n  ]\n}\n{\n  \"features\": [\n    {\n      \"featureId\": \"impl-v1\",\n      \"status\": \"PASSED\"\n    }\n  ]\n}",
+      "stderr": "............................................................................................................................................................................................................................................\n----------------------------------------------------------------------\nRan 236 tests in 64.248s\n\nOK",
+      "startedAt": "2026-07-27T17:06:24.724216Z",
+      "finishedAt": "2026-07-27T17:07:29.165661Z"
+    }
+  ],
+  "requiredTestClasses": [],
+  "executionTree": {
+    "sourceCommit": "5aa7fb1290049f3ae5d1b0bc9053a33c14aef91b",
+    "sourceTree": "10057e824809f1e70188479ee084b3dc5a9fcc43",
+    "checkedScopes": [
+      ".github/workflows/harness.yml",
+      "scripts/harness.sh",
+      "scripts/harness_control.py",
+      "scripts/tests/**",
+      "docs/harness/workflow.md",
+      "docs/harness/contracts.md",
+      "docs/harness/artifacts.md",
+      "docs/harness/features/harness-control-plane-hardening-v1/**"
+    ]
+  }
+}
