@@ -14,7 +14,7 @@ import time
 import unittest
 from unittest import mock
 
-from scripts import harness_control
+from scripts import harness_control, harness_scheduler
 
 
 class ShellCommandTest(unittest.TestCase):
@@ -429,6 +429,74 @@ class GitScopeTest(unittest.TestCase):
         ):
             harness_control.validate_task_diffs(value, self.repo.path)
 
+    def test_unbound_empty_write_task_cannot_cover_integration_diff(self):
+        base = self.repo.commit({"app/allowed.kt": "one"}, "base")
+        implementation = self.repo.commit(
+            {"app/allowed.kt": "two"}, "integration"
+        )
+        value = self.task_manifest(
+            feature_base=base,
+            implementation=implementation,
+            task_base=base,
+            task_commit=implementation,
+            claimed_paths=[],
+        )
+        output = value["execution"]["tasks"][0]["output"]
+        output.pop("baseCommit")
+        output.pop("commit")
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "provenance|validated task|not covered",
+        ):
+            harness_control.validate_task_diffs(value, self.repo.path)
+
+    def test_real_empty_task_diff_cannot_cover_later_integration_path(self):
+        base = self.repo.commit({"app/allowed.kt": "one"}, "base")
+        implementation = self.repo.commit(
+            {"app/allowed.kt": "two"}, "integration"
+        )
+        value = self.task_manifest(
+            feature_base=base,
+            implementation=implementation,
+            task_base=base,
+            task_commit=base,
+            claimed_paths=[],
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "validated task|not covered",
+        ):
+            harness_control.validate_task_diffs(value, self.repo.path)
+
+    def test_union_of_validated_task_diffs_covers_integration_paths(self):
+        base = self.repo.commit({"app/base.kt": "one"}, "base")
+        first = self.repo.commit({"app/first.kt": "one"}, "first task")
+        implementation = self.repo.commit(
+            {"app/second.kt": "one"}, "second task"
+        )
+        value = self.task_manifest(
+            feature_base=base,
+            implementation=implementation,
+            task_base=base,
+            task_commit=first,
+            actual_scope="app/first.kt",
+            claimed_paths=["app/first.kt"],
+        )
+        second = deepcopy(value["execution"]["tasks"][0])
+        second["id"] = "second-task"
+        second["writeScopes"] = ["app/second.kt"]
+        second["output"] = {
+            **second["output"],
+            "changedPaths": ["app/second.kt"],
+            "baseCommit": first,
+            "commit": implementation,
+        }
+        value["execution"]["tasks"].append(second)
+
+        harness_control.validate_task_diffs(value, self.repo.path)
+
 
 class ControlManifestTest(unittest.TestCase):
     def test_active_feature_without_control_is_rejected(self):
@@ -444,6 +512,22 @@ class ControlManifestTest(unittest.TestCase):
         value["status"] = "DONE"
         value.pop("control")
         self.assertEqual("LEGACY_FROZEN", harness_control.enforcement_mode(value))
+
+    def test_active_schema_two_uses_legacy_compatibility_not_strict_control(self):
+        value = strict_manifest()
+        value["schemaVersion"] = 2
+        value.pop("control")
+
+        normalized = harness_scheduler.validate_manifest(value)
+        try:
+            mode = harness_control.enforcement_mode(value)
+        except harness_control.ControlError as error:
+            self.fail(f"active schema-v2 compatibility was rejected: {error}")
+
+        self.assertEqual(2, normalized["schemaVersion"])
+        self.assertIsNot(mode, harness_control.EnforcementMode.STRICT)
+        self.assertIsNot(mode, harness_control.EnforcementMode.LEGACY_FROZEN)
+        harness_control.validate_manifest_shape(value)
 
     def test_contract_version_must_be_integer_one(self):
         for contract_version in (True, 1.0, 2, "1"):
@@ -759,6 +843,11 @@ class FreshTestEvidenceTest(unittest.TestCase):
         )
         return path
 
+    def write_xml(self, content: str, filename: str = "TEST-custom.xml") -> Path:
+        path = self.results / filename
+        path.write_text(content, encoding="utf-8")
+        return path
+
     def test_new_passing_nonzero_suite_satisfies_exact_required_class(self):
         before = harness_control.snapshot_test_results(self.root)
         report = self.write_suite()
@@ -817,6 +906,82 @@ class FreshTestEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(
             harness_control.ControlError,
             "required test class has no fresh execution evidence",
+        ):
+            harness_control.validate_fresh_test_results(
+                self.root, {}, ["sample.RequiredTest"]
+            )
+
+    def test_required_class_with_only_skipped_testcase_is_rejected(self):
+        self.write_xml(
+            '<testsuite tests="1" failures="0" errors="0" skipped="1">'
+            '<testcase classname="sample.RequiredTest" name="skipped">'
+            '<skipped/></testcase></testsuite>'
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "required test class has no fresh execution evidence",
+        ):
+            harness_control.validate_fresh_test_results(
+                self.root, {}, ["sample.RequiredTest"]
+            )
+
+    def test_skipped_testcase_child_is_rejected_without_suite_count(self):
+        self.write_xml(
+            '<testsuite tests="1" failures="0" errors="0">'
+            '<testcase classname="sample.RequiredTest" name="skipped">'
+            '<skipped/></testcase></testsuite>'
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "required test class has no fresh execution evidence",
+        ):
+            harness_control.validate_fresh_test_results(
+                self.root, {}, ["sample.RequiredTest"]
+            )
+
+    def test_unrelated_skipped_test_does_not_hide_required_passing_test(self):
+        report = self.write_xml(
+            '<testsuite tests="2" failures="0" errors="0" skipped="1">'
+            '<testcase classname="sample.OptionalTest" name="skipped">'
+            '<skipped/></testcase>'
+            '<testcase classname="sample.RequiredTest" name="runs"/>'
+            '</testsuite>'
+        )
+
+        self.assertEqual(
+            [report.relative_to(self.root).as_posix()],
+            harness_control.validate_fresh_test_results(
+                self.root, {}, ["sample.RequiredTest"]
+            ),
+        )
+
+    def test_namespaced_nested_skipped_required_class_is_rejected(self):
+        self.write_xml(
+            '<testsuites xmlns="urn:junit">'
+            '<testsuite tests="1" failures="0" errors="0" skipped="1">'
+            '<testcase classname="sample.RequiredTest" name="skipped">'
+            '<skipped/></testcase></testsuite></testsuites>'
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "required test class has no fresh execution evidence",
+        ):
+            harness_control.validate_fresh_test_results(
+                self.root, {}, ["sample.RequiredTest"]
+            )
+
+    def test_malformed_skipped_count_fails_closed(self):
+        self.write_xml(
+            '<testsuite tests="1" failures="0" errors="0" skipped="many">'
+            '<testcase classname="sample.RequiredTest" name="runs"/>'
+            '</testsuite>'
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "invalid numeric skipped count"
         ):
             harness_control.validate_fresh_test_results(
                 self.root, {}, ["sample.RequiredTest"]
@@ -1477,6 +1642,107 @@ class VerifyCommandTest(unittest.TestCase):
                 (shell_root / "control-args.json").read_text(encoding="utf-8")
             ),
         )
+
+    def test_shell_verify_routes_active_schema_two_through_legacy_path(self):
+        shell_root = self.root / "legacy-verify-shell-fixture"
+        shell_root.mkdir()
+        harness = self.harness_fixture(shell_root)
+        control = shell_root / "scripts" / "harness_control.py"
+        control.write_text(
+            "from pathlib import Path\n"
+            "Path('strict-control-called').write_text('called')\n"
+            "raise SystemExit(86)\n",
+            encoding="utf-8",
+        )
+        scheduler = shell_root / "scripts" / "harness_scheduler.py"
+        scheduler.write_text(
+            "from pathlib import Path\n"
+            "class HarnessError(ValueError):\n    pass\n"
+            "def find_manifest_path(directory, feature_id):\n"
+            "    path = directory / f'{feature_id}.json'\n"
+            "    if not path.is_file():\n        raise HarnessError('missing')\n"
+            "    return path\n"
+            "def required_artifacts_for_manifest(manifest):\n"
+            "    return ('changeSpec',)\n"
+            "def validate_plan_document(path, root):\n    return None\n",
+            encoding="utf-8",
+        )
+        screenshot = shell_root / "scripts" / "screenshot_validator.py"
+        screenshot.write_text(
+            "from pathlib import Path\n"
+            "Path('legacy-screenshot-called').write_text('called')\n",
+            encoding="utf-8",
+        )
+        change_spec = shell_root / "docs" / "harness" / "changes" / "legacy.md"
+        change_spec.parent.mkdir(parents=True)
+        change_spec.write_text("# Legacy Change\n", encoding="utf-8")
+        repository = TemporaryGitRepository(shell_root)
+        implementation = repository.commit(
+            {
+                str(harness.relative_to(shell_root)): harness.read_text(
+                    encoding="utf-8"
+                ),
+                str(control.relative_to(shell_root)): control.read_text(
+                    encoding="utf-8"
+                ),
+                str(scheduler.relative_to(shell_root)): scheduler.read_text(
+                    encoding="utf-8"
+                ),
+                str(screenshot.relative_to(shell_root)): screenshot.read_text(
+                    encoding="utf-8"
+                ),
+                str(change_spec.relative_to(shell_root)): change_spec.read_text(
+                    encoding="utf-8"
+                ),
+            },
+            "legacy verify fixture",
+        )
+        feature_id = "legacy-active-v2"
+        manifest_path = (
+            shell_root / "docs" / "harness" / "features" / f"{feature_id}.json"
+        )
+        manifest_path.parent.mkdir(parents=True)
+        manifest_path.write_text(
+            json.dumps(
+                {
+                    "schemaVersion": 2,
+                    "featureId": feature_id,
+                    "displayName": "Legacy Active",
+                    "revision": 1,
+                    "workflowProfile": "LIGHTWEIGHT",
+                    "status": "IMPLEMENTED",
+                    "previousStatus": "CHANGE_READY",
+                    "currentRole": "harness-runner",
+                    "artifacts": {
+                        "changeSpec": change_spec.relative_to(shell_root).as_posix()
+                    },
+                    "provenance": {
+                        "baseCommit": implementation,
+                        "implementationCommit": implementation,
+                    },
+                    "verification": {
+                        "requiredHarnessTasks": [],
+                        "requiredTestClasses": [],
+                    },
+                    "execution": None,
+                    "blockers": [],
+                }
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+        result = subprocess.run(
+            ["bash", str(harness), "verify", feature_id],
+            cwd=shell_root,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertFalse((shell_root / "strict-control-called").exists())
+        self.assertTrue((shell_root / "legacy-screenshot-called").is_file())
+        self.assertIn("Feature verification passed", result.stdout)
 
     def test_shell_verify_forwards_deterministic_run_id_from_arbitrary_cwd(self):
         shell_root = self.root / "verify-run-id-shell-fixture"
@@ -3391,6 +3657,55 @@ class EvidenceAndTransitionTest(unittest.TestCase):
         self.assertIsNone(rework["artifacts"]["latestRun"])
         self.assertIsNone(rework["artifacts"]["latestReview"])
 
+    def test_red_confirmed_transition_atomically_binds_implementation_commit(self):
+        repository = TemporaryGitRepository(self.root)
+        self.manifest["control"]["writeScopes"] = [
+            "scripts/**",
+            f"docs/harness/features/{self.manifest['featureId']}/**",
+        ]
+        base = repository.commit({"README.md": "base\n"}, "feature base")
+        self.manifest["provenance"]["baseCommit"] = base
+        red_commit = repository.commit(
+            {"scripts/tests/red_test.py": "raise AssertionError('RED')\n"},
+            "red test",
+        )
+        red = self.run_metadata(source_commit=red_commit, run_id="red-gate")
+        self.write_run(red, slot="red")
+        self.manifest["status"] = "RED_CONFIRMED"
+        self.manifest["previousStatus"] = "TEST_READY"
+        self.manifest["currentRole"] = "harness-maintainer"
+        self.write_manifest()
+        repository.run("add", "-A")
+        repository.run("commit", "-qm", "record red gate")
+        implementation = repository.commit(
+            {"scripts/fix.py": "FIXED = True\n"}, "implementation"
+        )
+
+        try:
+            transitioned = harness_control.transition_manifest(
+                self.manifest_path,
+                "IMPLEMENTED",
+                "RED_CONFIRMED",
+                1,
+                None,
+                "harness-runner",
+                False,
+                implementation_commit=implementation,
+            )
+        except harness_control.ControlError as error:
+            self.fail(f"initial implementation binding was rejected: {error}")
+
+        self.assertEqual(
+            implementation,
+            transitioned["provenance"]["implementationCommit"],
+        )
+        self.assertEqual("IMPLEMENTED", transitioned["status"])
+        self.assertEqual("RED_CONFIRMED", transitioned["previousStatus"])
+        self.assertEqual(
+            self.manifest["control"]["evidence"]["red"],
+            transitioned["control"]["evidence"]["red"],
+        )
+
     def test_implementation_commit_option_is_rework_only_and_must_be_new(self):
         self.manifest["status"] = "INTENT"
         self.manifest["previousStatus"] = None
@@ -3456,6 +3771,166 @@ class EvidenceAndTransitionTest(unittest.TestCase):
                 self.manifest_path, "APPROVED", 1, False
             )
         self.assertEqual(original, self.manifest_path.read_bytes())
+
+
+class RedEvidenceGitIdentityTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary_directory.cleanup)
+        self.root = Path(self.temporary_directory.name)
+        self.repo = TemporaryGitRepository(self.root)
+        self.manifest = strict_manifest()
+        self.manifest["control"]["writeScopes"] = ["app/**"]
+        self.bundle = (
+            self.root
+            / "docs"
+            / "harness"
+            / "features"
+            / self.manifest["featureId"]
+        )
+        self.manifest_path = self.bundle / "manifest.json"
+
+    def write_red_state(
+        self,
+        *,
+        base_commit: str,
+        source_commit: str | None,
+        implementation_commit: str | None = None,
+    ) -> None:
+        self.bundle.mkdir(parents=True, exist_ok=True)
+        (self.bundle / "plan.md").write_text("# Plan\n", encoding="utf-8")
+        self.manifest["provenance"] = {
+            "baseCommit": base_commit,
+            "implementationCommit": implementation_commit,
+        }
+        if source_commit is None:
+            self.manifest["status"] = "BLOCKED"
+            self.manifest["previousStatus"] = "TEST_READY"
+            self.manifest["currentRole"] = "workflow-coordinator"
+            self.manifest["blockers"] = [
+                "Historical RED commit was never bound."
+            ]
+        else:
+            run_id = "red-git-identity"
+            report = (
+                f"docs/harness/features/{self.manifest['featureId']}"
+                f"/evidence/runs/{run_id}.md"
+            )
+            sidecar = report.removesuffix(".md") + ".meta.json"
+            report_path = self.root / report
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text("# RED\n", encoding="utf-8")
+            (self.root / sidecar).write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "kind": "run",
+                        "featureId": self.manifest["featureId"],
+                        "revision": self.manifest["revision"],
+                        "gate": "RED",
+                        "runId": run_id,
+                        "status": "PASSED",
+                        "sourceCommit": source_commit,
+                        "reportPath": report,
+                        "commands": ["python3 -m unittest red"],
+                        "requiredTestClasses": [],
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            self.manifest["control"]["evidence"]["red"] = sidecar
+            self.manifest["artifacts"]["latestRun"] = report
+            if implementation_commit is None:
+                self.manifest["status"] = "RED_CONFIRMED"
+                self.manifest["previousStatus"] = "TEST_READY"
+                self.manifest["currentRole"] = "implementation"
+            else:
+                self.manifest["status"] = "IMPLEMENTED"
+                self.manifest["previousStatus"] = "RED_CONFIRMED"
+                self.manifest["currentRole"] = "harness-runner"
+        self.manifest_path.write_text(
+            json.dumps(self.manifest, indent=2) + "\n", encoding="utf-8"
+        )
+
+    def validate(self) -> None:
+        harness_control.validate_feature(
+            self.manifest_path, self.root, "protocol"
+        )
+
+    def test_red_source_commit_must_exist(self):
+        base = self.repo.commit({"README.md": "base\n"}, "base")
+        self.write_red_state(
+            base_commit=base,
+            source_commit="f" * 40,
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "RED.*sourceCommit.*does not exist"
+        ):
+            self.validate()
+
+    def test_red_source_commit_must_be_reachable_from_feature_base(self):
+        root_commit = self.repo.commit({"README.md": "root\n"}, "root")
+        main_branch = self.repo.run("branch", "--show-current")
+        base = self.repo.commit({"README.md": "base\n"}, "feature base")
+        self.repo.checkout(root_commit, branch="red-sibling")
+        red_commit = self.repo.commit(
+            {"app/red_test.py": "raise AssertionError('RED')\n"}, "red sibling"
+        )
+        self.repo.run("checkout", "-q", main_branch)
+        self.write_red_state(base_commit=base, source_commit=red_commit)
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "RED.*sourceCommit.*base|baseCommit.*RED",
+        ):
+            self.validate()
+
+    def test_bound_red_must_be_ancestor_of_implementation(self):
+        base = self.repo.commit({"app/base.py": "BASE = True\n"}, "base")
+        main_branch = self.repo.run("branch", "--show-current")
+        self.repo.checkout(base, branch="red-branch")
+        red_commit = self.repo.commit(
+            {"app/red_test.py": "raise AssertionError('RED')\n"}, "red"
+        )
+        self.repo.run("checkout", "-q", main_branch)
+        implementation = self.repo.commit(
+            {"app/implementation.py": "FIXED = True\n"}, "implementation"
+        )
+        self.write_red_state(
+            base_commit=base,
+            source_commit=red_commit,
+            implementation_commit=implementation,
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "RED.*sourceCommit.*ancestor|ancestor.*implementation",
+        ):
+            self.validate()
+
+    def test_reachable_red_source_commit_is_accepted(self):
+        base = self.repo.commit({"app/base.py": "BASE = True\n"}, "base")
+        red_commit = self.repo.commit(
+            {"app/red_test.py": "raise AssertionError('RED')\n"}, "red"
+        )
+        implementation = self.repo.commit(
+            {"app/implementation.py": "FIXED = True\n"}, "implementation"
+        )
+        self.write_red_state(
+            base_commit=base,
+            source_commit=red_commit,
+            implementation_commit=implementation,
+        )
+
+        self.validate()
+
+    def test_conservative_blocked_state_without_red_binding_remains_valid(self):
+        base = self.repo.commit({"README.md": "base\n"}, "base")
+        self.write_red_state(base_commit=base, source_commit=None)
+
+        self.validate()
 
 
 class CiTransitionTest(unittest.TestCase):
@@ -3983,6 +4458,7 @@ class CiTransitionTest(unittest.TestCase):
         added["status"] = "INTENT"
         added["previousStatus"] = None
         added["currentRole"] = "product-planner"
+        added["provenance"]["baseCommit"] = base
         add_head = self.commit_manifest(added, message="add strict manifest")
         harness_control.validate_ci_range(self.repo.path, base, add_head)
 
@@ -4011,6 +4487,208 @@ class CiTransitionTest(unittest.TestCase):
             harness_control.validate_ci_range(
                 self.repo.path, modify_head, rename_head
             )
+
+    def test_ci_rejects_new_manifest_that_starts_mid_lifecycle(self):
+        base = self.repo.commit({"README.md": "base\n"}, "base")
+        added = self.manifest(feature_id="forged-new-v1")
+        added["status"] = "TEST_READY"
+        added["previousStatus"] = "SPEC_READY"
+        added["currentRole"] = "implementation"
+        added["provenance"]["baseCommit"] = "f" * 40
+        head = self.commit_manifest(added, message="forge planning history")
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "new Feature.*INTENT|provenance.baseCommit.*does not exist",
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_accepts_completed_strict_import_with_exact_bindings(self):
+        base = self.repo.commit({"app/allowed.py": "OLD = True\n"}, "base")
+        implementation = self.repo.commit(
+            {"app/allowed.py": "NEW = True\n"}, "implementation"
+        )
+        imported, evidence = self.completed_owner(
+            base=base,
+            implementation=implementation,
+            feature_id="completed-import-v1",
+            write_scopes=["app/**"],
+        )
+        head = self.commit_manifest(
+            imported,
+            changes=evidence,
+            message="completed strict import",
+        )
+
+        result = harness_control.validate_ci_range(self.repo.path, base, head)
+
+        self.assertEqual(
+            [self.manifest_path("completed-import-v1")],
+            result["changedManifests"],
+        )
+
+    def test_ci_completed_strict_import_requires_done_state(self):
+        base = self.repo.commit({"app/allowed.py": "OLD = True\n"}, "base")
+        implementation = self.repo.commit(
+            {"app/allowed.py": "NEW = True\n"}, "implementation"
+        )
+        imported, evidence = self.completed_owner(
+            base=base,
+            implementation=implementation,
+            feature_id="incomplete-import-v1",
+            write_scopes=["app/**"],
+        )
+        imported["status"] = "APPROVED"
+        imported["previousStatus"] = "VERIFIED"
+        head = self.commit_manifest(
+            imported,
+            changes=evidence,
+            message="incomplete strict import",
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "completed.*import.*DONE|new Feature.*INTENT"
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_completed_strict_import_validates_diff_scope(self):
+        base = self.repo.commit({"app/allowed.py": "OLD = True\n"}, "base")
+        implementation = self.repo.commit(
+            {"app/allowed.py": "NEW = True\n"}, "implementation"
+        )
+        imported, evidence = self.completed_owner(
+            base=base,
+            implementation=implementation,
+            feature_id="bad-scope-import-v1",
+            write_scopes=["app/other.py"],
+        )
+        head = self.commit_manifest(
+            imported,
+            changes=evidence,
+            message="out-of-scope strict import",
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "outside control.writeScopes"
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_completed_strict_import_validates_commit_ancestry(self):
+        root = self.repo.commit({"app/allowed.py": "OLD = True\n"}, "root")
+        main_branch = self.repo.run("branch", "--show-current")
+        self.repo.checkout(root, branch="detached-implementation")
+        implementation = self.repo.commit(
+            {"app/allowed.py": "NEW = True\n"}, "detached implementation"
+        )
+        self.repo.run("checkout", "-q", main_branch)
+        base = self.repo.commit({"README.md": "feature base\n"}, "feature base")
+        imported, evidence = self.completed_owner(
+            base=base,
+            implementation=implementation,
+            feature_id="detached-import-v1",
+            write_scopes=["app/**"],
+        )
+        head = self.commit_manifest(
+            imported,
+            changes={**evidence, "app/allowed.py": "NEW = True\n"},
+            message="detached strict import",
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "baseCommit.*ancestor|implementationCommit.*ancestor",
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_rejects_plan_only_bundle_change(self):
+        root = self.repo.commit({"README.md": "root\n"}, "root")
+        manifest = self.manifest(feature_id="plan-bound-v1")
+        manifest["status"] = "INTENT"
+        manifest["previousStatus"] = None
+        manifest["currentRole"] = "product-planner"
+        manifest["provenance"]["baseCommit"] = root
+        base = self.commit_manifest(manifest, message="initial plan")
+        head = self.repo.commit(
+            {manifest["artifacts"]["plan"]: "# Rewritten Plan\n"},
+            "plan only rewrite",
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "bundle artifact.*Manifest|plan.*Manifest|revision-bound",
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_rejects_screenshot_plan_only_bundle_change(self):
+        root = self.repo.commit({"README.md": "root\n"}, "root")
+        manifest = self.manifest(feature_id="screenshot-plan-bound-v1")
+        manifest["status"] = "INTENT"
+        manifest["previousStatus"] = None
+        manifest["currentRole"] = "product-planner"
+        manifest["provenance"]["baseCommit"] = root
+        screenshot_plan = (
+            "docs/harness/features/screenshot-plan-bound-v1/"
+            "screenshot-plan.json"
+        )
+        manifest["verification"].update(
+            {
+                "uiChange": True,
+                "screenshotPlan": screenshot_plan,
+                "screenshotRunId": None,
+            }
+        )
+        base = self.commit_manifest(
+            manifest,
+            changes={screenshot_plan: '{"schemaVersion": 1}\n'},
+            message="initial screenshot plan",
+        )
+        head = self.repo.commit(
+            {screenshot_plan: '{"schemaVersion": 1, "changed": true}\n'},
+            "screenshot plan only rewrite",
+        )
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "bundle artifact.*Manifest|screenshot-plan.*Manifest|revision-bound",
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_accepts_revisioned_planning_transition_with_plan_change(self):
+        root = self.repo.commit({"README.md": "root\n"}, "root")
+        before = self.manifest(feature_id="revisioned-plan-v1")
+        before["status"] = "INTENT"
+        before["previousStatus"] = None
+        before["currentRole"] = "product-planner"
+        before["provenance"]["baseCommit"] = root
+        base = self.commit_manifest(before, message="initial planning")
+        after = deepcopy(before)
+        after["revision"] = 2
+        after["status"] = "REQUEST_READY"
+        after["previousStatus"] = "INTENT"
+        after["currentRole"] = "architecture"
+        head = self.commit_manifest(
+            after,
+            changes={after["artifacts"]["plan"]: "# Revised Plan\n"},
+            message="revisioned plan transition",
+        )
+
+        result = harness_control.validate_ci_range(self.repo.path, base, head)
+
+        self.assertEqual(
+            [self.manifest_path("revisioned-plan-v1")],
+            result["changedManifests"],
+        )
+
+    def test_ci_evidence_only_addition_is_not_revision_bound_artifact(self):
+        base = self.repo.commit({"README.md": "base\n"}, "base")
+        evidence = (
+            "docs/harness/features/evidence-only-v1/evidence/runs/new-run.md"
+        )
+        head = self.repo.commit({evidence: "# Immutable Run\n"}, "add evidence")
+
+        result = harness_control.validate_ci_range(self.repo.path, base, head)
+
+        self.assertEqual([], result["changedManifests"])
 
     def test_ci_rejects_added_legacy_frozen_manifest(self):
         base = self.repo.commit({"README.md": "base\n"}, "base")
