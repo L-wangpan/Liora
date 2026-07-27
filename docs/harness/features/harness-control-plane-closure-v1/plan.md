@@ -1204,6 +1204,28 @@ Expected: all test suites pass, Protocol has no Error, Doctor contains only docu
 Warnings, diff check is silent, and the worktree contains only the final planned Evidence/Manifest update
 before its completion commit.
 
+## Review Rework Implementation
+
+Revision 2 的首次独立 Review 产生 append-only `20260727T-control-review`，Verdict 为
+`CHANGES_REQUIRED`。返工不覆盖该 Review 或既有 Run，按以下收敛实现：
+
+1. 从声明 Base 建立 clean integration history，移除历史中曾新增后删除的合成 Sidecar；
+   append-only 历史校验本身不放宽。
+2. CI 仅为 pre-control active schema-v3 Base 增加一次性迁移分支：Head 必须 strict，保持
+   Profile/Revision/Plan/测试选择器，只能保持合法原状态或保守进入 `BLOCKED`，清空 Evidence，
+   并对 UI Blocker 使用精确缺截图例外；一般 active 缺 control 继续失败。
+3. Verify 在任何 Gate 命令前对账声明 Scope 内的 tracked、dirty 和相关 untracked 内容；只
+   允许目标 Manifest 的合法控制转换、持久 CAS 锁和目标 Bundle 新增 Evidence。新 Verify
+   Sidecar 使用 schema v2 记录 Commit Tree、检查 Scope 与精确命令条目。
+4. Transition 使用持久 per-Manifest 文件锁，在锁内重新读取 expected status/revision，原子
+   replace 后 fsync 父目录。`CHANGES_REQUIRED -> IMPLEMENTED` 必须同次绑定新的当前 HEAD
+   Commit 并清空旧 Verify/Review。
+5. Scheduler 的 canonical Role Catalog 同时提供 Stable ID 与 display name；strict validator
+   拒绝已声明字段漂移，transition 同步更新二者，legacy 缺 display 仍渐进兼容。
+
+返工完成后使用新的 Run/Review ID 重新 Verify 和独立 Review，由 Coordinator 继续状态机；
+本节不预先声明 Gate 通过。
+
 ## Rollback
 
 回退本 Feature Integration Commit 和活动 Manifest strict 迁移即可恢复原 Validator、Shell 和

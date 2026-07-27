@@ -33,22 +33,23 @@ REQUIRED_MANIFEST_KEYS = {
     "verification",
     "blockers",
 }
-ROLE_IDS = {
-    "workflow-coordinator",
-    "product-planner",
-    "architecture",
-    "change-planner",
-    "change-executor",
-    "standards-curator",
-    "test-designer",
-    "implementation",
-    "integration",
-    "harness-maintainer",
-    "harness-runner",
-    "review",
-    "knowledge-curator",
-    "plan-integrator",
+ROLE_DISPLAY_NAMES = {
+    "workflow-coordinator": "Workflow Coordinator Agent",
+    "product-planner": "Product Planner Agent",
+    "architecture": "Architecture Agent",
+    "change-planner": "Change Planner Agent",
+    "change-executor": "Change Executor Agent",
+    "standards-curator": "Standards Curator Agent",
+    "test-designer": "Test Designer Agent",
+    "implementation": "Implementation Agent",
+    "integration": "Integration Agent",
+    "harness-maintainer": "Harness Maintainer Agent",
+    "harness-runner": "Harness Runner Agent",
+    "review": "Review Agent",
+    "knowledge-curator": "Knowledge Curator Agent",
+    "plan-integrator": "Plan Integrator Agent",
 }
+ROLE_IDS = set(ROLE_DISPLAY_NAMES)
 HARNESS_GOVERNANCE_SCOPES = (
     ".github/workflows/harness.yml",
     "AGENTS.md",

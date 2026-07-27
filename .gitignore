@@ -18,3 +18,4 @@ captures/
 externalNativeBuild/
 local_history/
 .worktrees/
+docs/harness/features/**/.harness-transition.lock

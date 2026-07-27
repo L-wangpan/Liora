@@ -98,15 +98,15 @@ strict Feature 使用下列稳定入口。`validate-feature` 只校验；`transi
 
 ```bash
 scripts/harness.sh validate-feature <feature> [--phase protocol|verify|review|complete]
-scripts/harness.sh transition <feature> <target> --expected-status <status> --expected-revision <revision> --role <role> [--evidence <sidecar>] [--dry-run]
+scripts/harness.sh transition <feature> <target> --expected-status <status> --expected-revision <revision> --role <role> [--evidence <sidecar>] [--implementation-commit <40hex>] [--dry-run]
 scripts/harness.sh complete <feature> --expected-status <status> --expected-revision <revision> [--dry-run]
 scripts/harness.sh doctor
 ```
 
-`doctor` 是只读诊断。`scripts/harness.sh ci-validate <base-commit> <head-commit>` 当前只预留
-Control CLI 路由；Range Validator 不存在时必须非零退出，因此在 CI Range Validator 与
-Workflow 接入前不构成 Base→Head 验证。所有 Shell 入口都从脚本物理路径定位仓库根，
-不依赖调用者 CWD。
+`doctor` 是只读诊断。`scripts/harness.sh ci-validate <base-commit> <head-commit>` 对 Git 快照
+执行 Base→Head 转换和治理绑定校验；历史 active schema-v3 缺 `control` 只允许保守地保持原
+状态或进入带显式 blocker 的 `BLOCKED`，并清空旧 Evidence。所有 Shell 入口都从脚本物理
+路径定位仓库根，不依赖调用者 CWD。
 
 Validator 能机械检查已声明的 Profile 转换是否合法、Revision 是否增加、旧 Evidence 是否
 清空；它不能从 Diff 语义自动证明“本次变化是否本应升级 Profile”。触发条件判断必须由
@@ -182,6 +182,9 @@ scripts/harness.sh verify <feature>
 Verify 按 Profile 检查必要规划产物，并执行 Manifest 声明的 Harness Task 和测试类。
 UI Feature 还执行 `screenshot-test`：机器检查 PNG 与 hierarchy 的尺寸、边界、对齐和重叠，
 Harness Runner 将 Scenario 证据索引汇入 Verification Run Report。
+Verify 在命令执行前将声明 Scope 内的当前内容与 `implementationCommit` 对账，并把 Commit
+Tree 与检查 Scope 写入 schema v2 Run Sidecar。Review 返工必须先创建新的 Integration Commit，
+再用同一次 `CHANGES_REQUIRED -> IMPLEMENTED` 原子转换绑定它并清空旧下游证据。
 
 ### Review And Completion
 

@@ -90,17 +90,19 @@ scripts/harness.sh screenshot-test <feature>
 scripts/harness.sh schedule <feature>
 scripts/harness.sh verify <feature> [--run-id <run-id>]
 scripts/harness.sh validate-feature <feature> [--phase protocol|verify|review|complete]
-scripts/harness.sh transition <feature> <target> --expected-status <status> --expected-revision <revision> --role <role> [--evidence <sidecar>] [--dry-run]
+scripts/harness.sh transition <feature> <target> --expected-status <status> --expected-revision <revision> --role <role> [--evidence <sidecar>] [--implementation-commit <40hex>] [--dry-run]
 scripts/harness.sh complete <feature> --expected-status <status> --expected-revision <revision> [--dry-run]
 scripts/harness.sh doctor
 scripts/harness.sh ci-validate <base-commit> <head-commit>
 ```
 
 这些入口从任意工作目录都先定位实际仓库根。`validate-feature` 与 `doctor` 不写状态；
-`transition` / `complete` 复用控制模块的原子转换，并用期望源状态和 Revision 防止陈旧覆盖。
-`ci-validate` 当前只预留到 Control CLI 的稳定路由，并且在 Range Validator 不存在时非零退出，
-即 fail-closed。它在 CI Range Validator 与 Workflow 接入前不提供、也不宣称提供 Base→Head
-验证。
+`transition` / `complete` 在每个 Manifest 的持久锁内重新读取并比较期望源状态和 Revision，
+然后原子替换并同步目录；并发陈旧写者只能有一个成功。Review 返工进入 `IMPLEMENTED` 时，
+`--implementation-commit` 必填且必须绑定当前 HEAD 的新 Commit。
+`ci-validate` 校验真实 Base→Head Manifest 转换、治理 Owner、append-only Evidence 和 Git
+对象绑定。它只为历史 active schema-v3 → strict Head 提供一次性的保守迁移分支；一般 active
+缺少 `control` 仍然 fail closed。
 
 ## Mechanical Checks And Attestations
 

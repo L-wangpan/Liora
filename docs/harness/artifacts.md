@@ -156,9 +156,14 @@ Manifest。`evidence.json` 绑定 `featureId`、`runId` 与 `sourceCommit`，Man
 
 ### Run Sidecar
 
-Run Markdown 与同 Stem Sidecar 由 Harness Runner 一起写入。Sidecar 的精确字段为
-`schemaVersion`、`kind: run`、`featureId`、`revision`、`gate`、`runId`、`status`、
-`sourceCommit`、`reportPath`、`commands`、`requiredTestClasses`。
+Run Markdown 与同 Stem Sidecar 由 Harness Runner 一起写入。历史/RED schema v1 Sidecar 的
+精确字段为 `schemaVersion`、`kind: run`、`featureId`、`revision`、`gate`、`runId`、`status`、
+`sourceCommit`、`reportPath`、`commands`、`requiredTestClasses`。新 Verify 使用 schema v2，
+并增加精确 `executionTree` 对象：`sourceCommit`、`sourceTree`、`checkedScopes`。
+
+VERIFY 的每个 `commands` 条目精确包含 `argv`（非空字符串数组）、带时区的 `startedAt` /
+`finishedAt`、整数 `exitCode`、字符串 `stdout` / `stderr`，不允许缺失或未知字段。顶层
+`PASSED` 时条目非空且所有退出码为零。RED schema v1 可继续记录历史命令字符串。
 
 ### Review Sidecar
 
@@ -168,6 +173,8 @@ Review Markdown 与同 Stem Sidecar 由 Review Agent 一起写入。Sidecar 的�
 
 两类 Sidecar 都必须位于当前 Bundle、不得经过 symlink、不得覆盖，并绑定当前 Revision 与
 适用 Commit。Reviewer/Implementer 声明的一致性可以机械校验，但不证明外部身份真实性。
+进入新的 `VERIFIED`、`APPROVED` 或 `DONE` 必须引用 schema v2 Verify；历史
+`CHANGES_REQUIRED` 可读取其被拒绝的 v1 Verify，仅用于完成返工失效转换。
 
 ## Identity And Versioning
 

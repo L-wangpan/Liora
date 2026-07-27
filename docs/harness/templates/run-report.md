@@ -52,20 +52,35 @@ scripts/harness.sh verify <feature>
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "kind": "run",
   "featureId": "<feature>",
   "revision": 1,
-  "gate": "RED | VERIFY",
+  "gate": "VERIFY",
   "runId": "<run-id>",
   "status": "PASSED | FAILED | BLOCKED",
   "sourceCommit": "<full-40-character-commit>",
   "reportPath": "docs/harness/features/<feature>/evidence/runs/<run-id>.md",
-  "commands": [],
+  "commands": [
+    {
+      "argv": ["scripts/harness.sh", "protocol"],
+      "startedAt": "<ISO-8601-with-timezone>",
+      "finishedAt": "<ISO-8601-with-timezone>",
+      "exitCode": 0,
+      "stdout": "<captured-output>",
+      "stderr": "<captured-output>"
+    }
+  ],
+  "executionTree": {
+    "sourceCommit": "<full-40-character-commit>",
+    "sourceTree": "<full-40-character-tree>",
+    "checkedScopes": ["<declared-write-scope>"]
+  },
   "requiredTestClasses": []
 }
 ```
 
-Verify 生成的每个 `commands` 条目记录 `argv`、`startedAt`、`finishedAt`、`exitCode`、
-`stdout` 与 `stderr`；手工 RED Evidence 可以记录实际执行的命令字符串。Sidecar 只能由
-Harness Runner 生成。
+新 Verify 固定使用 schema v2。每个 `commands` 条目只允许示例中的六个字段；PASSED 时
+所有退出码必须为零。`executionTree` 绑定执行前已对账的 Commit Tree 与 Scope。手工 RED
+Evidence 可以继续使用 schema v1、删除 `executionTree` 并记录实际命令字符串。Sidecar
+只能由 Harness Runner 生成。

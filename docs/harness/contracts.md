@@ -31,12 +31,15 @@ Evidence Sidecar 引用。缺少 `control` 的历史 `DONE` Feature 是 `LEGACY_
 
 ```bash
 scripts/harness.sh validate-feature <feature> [--phase protocol|verify|review|complete]
-scripts/harness.sh transition <feature> <target> --expected-status <status> --expected-revision <revision> --role <role> [--evidence <sidecar>] [--dry-run]
+scripts/harness.sh transition <feature> <target> --expected-status <status> --expected-revision <revision> --role <role> [--evidence <sidecar>] [--implementation-commit <40hex>] [--dry-run]
 scripts/harness.sh complete <feature> --expected-status <status> --expected-revision <revision> [--dry-run]
 ```
 
-转换命令必须复用统一控制模块，先验证完整候选对象，再以原子写替换 Manifest。失败和
-`--dry-run` 不得留下部分写入；期望源状态和 Revision 不匹配时必须拒绝陈旧操作。
+转换命令必须复用统一控制模块，在 per-Manifest 锁内重新读取并校验完整候选对象，再以
+原子写替换 Manifest，并 fsync 文件和父目录。失败和 `--dry-run` 不得留下部分写入；两个
+相同期望源状态/Revision 的竞争者只能一个成功。`CHANGES_REQUIRED -> IMPLEMENTED` 必须
+通过 `--implementation-commit` 在同一次转换中绑定一个不同、存在、从 Base 可达、等于当前
+HEAD 且满足 Scope 的 Commit，同时清空旧 Verify/Review。
 
 ## Mechanical Guarantees And Attestations
 
@@ -197,6 +200,11 @@ scripts/harness.sh verify <feature>
 4. 一份 Run Report 绑定 Commit、Feature Revision、唯一 Run ID 和聚合证据。
 5. `uiChange: true` 时，`screenshot-test` 校验全部 Screenshot Scenario；Run Report 建立
    Scenario 到 PNG、hierarchy 与命令结果的证据索引。
+6. 执行首个 Gate 命令前，声明 Scope 内的 tracked、dirty 和相关 untracked 实现内容必须与
+   `implementationCommit` 一致；只允许目标 Manifest 的合法控制转换、持久锁和目标 Bundle
+   新增 Evidence。新 Verify Sidecar 使用 schema v2 记录 Source Commit、Git Tree 与已检查 Scope。
+7. Verify 的每个命令条目必须精确包含 `argv`、`startedAt`、`finishedAt`、`exitCode`、
+   `stdout`、`stderr`；顶层 `PASSED` 时所有 `exitCode` 必须为零。
 
 ### Screenshot Evidence Contract
 

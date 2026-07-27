@@ -1,14 +1,16 @@
 from __future__ import annotations
 
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from copy import deepcopy
 import io
 import json
 import os
+import fcntl
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -505,6 +507,19 @@ class ControlManifestTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     harness_control.validate_manifest_shape(value)
 
+    def test_strict_role_display_must_match_canonical_role_catalog_when_present(self):
+        value = strict_manifest()
+        harness_control.validate_manifest_shape(value)
+
+        value["currentRoleDisplayName"] = "Review Agent"
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "currentRoleDisplayName.*implementation"
+        ):
+            harness_control.validate_manifest_shape(value)
+
+        value["currentRoleDisplayName"] = "Implementation Agent"
+        harness_control.validate_manifest_shape(value)
+
     def test_enum_fields_reject_non_string_values_as_validation_errors(self):
         cases = (
             (
@@ -904,7 +919,25 @@ class VerifyCommandTest(unittest.TestCase):
                 stderr=("" if returncode == 0 else f"failed with {returncode}\n"),
             )
 
-        return mock.patch.object(harness_control.subprocess, "run", side_effect=run)
+        @contextmanager
+        def command_context():
+            execution_tree = {
+                "sourceCommit": self.manifest["provenance"][
+                    "implementationCommit"
+                ],
+                "sourceTree": "3" * 40,
+                "checkedScopes": self.manifest["control"]["writeScopes"],
+            }
+            with mock.patch.object(
+                harness_control.subprocess, "run", side_effect=run
+            ), mock.patch.object(
+                harness_control,
+                "_validate_verify_execution_tree",
+                return_value=execution_tree,
+            ):
+                yield
+
+        return command_context()
 
     def assert_failed_evidence(self, result, failure_text: str) -> None:
         self.assertEqual("FAILED", result.status)
@@ -946,6 +979,15 @@ class VerifyCommandTest(unittest.TestCase):
         self.assertEqual("PASSED", metadata["status"])
         self.assertEqual("VERIFY", metadata["gate"])
         self.assertEqual("2" * 40, metadata["sourceCommit"])
+        self.assertEqual(2, metadata["schemaVersion"])
+        self.assertEqual(
+            {
+                "sourceCommit": "2" * 40,
+                "sourceTree": "3" * 40,
+                "checkedScopes": ["app/**"],
+            },
+            metadata["executionTree"],
+        )
         self.assertEqual(5, len(metadata["commands"]))
         self.assertEqual("validate-feature", metadata["commands"][0]["argv"][2])
         self.assertEqual(
@@ -969,6 +1011,24 @@ class VerifyCommandTest(unittest.TestCase):
         unit_environment = self.calls[3][1]["env"]
         self.assertEqual("1", unit_environment["HARNESS_FRESH_TESTS"])
         self.assertNotIn("HARNESS_FRESH_TESTS", self.calls[4][1]["env"])
+
+    def test_verify_rejects_execution_tree_mismatch_before_commands(self):
+        with mock.patch.object(
+            harness_control,
+            "_validate_verify_execution_tree",
+            side_effect=harness_control.ControlError(
+                "working tree differs from implementationCommit"
+            ),
+        ):
+            result = harness_control.run_verify(
+                self.manifest["featureId"], self.root, "tree-mismatch"
+            )
+
+        self.assert_failed_evidence(
+            result, "working tree differs from implementationCommit"
+        )
+        self.assertEqual([], result.commands)
+        self.assertEqual([], self.calls)
 
     def test_trusted_task_failure_writes_failed_evidence_and_cli_is_nonzero(self):
         failing = {("scripts/harness.sh", "unit"): 7}
@@ -1010,6 +1070,14 @@ class VerifyCommandTest(unittest.TestCase):
 
         with mock.patch.object(
             harness_control.subprocess, "run", side_effect=invalid_preflight
+        ), mock.patch.object(
+            harness_control,
+            "_validate_verify_execution_tree",
+            return_value={
+                "sourceCommit": "2" * 40,
+                "sourceTree": "3" * 40,
+                "checkedScopes": ["app/**"],
+            },
         ):
             result = harness_control.run_verify(
                 self.manifest["featureId"], self.root, "invalid-preflight"
@@ -1327,6 +1395,7 @@ class VerifyCommandTest(unittest.TestCase):
                     .splitlines(),
                 )
 
+
     def test_shell_verify_delegates_to_control_cli_when_available(self):
         shell_root = self.root / "verify-shell-fixture"
         control = shell_root / "scripts" / "harness_control.py"
@@ -1449,6 +1518,135 @@ class VerifyCommandTest(unittest.TestCase):
                 self.assertIn(command, result.stdout)
 
 
+class VerifyExecutionTreeTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary_directory.cleanup)
+        self.repo = TemporaryGitRepository(Path(self.temporary_directory.name))
+        before = strict_manifest()
+        before["featureId"] = "execution-tree-v1"
+        before["artifacts"]["plan"] = (
+            "docs/harness/features/execution-tree-v1/plan.md"
+        )
+        before["workflowProfile"] = "FAST"
+        before["status"] = "CHANGE_READY"
+        before["previousStatus"] = "INTENT"
+        before["currentRole"] = "change-executor"
+        before["control"]["reviewRequired"] = False
+        before["control"]["writeScopes"] = [
+            "scripts/**",
+            "docs/harness/features/execution-tree-v1/**",
+        ]
+        manifest_path = "docs/harness/features/execution-tree-v1/manifest.json"
+        self.repo.commit(
+            {
+                "scripts/runner.py": "VERSION = 1\n",
+                "outside/user-note.txt": "unrelated\n",
+                before["artifacts"]["plan"]: "# Plan\n",
+                manifest_path: json.dumps(before) + "\n",
+            },
+            "base",
+        )
+        self.implementation = self.repo.commit(
+            {"scripts/runner.py": "VERSION = 2\n"},
+            "implementation",
+        )
+        self.manifest = deepcopy(before)
+        self.manifest["status"] = "IMPLEMENTED"
+        self.manifest["previousStatus"] = "CHANGE_READY"
+        self.manifest["currentRole"] = "harness-runner"
+        self.manifest["provenance"] = {
+            "baseCommit": before["provenance"]["baseCommit"],
+            "implementationCommit": self.implementation,
+        }
+        (self.repo.path / manifest_path).write_text(
+            json.dumps(self.manifest) + "\n", encoding="utf-8"
+        )
+
+    def test_execution_tree_identity_matches_bound_implementation(self):
+        identity = harness_control._validate_verify_execution_tree(
+            self.repo.path, self.manifest
+        )
+
+        self.assertEqual(self.implementation, identity["sourceCommit"])
+        self.assertRegex(identity["sourceTree"], r"^[0-9a-f]{40}$")
+        self.assertEqual(
+            self.manifest["control"]["writeScopes"],
+            identity["checkedScopes"],
+        )
+
+    def test_execution_tree_rejects_dirty_and_later_tracked_scope_content(self):
+        (self.repo.path / "scripts/runner.py").write_text(
+            "VERSION = 3\n", encoding="utf-8"
+        )
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "differs from implementationCommit.*scripts/runner.py",
+        ):
+            harness_control._validate_verify_execution_tree(
+                self.repo.path, self.manifest
+            )
+
+        self.repo.run("restore", "scripts/runner.py")
+        self.repo.commit(
+            {"scripts/runner.py": "VERSION = 4\n"},
+            "later tracked change",
+        )
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "differs from implementationCommit.*scripts/runner.py",
+        ):
+            harness_control._validate_verify_execution_tree(
+                self.repo.path, self.manifest
+            )
+
+    def test_execution_tree_rejects_related_untracked_content(self):
+        untracked = self.repo.path / "scripts/new_runner.py"
+        untracked.write_text("VERSION = 1\n", encoding="utf-8")
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "untracked.*scripts/new_runner.py",
+        ):
+            harness_control._validate_verify_execution_tree(
+                self.repo.path, self.manifest
+            )
+
+    def test_execution_tree_allows_unrelated_changes_and_new_target_evidence(self):
+        (self.repo.path / "outside/user-note.txt").write_text(
+            "user work\n", encoding="utf-8"
+        )
+        evidence = (
+            self.repo.path
+            / "docs/harness/features/execution-tree-v1/evidence/runs/prior.md"
+        )
+        evidence.parent.mkdir(parents=True)
+        evidence.write_text("# Prior append-only run\n", encoding="utf-8")
+
+        identity = harness_control._validate_verify_execution_tree(
+            self.repo.path, self.manifest
+        )
+
+        self.assertEqual(self.implementation, identity["sourceCommit"])
+
+    def test_recorded_execution_tree_must_match_git_commit_tree(self):
+        metadata = {
+            "sourceCommit": self.implementation,
+            "executionTree": {
+                "sourceCommit": self.implementation,
+                "sourceTree": "f" * 40,
+                "checkedScopes": self.manifest["control"]["writeScopes"],
+            },
+        }
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "sourceTree.*Git tree"
+        ):
+            harness_control._validate_verify_git_identity(
+                self.repo.path, self.manifest, metadata
+            )
+
+
 class EvidenceAndTransitionTest(unittest.TestCase):
     def setUp(self):
         self.temporary_directory = tempfile.TemporaryDirectory()
@@ -1483,8 +1681,8 @@ class EvidenceAndTransitionTest(unittest.TestCase):
         source_commit="3" * 40,
         run_id="run-1",
     ):
-        return {
-            "schemaVersion": 1,
+        metadata = {
+            "schemaVersion": 2 if gate == "VERIFY" else 1,
             "kind": "run",
             "featureId": self.manifest["featureId"],
             "revision": revision,
@@ -1496,9 +1694,31 @@ class EvidenceAndTransitionTest(unittest.TestCase):
                 f"docs/harness/features/{self.manifest['featureId']}"
                 f"/evidence/runs/{run_id}.md"
             ),
-            "commands": ["python3 -m unittest sample"],
+            "commands": (
+                [
+                    {
+                        "argv": ["python3", "-m", "unittest", "sample"],
+                        "startedAt": "2026-07-27T01:00:00Z",
+                        "finishedAt": "2026-07-27T01:00:01Z",
+                        "exitCode": 0,
+                        "stdout": "ok",
+                        "stderr": "",
+                    }
+                ]
+                if gate == "VERIFY"
+                else ["python3 -m unittest sample"]
+            ),
             "requiredTestClasses": [],
         }
+        if gate == "VERIFY":
+            metadata["executionTree"] = {
+                "sourceCommit": source_commit,
+                "sourceTree": "4" * 40,
+                "checkedScopes": list(
+                    self.manifest["control"]["writeScopes"]
+                ),
+            }
+        return metadata
 
     def review_metadata(
         self,
@@ -1657,6 +1877,72 @@ class EvidenceAndTransitionTest(unittest.TestCase):
                         Path(relative), self.root, self.manifest["featureId"]
                     )
 
+    def test_verify_command_entries_require_exact_schema_and_types(self):
+        base = self.run_metadata(gate="VERIFY", run_id="command-base")
+        invalid_cases = {
+            "missing": lambda command: command.pop("stderr"),
+            "unknown": lambda command: command.__setitem__("duration", 1),
+            "argv": lambda command: command.__setitem__("argv", "false"),
+            "startedAt": lambda command: command.__setitem__("startedAt", 1),
+            "finishedAt": lambda command: command.__setitem__("finishedAt", None),
+            "exitCode": lambda command: command.__setitem__("exitCode", True),
+            "stdout": lambda command: command.__setitem__("stdout", []),
+            "stderr": lambda command: command.__setitem__("stderr", {}),
+        }
+        for index, (label, mutate) in enumerate(invalid_cases.items()):
+            with self.subTest(label=label):
+                metadata = deepcopy(base)
+                metadata["runId"] = f"bad-command-{index}"
+                metadata["reportPath"] = metadata["reportPath"].replace(
+                    "command-base.md", f"bad-command-{index}.md"
+                )
+                mutate(metadata["commands"][0])
+                relative = self._write_metadata(metadata)
+                with self.assertRaisesRegex(
+                    harness_control.ControlError,
+                    "command|argv|startedAt|finishedAt|exitCode|stdout|stderr",
+                ):
+                    harness_control.load_evidence_metadata(
+                        Path(relative), self.root, self.manifest["featureId"]
+                    )
+
+    def test_passed_verify_rejects_nonzero_command_exit(self):
+        metadata = self.run_metadata(gate="VERIFY", run_id="nonzero-pass")
+        metadata["commands"][0]["exitCode"] = 99
+        relative = self._write_metadata(metadata)
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "PASSED.*exitCode|exitCode.*zero"
+        ):
+            harness_control.load_evidence_metadata(
+                Path(relative), self.root, self.manifest["featureId"]
+            )
+
+        metadata["status"] = "FAILED"
+        (self.root / relative).write_text(json.dumps(metadata), encoding="utf-8")
+        harness_control.load_evidence_metadata(
+            Path(relative), self.root, self.manifest["featureId"]
+        )
+
+    def test_transition_and_completion_consumers_reject_bad_verify_commands(self):
+        self.make_approved(profile="FULL")
+        verify_path = self.root / self.manifest["control"]["evidence"]["verify"]
+        verify = json.loads(verify_path.read_text(encoding="utf-8"))
+        verify["commands"][0]["exitCode"] = 7
+        verify_path.write_text(json.dumps(verify), encoding="utf-8")
+
+        with self.assertRaisesRegex(harness_control.ControlError, "exitCode"):
+            harness_control.validate_state_invariants(
+                self.manifest, self.manifest_path, self.root, "transition"
+            )
+
+        self.manifest["status"] = "DONE"
+        self.manifest["previousStatus"] = "APPROVED"
+        with self.assertRaisesRegex(harness_control.ControlError, "exitCode"):
+            harness_control.validate_state_invariants(
+                self.manifest, self.manifest_path, self.root, "complete"
+            )
+
     def test_metadata_enum_fields_reject_non_string_values_as_control_errors(self):
         cases = (
             (self.run_metadata(run_id="bad-gate"), "gate", []),
@@ -1797,6 +2083,43 @@ class EvidenceAndTransitionTest(unittest.TestCase):
                 self.manifest, self.manifest_path, self.root, "review"
             )
 
+    def test_new_verified_state_requires_execution_tree_bound_v2_evidence(self):
+        self.make_verified(profile="LIGHTWEIGHT")
+        verify_path = self.root / self.manifest["control"]["evidence"]["verify"]
+        verify = json.loads(verify_path.read_text(encoding="utf-8"))
+        verify["schemaVersion"] = 1
+        verify.pop("executionTree")
+        verify_path.write_text(json.dumps(verify), encoding="utf-8")
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "schemaVersion 2|execution tree"
+        ):
+            harness_control.validate_state_invariants(
+                self.manifest, self.manifest_path, self.root, "review"
+            )
+
+        self.manifest["status"] = "CHANGES_REQUIRED"
+        self.manifest["previousStatus"] = "VERIFIED"
+        self.manifest["currentRole"] = "implementation"
+        self.write_review(self.review_metadata(verdict="CHANGES_REQUIRED"))
+        harness_control.validate_state_invariants(
+            self.manifest, self.manifest_path, self.root, "transition"
+        )
+
+    def test_execution_tree_checked_scopes_must_match_manifest(self):
+        self.make_verified(profile="LIGHTWEIGHT")
+        verify_path = self.root / self.manifest["control"]["evidence"]["verify"]
+        verify = json.loads(verify_path.read_text(encoding="utf-8"))
+        verify["executionTree"]["checkedScopes"] = ["outside/**"]
+        verify_path.write_text(json.dumps(verify), encoding="utf-8")
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "checkedScopes"
+        ):
+            harness_control.validate_state_invariants(
+                self.manifest, self.manifest_path, self.root, "review"
+            )
+
     def test_done_requires_current_approved_review(self):
         value = strict_manifest()
         value["status"] = "DONE"
@@ -1895,6 +2218,81 @@ class EvidenceAndTransitionTest(unittest.TestCase):
         with self.assertRaisesRegex(harness_control.ControlError, "illegal FAST transition"):
             harness_control.validate_transition(before, after, self.root)
 
+    def test_manifest_transition_is_atomic_compare_and_swap_across_processes(self):
+        self.manifest["status"] = "INTENT"
+        self.manifest["previousStatus"] = None
+        self.manifest["currentRole"] = "product-planner"
+        self.write_manifest()
+        lock_path = self.bundle / ".harness-transition.lock"
+        lock_path.touch(mode=0o600)
+        lock_stream = lock_path.open("r+b")
+        fcntl.flock(lock_stream.fileno(), fcntl.LOCK_EX)
+        script = str(Path(harness_control.__file__).resolve())
+        argv = [
+            sys.executable,
+            script,
+            "transition",
+            str(self.manifest_path),
+            "REQUEST_READY",
+            "--expected-status",
+            "INTENT",
+            "--expected-revision",
+            "1",
+            "--role",
+            "architecture",
+            "--root",
+            str(self.root),
+        ]
+        processes = [
+            subprocess.Popen(
+                argv,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+            )
+            for _ in range(2)
+        ]
+        both_waited_for_lock = False
+        try:
+            for _ in range(100):
+                if any(process.poll() is not None for process in processes):
+                    break
+                time.sleep(0.01)
+            both_waited_for_lock = all(
+                process.poll() is None for process in processes
+            )
+        finally:
+            fcntl.flock(lock_stream.fileno(), fcntl.LOCK_UN)
+            lock_stream.close()
+
+        outputs = [process.communicate(timeout=10) for process in processes]
+        return_codes = sorted(process.returncode for process in processes)
+        self.assertTrue(both_waited_for_lock, outputs)
+        self.assertEqual([0, 1], return_codes, outputs)
+        self.assertEqual(
+            "REQUEST_READY",
+            json.loads(self.manifest_path.read_text(encoding="utf-8"))["status"],
+        )
+
+    def test_atomic_manifest_replace_fsyncs_file_and_parent_directory(self):
+        candidate = deepcopy(self.manifest)
+        candidate["displayName"] = "Durable Manifest"
+        real_fsync = os.fsync
+
+        with mock.patch.object(
+            harness_control.os, "fsync", wraps=real_fsync
+        ) as fsync:
+            harness_control._atomic_write_manifest(self.manifest_path, candidate)
+
+        self.assertGreaterEqual(fsync.call_count, 2)
+        self.assertEqual(
+            "Durable Manifest",
+            json.loads(self.manifest_path.read_text(encoding="utf-8"))[
+                "displayName"
+            ],
+        )
+
     def test_transition_rejects_invalid_source_state(self):
         before = strict_manifest()
         before["status"] = "INTENT"
@@ -1967,6 +2365,28 @@ class EvidenceAndTransitionTest(unittest.TestCase):
                 False,
             )
         self.assertEqual(original, self.manifest_path.read_bytes())
+
+    def test_transition_synchronizes_canonical_role_display_name(self):
+        self.manifest["status"] = "INTENT"
+        self.manifest["previousStatus"] = None
+        self.manifest["currentRole"] = "product-planner"
+        self.manifest["currentRoleDisplayName"] = "Product Planner Agent"
+        self.write_manifest()
+
+        transitioned = harness_control.transition_manifest(
+            self.manifest_path,
+            "REQUEST_READY",
+            "INTENT",
+            1,
+            None,
+            "architecture",
+            False,
+        )
+
+        self.assertEqual("architecture", transitioned["currentRole"])
+        self.assertEqual(
+            "Architecture Agent", transitioned["currentRoleDisplayName"]
+        )
 
     def test_revision_increment_invalidates_all_downstream_evidence(self):
         before = strict_manifest()
@@ -2140,6 +2560,40 @@ class EvidenceAndTransitionTest(unittest.TestCase):
             review_path.as_posix(), changed["control"]["evidence"]["review"]
         )
 
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "implementation commit"
+        ):
+            harness_control.transition_manifest(
+                self.manifest_path,
+                "IMPLEMENTED",
+                "CHANGES_REQUIRED",
+                1,
+                None,
+                "harness-runner",
+                False,
+            )
+
+    def test_changes_required_rework_atomically_binds_new_implementation_commit(self):
+        repository = TemporaryGitRepository(self.root)
+        base = repository.commit({"README.md": "base\n"}, "base")
+        self.manifest["provenance"]["baseCommit"] = base
+        self.manifest["control"]["writeScopes"] = [
+            "scripts/**",
+            f"docs/harness/features/{self.manifest['featureId']}/**",
+        ]
+        self.make_verified(profile="LIGHTWEIGHT")
+        self.write_review(self.review_metadata(verdict="CHANGES_REQUIRED"))
+        self.manifest["status"] = "CHANGES_REQUIRED"
+        self.manifest["previousStatus"] = "VERIFIED"
+        self.manifest["currentRole"] = "implementation"
+        self.write_manifest()
+        repository.run("add", "-A")
+        repository.run("commit", "-qm", "rejected implementation")
+        rejected = self.manifest["provenance"]["implementationCommit"]
+        implementation = repository.commit(
+            {"scripts/fix.py": "FIXED = True\n"}, "replacement implementation"
+        )
+
         rework = harness_control.transition_manifest(
             self.manifest_path,
             "IMPLEMENTED",
@@ -2148,11 +2602,36 @@ class EvidenceAndTransitionTest(unittest.TestCase):
             None,
             "harness-runner",
             False,
+            implementation_commit=implementation,
+        )
+
+        self.assertNotEqual(rejected, rework["provenance"]["implementationCommit"])
+        self.assertEqual(
+            implementation, rework["provenance"]["implementationCommit"]
         )
         self.assertIsNone(rework["control"]["evidence"]["verify"])
         self.assertIsNone(rework["control"]["evidence"]["review"])
         self.assertIsNone(rework["artifacts"]["latestRun"])
         self.assertIsNone(rework["artifacts"]["latestReview"])
+
+    def test_implementation_commit_option_is_rework_only_and_must_be_new(self):
+        self.manifest["status"] = "INTENT"
+        self.manifest["previousStatus"] = None
+        self.manifest["currentRole"] = "product-planner"
+        self.write_manifest()
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "only.*CHANGES_REQUIRED"
+        ):
+            harness_control.transition_manifest(
+                self.manifest_path,
+                "REQUEST_READY",
+                "INTENT",
+                1,
+                None,
+                "architecture",
+                False,
+                implementation_commit="f" * 40,
+            )
 
     def test_direct_changes_required_rework_rejects_stale_evidence(self):
         self.make_verified(profile="LIGHTWEIGHT")
@@ -2246,7 +2725,7 @@ class CiTransitionTest(unittest.TestCase):
             report = f"{prefix}/runs/{run_id}.md"
             sidecar = f"{prefix}/runs/{run_id}.meta.json"
             metadata = {
-                "schemaVersion": 1,
+                "schemaVersion": 2 if gate == "VERIFY" else 1,
                 "kind": "run",
                 "featureId": feature_id,
                 "revision": manifest["revision"],
@@ -2255,9 +2734,35 @@ class CiTransitionTest(unittest.TestCase):
                 "status": "PASSED",
                 "sourceCommit": source_commit,
                 "reportPath": report,
-                "commands": ["fixture"],
+                "commands": (
+                    [
+                        {
+                            "argv": ["fixture"],
+                            "startedAt": "2026-07-27T01:00:00Z",
+                            "finishedAt": "2026-07-27T01:00:01Z",
+                            "exitCode": 0,
+                            "stdout": "",
+                            "stderr": "",
+                        }
+                    ]
+                    if gate == "VERIFY"
+                    else ["fixture"]
+                ),
                 "requiredTestClasses": [],
             }
+            if gate == "VERIFY":
+                source_tree = "4" * 40
+                if harness_control.git_commit_exists(
+                    self.repo.path, source_commit
+                ):
+                    source_tree = self.repo.run(
+                        "rev-parse", f"{source_commit}^{{tree}}"
+                    )
+                metadata["executionTree"] = {
+                    "sourceCommit": source_commit,
+                    "sourceTree": source_tree,
+                    "checkedScopes": list(manifest["control"]["writeScopes"]),
+                }
             run_files[report] = f"# {gate}\n"
             run_files[sidecar] = json.dumps(metadata) + "\n"
 
@@ -2320,6 +2825,189 @@ class CiTransitionTest(unittest.TestCase):
         manifest["currentRole"] = "workflow-coordinator"
         manifest.pop("control")
         return manifest
+
+    def pre_control_active_manifest(
+        self,
+        *,
+        feature_id: str,
+        status: str,
+        previous_status: str,
+        role: str,
+    ) -> dict:
+        manifest = self.manifest(feature_id=feature_id)
+        manifest["status"] = status
+        manifest["previousStatus"] = previous_status
+        manifest["currentRole"] = role
+        manifest.pop("control")
+        manifest["provenance"] = {
+            "baseCommit": None,
+            "implementationCommit": None,
+        }
+        manifest["verification"] = {
+            "requiredHarnessTasks": ["unit", "build"],
+            "requiredTestClasses": [],
+        }
+        return manifest
+
+    def strict_active_migration(
+        self,
+        before: dict,
+        *,
+        base_commit: str,
+        blocked: bool,
+        ui_change: bool = False,
+    ) -> dict:
+        after = deepcopy(before)
+        after["control"] = {
+            "contractVersion": 1,
+            "writeScopes": [
+                f"docs/harness/features/{before['featureId']}/**"
+            ],
+            "reviewRequired": True,
+            "implementers": ["migration-agent"],
+            "evidence": {"red": None, "verify": None, "review": None},
+        }
+        after["verification"] = {
+            "uiChange": ui_change,
+            "screenshotPlan": None,
+            "screenshotRunId": None,
+            "requiredHarnessTasks": before["verification"][
+                "requiredHarnessTasks"
+            ],
+            "requiredTestClasses": before["verification"][
+                "requiredTestClasses"
+            ],
+        }
+        after["artifacts"]["latestRun"] = None
+        after["artifacts"]["latestReview"] = None
+        after["provenance"]["baseCommit"] = base_commit
+        if blocked:
+            after["status"] = "BLOCKED"
+            after["previousStatus"] = before["status"]
+            after["currentRole"] = "workflow-coordinator"
+            after["blockers"] = [
+                "MISSING_SCREENSHOT_BINDING: legacy UI evidence is unbound"
+                if ui_change
+                else "Legacy gate evidence cannot be bound to the strict contract."
+            ]
+        else:
+            after["blockers"] = []
+        return after
+
+    def test_ci_accepts_narrow_pre_control_active_v3_migrations(self):
+        inputs = (
+            ("legacy-implemented-v1", "IMPLEMENTED", "TEST_READY", "harness-runner", True, False),
+            ("legacy-verified-ui-v1", "VERIFIED", "IMPLEMENTED", "review", True, True),
+            ("legacy-test-ready-v1", "TEST_READY", "SPEC_READY", "implementation", False, False),
+            ("legacy-spec-ready-ui-v1", "SPEC_READY", "RED_CONFIRMED", "test-designer", True, True),
+        )
+        before_manifests: list[dict] = []
+        base_files: dict[str, str] = {}
+        for feature_id, status, previous, role, _blocked, _ui in inputs:
+            before = self.pre_control_active_manifest(
+                feature_id=feature_id,
+                status=status,
+                previous_status=previous,
+                role=role,
+            )
+            if status in {"VERIFIED", "SPEC_READY"}:
+                before["artifacts"]["latestRun"] = (
+                    f"docs/harness/features/{feature_id}/evidence/runs/legacy.md"
+                )
+            before_manifests.append(before)
+            base_files[before["artifacts"]["plan"]] = "# Plan\n"
+            base_files[self.manifest_path(feature_id)] = json.dumps(before) + "\n"
+        base = self.repo.commit(base_files, "pre-control active manifests")
+
+        head_files: dict[str, str] = {}
+        for before, (_feature_id, _status, _previous, _role, blocked, ui) in zip(
+            before_manifests, inputs
+        ):
+            after = self.strict_active_migration(
+                before,
+                base_commit=base,
+                blocked=blocked,
+                ui_change=ui,
+            )
+            head_files[self.manifest_path(after["featureId"])] = (
+                json.dumps(after) + "\n"
+            )
+        head = self.repo.commit(head_files, "strict conservative migrations")
+
+        result = harness_control.validate_ci_range(self.repo.path, base, head)
+
+        self.assertEqual(
+            sorted(head_files),
+            result["changedManifests"],
+        )
+
+    def test_ci_rejects_non_conservative_pre_control_active_v3_migrations(self):
+        before = self.pre_control_active_manifest(
+            feature_id="legacy-active-v1",
+            status="IMPLEMENTED",
+            previous_status="TEST_READY",
+            role="harness-runner",
+        )
+        base = self.commit_manifest(before, message="pre-control active")
+        valid = self.strict_active_migration(
+            before,
+            base_commit=base,
+            blocked=True,
+        )
+        invalid_cases = {
+            "advances state": {
+                "status": "VERIFIED",
+                "previousStatus": "IMPLEMENTED",
+                "blockers": [],
+            },
+            "retains latest Run": {
+                "artifacts": {
+                    **valid["artifacts"],
+                    "latestRun": "docs/harness/features/legacy-active-v1/evidence/runs/legacy.md",
+                }
+            },
+            "changes verification tasks": {
+                "verification": {
+                    **valid["verification"],
+                    "requiredHarnessTasks": ["protocol"],
+                }
+            },
+            "has no blocker": {"blockers": []},
+        }
+        for index, (label, changes) in enumerate(invalid_cases.items()):
+            with self.subTest(label=label):
+                self.repo.checkout(base, branch=f"invalid-migration-{index}")
+                after = deepcopy(valid)
+                after.update(changes)
+                head = self.commit_manifest(after, message=label)
+                with self.assertRaisesRegex(
+                    harness_control.ControlError,
+                    "pre-control|migration|illegal Git transition",
+                ):
+                    harness_control.validate_ci_range(self.repo.path, base, head)
+
+    def test_ci_rejects_pre_control_blocked_ui_migration_without_exact_exception(self):
+        before = self.pre_control_active_manifest(
+            feature_id="legacy-ui-v1",
+            status="VERIFIED",
+            previous_status="IMPLEMENTED",
+            role="review",
+        )
+        base = self.commit_manifest(before, message="pre-control UI")
+        after = self.strict_active_migration(
+            before,
+            base_commit=base,
+            blocked=True,
+            ui_change=True,
+        )
+        after["blockers"] = ["missing_screenshot_binding: not exact"]
+        head = self.commit_manifest(after, message="invalid UI migration")
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError,
+            "screenshot|MISSING_SCREENSHOT_BINDING|migration",
+        ):
+            harness_control.validate_ci_range(self.repo.path, base, head)
 
     def test_ci_requires_full_existing_ancestral_commits(self):
         base = self.repo.commit({"README.md": "base\n"}, "base")

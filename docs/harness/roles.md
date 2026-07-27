@@ -13,6 +13,10 @@ Role 不授予 Feature Gate 控制权。
 Role 的写范围绑定依赖 Worker 写 Scope 的并集；不存在跳过 Role 校验的无限写权限。
 Role 允许读取仓库内容仍受 Task Scope 限制。
 
+Stable Role ID 与人类可读名称由 Scheduler 的单一 Role Catalog 派生。strict Manifest 若
+保留 `currentRoleDisplayName`，其值必须与 `currentRole` 精确匹配；`transition` 同步写入两者。
+缺少 display 字段的历史 Manifest 不因渐进严格而被批量改写。
+
 ## Plan Integrator Agent
 
 Stable Role ID: `plan-integrator`
