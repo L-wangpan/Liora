@@ -164,6 +164,8 @@ Run Markdown 与同 Stem Sidecar 由 Harness Runner 一起写入。历史/RED sc
 VERIFY 的每个 `commands` 条目精确包含 `argv`（非空字符串数组）、带时区的 `startedAt` /
 `finishedAt`、整数 `exitCode`、字符串 `stdout` / `stderr`，不允许缺失或未知字段。顶层
 `PASSED` 时条目非空且所有退出码为零。RED schema v1 可继续记录历史命令字符串。
+每个命令的 `finishedAt` 必须不早于 `startedAt`。Review、CHANGES_REQUIRED、APPROVED 与
+Completion 消费 schema v2 Verify 时都会从真实 Git object repository 重算 Commit Tree 与 Scope。
 
 ### Review Sidecar
 

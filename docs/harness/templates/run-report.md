@@ -82,5 +82,6 @@ scripts/harness.sh verify <feature>
 
 新 Verify 固定使用 schema v2。每个 `commands` 条目只允许示例中的六个字段；PASSED 时
 所有退出码必须为零。`executionTree` 绑定执行前已对账的 Commit Tree 与 Scope。手工 RED
-Evidence 可以继续使用 schema v1、删除 `executionTree` 并记录实际命令字符串。Sidecar
+Evidence 可以继续使用 schema v1、删除 `executionTree` 并记录实际命令字符串。Verify 命令
+在该 Commit 的隔离 detached snapshot 中执行，且 `finishedAt` 不得早于 `startedAt`。Sidecar
 只能由 Harness Runner 生成。

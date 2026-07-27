@@ -58,7 +58,8 @@ scripts/harness.sh ci-validate <base-commit> <head-commit>
 `verify` 比 `unit` 和 `build` 更严格：它还需要检查功能状态、Commit 来源、必要测试类、
 单元测试、Android 构建，以及 UI Feature 声明的截图证据。执行任何 Gate 命令前，Verify
 会证明声明 Scope 内的当前实现内容与 `implementationCommit` 一致；目标 Manifest 的合法
-控制转换和目标 Bundle 新增 Evidence 不作为实现漂移。
+控制转换、精确的 Bundle 锁和目标 Bundle 新增 regular Evidence 不作为实现漂移。随后所有
+Gate 命令都在由该 Commit 创建的隔离 detached snapshot 中运行，不执行 Coordinator 工作树。
 
 所有命令都先定位 `scripts/harness.sh` 所属仓库，因此可从任意工作目录调用。strict Feature
 只能由 `transition` / `complete` 推进；`doctor` 只输出诊断，不修改 Manifest。

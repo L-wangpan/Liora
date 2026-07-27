@@ -183,7 +183,8 @@ Verify 按 Profile 检查必要规划产物，并执行 Manifest 声明的 Harne
 UI Feature 还执行 `screenshot-test`：机器检查 PNG 与 hierarchy 的尺寸、边界、对齐和重叠，
 Harness Runner 将 Scenario 证据索引汇入 Verification Run Report。
 Verify 在命令执行前将声明 Scope 内的当前内容与 `implementationCommit` 对账，并把 Commit
-Tree 与检查 Scope 写入 schema v2 Run Sidecar。Review 返工必须先创建新的 Integration Commit，
+Tree 与检查 Scope 写入 schema v2 Run Sidecar；所有 Gate 命令在该 Commit 的隔离 detached
+snapshot 中运行，只 overlay 已机械验证的目标 Manifest 控制转换。Review 返工必须先创建新的 Integration Commit，
 再用同一次 `CHANGES_REQUIRED -> IMPLEMENTED` 原子转换绑定它并清空旧下游证据。
 
 ### Review And Completion

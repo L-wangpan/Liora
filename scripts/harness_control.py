@@ -12,6 +12,8 @@ import fcntl
 import json
 import os
 import re
+import secrets
+import stat
 from pathlib import Path, PurePosixPath
 import subprocess
 import sys
@@ -526,6 +528,159 @@ def _target_control_paths(manifest: dict[str, Any]) -> tuple[str, str]:
     return f"{bundle}/manifest.json", f"{bundle}/evidence/"
 
 
+def _git_index_entries(root: Path) -> dict[str, GitObjectEntry]:
+    result = _run_git(root, "ls-files", "--stage", "-z")
+    if result.returncode != 0:
+        raise ControlError(f"Git index lookup failed: {result.stderr.strip()}")
+    entries: dict[str, GitObjectEntry] = {}
+    for record in _nul_fields(result.stdout, "index"):
+        if "\t" not in record:
+            raise ControlError("Git index returned invalid data")
+        metadata, raw_path = record.split("\t", 1)
+        fields = metadata.split()
+        path = _normalize_git_path(raw_path)
+        if (
+            len(fields) != 3
+            or re.fullmatch(r"[0-7]{6}", fields[0]) is None
+            or COMMIT_PATTERN.fullmatch(fields[1]) is None
+            or fields[2] != "0"
+            or path in entries
+        ):
+            raise ControlError(f"Git index returned invalid entry for {path}")
+        entries[path] = GitObjectEntry(fields[0], "blob", fields[1], path)
+    return entries
+
+
+def _git_commit_file_entries(root: Path, commit: str) -> dict[str, GitObjectEntry]:
+    result = _run_git(root, "ls-tree", "-r", "--full-tree", "-z", commit)
+    if result.returncode != 0:
+        raise ControlError(
+            f"Git tree lookup failed for {commit}: {result.stderr.strip()}"
+        )
+    entries: dict[str, GitObjectEntry] = {}
+    for record in _nul_fields(result.stdout, "tree"):
+        if "\t" not in record:
+            raise ControlError("Git tree returned invalid data")
+        metadata, raw_path = record.split("\t", 1)
+        fields = metadata.split()
+        path = _normalize_git_path(raw_path)
+        if (
+            len(fields) != 3
+            or re.fullmatch(r"[0-7]{6}", fields[0]) is None
+            or COMMIT_PATTERN.fullmatch(fields[2]) is None
+            or path in entries
+        ):
+            raise ControlError(f"Git tree returned invalid entry for {path}")
+        entries[path] = GitObjectEntry(fields[0], fields[1], fields[2], path)
+    return entries
+
+
+def _scoped_worktree_entries(root: Path, scopes: list[str]) -> dict[str, os.stat_result]:
+    """Enumerate scoped filesystem leaves without consulting Git ignore config."""
+    entries: dict[str, os.stat_result] = {}
+
+    def visit(path: Path, relative: str) -> None:
+        try:
+            metadata = path.lstat()
+        except FileNotFoundError:
+            return
+        if stat.S_ISDIR(metadata.st_mode) and not stat.S_ISLNK(metadata.st_mode):
+            try:
+                with os.scandir(path) as iterator:
+                    children = sorted(iterator, key=lambda child: child.name)
+            except OSError as error:
+                raise ControlError(f"cannot traverse scoped path {relative}: {error}") from error
+            for child in children:
+                child_relative = f"{relative}/{child.name}"
+                visit(Path(child.path), child_relative)
+            return
+        entries[relative] = metadata
+
+    for scope in scopes:
+        base = scope[:-3] if scope.endswith("/**") else scope
+        base_path = _safe_repository_path(Path(base), root, "declared scope")
+        visit(base_path, PurePosixPath(base).as_posix())
+    return entries
+
+
+def _validate_scoped_tracked_identity(
+    root: Path, implementation: str, scopes: list[str], manifest_path: str
+) -> tuple[
+    dict[str, GitObjectEntry],
+    dict[str, os.stat_result],
+]:
+    index_entries = _git_index_entries(root)
+    commit_entries = _git_commit_file_entries(root, implementation)
+    worktree_entries = _scoped_worktree_entries(root, scopes)
+    for path, committed in commit_entries.items():
+        if not scope_is_allowed(path, scopes):
+            continue
+        indexed = index_entries.get(path)
+        index_mismatch = indexed is None or (
+            indexed.mode != committed.mode
+            or indexed.object_id != committed.object_id
+        )
+        if index_mismatch:
+            if (
+                path == manifest_path
+                and indexed is not None
+                and indexed.mode == committed.mode
+            ):
+                pass
+            else:
+                raise ControlError(
+                    "Git index differs from implementationCommit at scoped path "
+                    f"{path}"
+                )
+        actual = worktree_entries.get(path)
+        if actual is None:
+            raise ControlError(
+                "working tree differs from implementationCommit at scoped path "
+                f"{path}"
+            )
+        if committed.mode in {"100644", "100755"}:
+            if not stat.S_ISREG(actual.st_mode):
+                raise ControlError(f"scoped path must be a regular file: {path}")
+            expected_executable = committed.mode == "100755"
+            actual_executable = bool(actual.st_mode & 0o111)
+            if actual_executable != expected_executable:
+                raise ControlError(
+                    "working-tree mode differs from implementationCommit at "
+                    f"scoped path {path}"
+                )
+        elif committed.mode == "120000":
+            if not stat.S_ISLNK(actual.st_mode):
+                raise ControlError(
+                    "working-tree mode differs from implementationCommit at "
+                    f"scoped path {path}"
+                )
+        else:
+            raise ControlError(
+                f"unsupported Git mode {committed.mode} in declared scope: {path}"
+            )
+    return commit_entries, worktree_entries
+
+
+def _validate_new_verify_entry(
+    root: Path,
+    path: str,
+    manifest_path: str,
+    evidence_prefix: str,
+) -> bool:
+    bundle = manifest_path.rsplit("/", 1)[0]
+    if path == f"{bundle}/.harness-transition.lock":
+        candidate = _safe_repository_path(Path(path), root, "transition lock")
+        if not stat.S_ISREG(candidate.lstat().st_mode):
+            raise ControlError("transition lock must be a regular file")
+        return True
+    if path.startswith(evidence_prefix) and _is_append_only_evidence_path(path):
+        candidate = _safe_repository_path(Path(path), root, "Evidence")
+        if not stat.S_ISREG(candidate.lstat().st_mode):
+            raise ControlError(f"new Evidence must be a regular file: {path}")
+        return True
+    return False
+
+
 def _validate_verify_manifest_delta(
     root: Path, manifest: dict[str, Any], implementation: str
 ) -> None:
@@ -543,6 +698,7 @@ def _validate_verify_manifest_delta(
             root,
             before_root=before_root,
             after_root=root,
+            verify_git_root=root,
         )
     except (ControlError, HarnessError, OSError, ValueError) as error:
         raise ControlError(
@@ -562,6 +718,9 @@ def _validate_verify_execution_tree(
     manifest_path, evidence_prefix = _target_control_paths(manifest)
     scopes = manifest["control"]["writeScopes"]
     manifest_changed = False
+    commit_entries, worktree_entries = _validate_scoped_tracked_identity(
+        root, implementation, scopes, manifest_path
+    )
 
     for entry in _git_worktree_diff_entries(root, implementation):
         paths = [
@@ -587,16 +746,14 @@ def _validate_verify_execution_tree(
             f"{relevant[0]}"
         )
 
-    untracked = _run_git(root, "ls-files", "--others", "--exclude-standard", "-z")
-    if untracked.returncode != 0:
-        raise ControlError(
-            f"Git untracked-file lookup failed: {untracked.stderr.strip()}"
-        )
-    for value in _nul_fields(untracked.stdout, "untracked-file"):
-        path = _normalize_git_path(value)
-        if not scope_is_allowed(path, scopes):
+    for path in sorted(worktree_entries):
+        if path in commit_entries:
+            if path == evidence_prefix.rstrip("/") or path.startswith(evidence_prefix):
+                candidate = _safe_repository_path(Path(path), root, "Evidence")
+                if not stat.S_ISREG(candidate.lstat().st_mode):
+                    raise ControlError(f"Evidence must be a regular file: {path}")
             continue
-        if path.startswith(evidence_prefix):
+        if _validate_new_verify_entry(root, path, manifest_path, evidence_prefix):
             continue
         raise ControlError(
             f"working tree has untracked content in declared scope: {path}"
@@ -1149,6 +1306,168 @@ def _failed_verify_result(
     return VerifyResult("FAILED", report, metadata, commands)
 
 
+@contextmanager
+def _verify_execution_snapshot(
+    coordinator_root: Path,
+    manifest_relative: str,
+    implementation_commit: str,
+    manifest: dict[str, Any],
+):
+    with tempfile.TemporaryDirectory(prefix="harness-verify-snapshot-") as directory:
+        snapshot_root = Path(directory) / "repository"
+        clone = subprocess.run(
+            [
+                "git",
+                "clone",
+                "-q",
+                "--shared",
+                "--no-checkout",
+                "--",
+                str(coordinator_root),
+                str(snapshot_root),
+            ],
+            text=True,
+            capture_output=True,
+        )
+        if clone.returncode != 0:
+            raise ControlError(
+                f"cannot create Verify execution snapshot: {clone.stderr.strip()}"
+            )
+        checkout = _run_git(
+            snapshot_root, "checkout", "-q", "--detach", "--force", implementation_commit
+        )
+        if checkout.returncode != 0:
+            raise ControlError(
+                "cannot checkout Verify execution snapshot at "
+                f"{implementation_commit}: {checkout.stderr.strip()}"
+            )
+        relative = Path(manifest_relative)
+        destination = _safe_repository_path(
+            relative, snapshot_root, "snapshot Feature Manifest"
+        )
+        if not destination.exists() or not destination.is_file():
+            raise ControlError("implementation snapshot has no regular target Manifest")
+        destination.write_text(
+            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        yield snapshot_root
+
+
+def _run_verify_gates(
+    execution_root: Path,
+    evidence_root: Path,
+    manifest: dict[str, Any],
+    manifest_relative: str,
+    feature_id: str,
+    actual_run_id: str,
+    execution_tree: dict[str, Any],
+) -> VerifyResult:
+    execution_root = execution_root.resolve()
+    evidence_root = evidence_root.resolve()
+    commands: list[dict[str, Any]] = []
+    validate_command = [
+        sys.executable,
+        "scripts/harness_control.py",
+        "validate-feature",
+        manifest_relative,
+        "--phase",
+        "verify",
+    ]
+    commands.append(_run_verify_command(validate_command, execution_root))
+    if commands[-1]["exitCode"] != 0:
+        return VerifyResult("FAILED", None, None, commands)
+
+    preflight_commands = (
+        ["scripts/harness.sh", "protocol"],
+        [
+            sys.executable,
+            "scripts/screenshot_validator.py",
+            "validate-manifest",
+            manifest_relative,
+        ],
+    )
+    for argv in preflight_commands:
+        commands.append(_run_verify_command(argv, execution_root))
+        if commands[-1]["exitCode"] != 0:
+            failure = f"Preflight command failed with exit {commands[-1]['exitCode']}"
+            return _failed_verify_result(
+                evidence_root,
+                manifest,
+                actual_run_id,
+                commands,
+                failure,
+                execution_tree,
+            )
+
+    try:
+        required_tasks = manifest["verification"]["requiredHarnessTasks"]
+        required_classes = manifest["verification"]["requiredTestClasses"]
+        task_commands = [
+            (_verify_task_argv(task, feature_id), task in {"unit", "android"})
+            for task in required_tasks
+        ]
+        _required_test_task_mapping(
+            execution_root, required_classes, required_tasks
+        )
+        needs_fresh_results = bool(required_classes) or any(
+            fresh for _, fresh in task_commands
+        )
+        before = (
+            snapshot_test_results(execution_root) if needs_fresh_results else {}
+        )
+    except (ControlError, HarnessError, OSError) as error:
+        return _failed_verify_result(
+            evidence_root,
+            manifest,
+            actual_run_id,
+            commands,
+            str(error),
+            execution_tree,
+        )
+    for argv, fresh_tests in task_commands:
+        commands.append(
+            _run_verify_command(argv, execution_root, fresh_tests=fresh_tests)
+        )
+        if commands[-1]["exitCode"] != 0:
+            failure = f"Harness task failed with exit {commands[-1]['exitCode']}"
+            return _failed_verify_result(
+                evidence_root,
+                manifest,
+                actual_run_id,
+                commands,
+                failure,
+                execution_tree,
+            )
+
+    fresh_reports: list[str] = []
+    if needs_fresh_results:
+        try:
+            fresh_reports = validate_fresh_test_results(
+                execution_root, before, required_classes
+            )
+        except ControlError as error:
+            return _failed_verify_result(
+                evidence_root,
+                manifest,
+                actual_run_id,
+                commands,
+                str(error),
+                execution_tree,
+            )
+    report, metadata = _write_verify_evidence(
+        evidence_root,
+        manifest,
+        actual_run_id,
+        "PASSED",
+        commands,
+        fresh_reports,
+        None,
+        execution_tree,
+    )
+    return VerifyResult("PASSED", report, metadata, commands)
+
+
 def run_verify(
     feature_id: str, root: Path, run_id: str | None = None
 ) -> VerifyResult:
@@ -1189,52 +1508,22 @@ def run_verify(
             root, manifest, actual_run_id, commands, str(error)
         )
 
-    validate_command = [
-        sys.executable,
-        "scripts/harness_control.py",
-        "validate-feature",
-        manifest_relative,
-        "--phase",
-        "verify",
-    ]
-    commands.append(_run_verify_command(validate_command, root))
-    if commands[-1]["exitCode"] != 0:
-        return VerifyResult("FAILED", None, None, commands)
-
-    preflight_commands = (
-        ["scripts/harness.sh", "protocol"],
-        [
-            sys.executable,
-            "scripts/screenshot_validator.py",
-            "validate-manifest",
+    try:
+        with _verify_execution_snapshot(
+            root,
             manifest_relative,
-        ],
-    )
-    for argv in preflight_commands:
-        commands.append(_run_verify_command(argv, root))
-        if commands[-1]["exitCode"] != 0:
-            failure = f"Preflight command failed with exit {commands[-1]['exitCode']}"
-            return _failed_verify_result(
+            execution_tree["sourceCommit"],
+            manifest,
+        ) as execution_root:
+            return _run_verify_gates(
+                execution_root,
                 root,
                 manifest,
+                manifest_relative,
+                feature_id,
                 actual_run_id,
-                commands,
-                failure,
                 execution_tree,
             )
-
-    try:
-        required_tasks = manifest["verification"]["requiredHarnessTasks"]
-        required_classes = manifest["verification"]["requiredTestClasses"]
-        task_commands = [
-            (_verify_task_argv(task, feature_id), task in {"unit", "android"})
-            for task in required_tasks
-        ]
-        _required_test_task_mapping(root, required_classes, required_tasks)
-        needs_fresh_results = bool(required_classes) or any(
-            fresh for _, fresh in task_commands
-        )
-        before = snapshot_test_results(root) if needs_fresh_results else {}
     except (ControlError, HarnessError, OSError) as error:
         return _failed_verify_result(
             root,
@@ -1244,47 +1533,6 @@ def run_verify(
             str(error),
             execution_tree,
         )
-    for argv, fresh_tests in task_commands:
-        commands.append(
-            _run_verify_command(argv, root, fresh_tests=fresh_tests)
-        )
-        if commands[-1]["exitCode"] != 0:
-            failure = f"Harness task failed with exit {commands[-1]['exitCode']}"
-            return _failed_verify_result(
-                root,
-                manifest,
-                actual_run_id,
-                commands,
-                failure,
-                execution_tree,
-            )
-
-    fresh_reports: list[str] = []
-    if needs_fresh_results:
-        try:
-            fresh_reports = validate_fresh_test_results(
-                root, before, required_classes
-            )
-        except ControlError as error:
-            return _failed_verify_result(
-                root,
-                manifest,
-                actual_run_id,
-                commands,
-                str(error),
-                execution_tree,
-            )
-    report, metadata = _write_verify_evidence(
-        root,
-        manifest,
-        actual_run_id,
-        "PASSED",
-        commands,
-        fresh_reports,
-        None,
-        execution_tree,
-    )
-    return VerifyResult("PASSED", report, metadata, commands)
 
 
 def _safe_repository_path(path: Path, root: Path, label: str) -> Path:
@@ -1377,6 +1625,7 @@ def _validate_run_metadata(metadata: dict[str, Any]) -> None:
                 isinstance(argument, str) and argument for argument in argv
             ):
                 raise ControlError(f"{label}.argv must contain strings")
+            parsed_timestamps: dict[str, datetime] = {}
             for field in ("startedAt", "finishedAt"):
                 timestamp = command[field]
                 if not isinstance(timestamp, str) or not timestamp:
@@ -1389,6 +1638,11 @@ def _validate_run_metadata(metadata: dict[str, Any]) -> None:
                     ) from error
                 if parsed.tzinfo is None:
                     raise ControlError(f"{label}.{field} must include a timezone")
+                parsed_timestamps[field] = parsed
+            if parsed_timestamps["finishedAt"] < parsed_timestamps["startedAt"]:
+                raise ControlError(
+                    f"{label}.finishedAt must not precede startedAt"
+                )
             if type(command["exitCode"]) is not int:
                 raise ControlError(f"{label}.exitCode must be an integer")
             for field in ("stdout", "stderr"):
@@ -1654,6 +1908,8 @@ def validate_state_invariants(
     path: Path,
     root: Path,
     phase: str,
+    *,
+    verify_git_root: Path | None = None,
 ) -> None:
     if phase not in PHASES:
         raise ControlError(f"invalid validation phase {phase!r}")
@@ -1696,6 +1952,12 @@ def validate_state_invariants(
             raise ControlError(
                 "Verify Evidence executionTree.checkedScopes mismatch"
             )
+        if (
+            verify_git_root is not None
+            and status
+            in {"VERIFIED", "APPROVED", "CHANGES_REQUIRED", "DONE"}
+        ):
+            _validate_verify_git_identity(verify_git_root, manifest, verify)
     if (
         status in {"VERIFIED", "APPROVED", "DONE"}
         and verify is not None
@@ -1781,18 +2043,13 @@ def validate_feature(
     path: Path, root: Path, phase: str
 ) -> list[dict[str, str]]:
     manifest = load_manifest(path)
-    validate_state_invariants(manifest, path, root, phase)
+    validate_state_invariants(
+        manifest, path, root, phase, verify_git_root=root
+    )
     if enforcement_mode(manifest) is EnforcementMode.LEGACY_FROZEN:
         return []
     validate_feature_diff(manifest, root)
     validate_task_diffs(manifest, root)
-    verify_path = manifest["control"]["evidence"]["verify"]
-    if verify_path is not None:
-        verify_metadata = load_evidence_metadata(
-            Path(verify_path), root, manifest["featureId"]
-        )
-        if verify_metadata["schemaVersion"] == 2:
-            _validate_verify_git_identity(root, manifest, verify_metadata)
     if phase == "verify" and manifest["status"] != "IMPLEMENTED":
         raise ControlError("verify phase requires IMPLEMENTED status")
     if phase == "review" and manifest["status"] != "VERIFIED":
@@ -1911,6 +2168,7 @@ def validate_transition(
     *,
     before_root: Path | None = None,
     after_root: Path | None = None,
+    verify_git_root: Path | None = None,
 ) -> None:
     validate_manifest_shape(before)
     validate_manifest_shape(after)
@@ -1933,7 +2191,11 @@ def validate_transition(
     before_path = _state_manifest_path(before_state_root, before)
     after_path = _state_manifest_path(after_state_root, after)
     validate_state_invariants(
-        before, before_path, before_state_root, "transition"
+        before,
+        before_path,
+        before_state_root,
+        "transition",
+        verify_git_root=verify_git_root,
     )
     revision_changed = after["revision"] == before["revision"] + 1
     profile_changed = before["workflowProfile"] != after["workflowProfile"]
@@ -1994,7 +2256,13 @@ def validate_transition(
     if after.get("previousStatus") != source:
         raise ControlError("transition previousStatus must equal source status")
     _validate_rework_invalidation(before, after, after_state_root)
-    validate_state_invariants(after, after_path, after_state_root, "transition")
+    validate_state_invariants(
+        after,
+        after_path,
+        after_state_root,
+        "transition",
+        verify_git_root=verify_git_root,
+    )
 
 
 def _is_pre_control_active_v3(manifest: dict[str, Any]) -> bool:
@@ -2062,7 +2330,28 @@ def _validate_pre_control_active_v3_migration(
     before_path = _state_manifest_path(before_root, before)
     after_path = _state_manifest_path(after_root, after)
     _validate_pre_control_active_v3_shape(before, before_path)
-    validate_state_invariants(after, after_path, after_root, "transition")
+    validate_state_invariants(
+        after,
+        after_path,
+        after_root,
+        "transition",
+        verify_git_root=root,
+    )
+
+    mutable_top_level = {
+        "control",
+        "status",
+        "previousStatus",
+        "currentRole",
+        "currentRoleDisplayName",
+        "artifacts",
+        "provenance",
+        "verification",
+        "blockers",
+    }
+    for field in sorted(set(before).union(after).difference(mutable_top_level)):
+        if before.get(field) != after.get(field):
+            raise ControlError(f"pre-control migration changed {field}")
 
     for field in (
         "schemaVersion",
@@ -2088,6 +2377,38 @@ def _validate_pre_control_active_v3_migration(
             raise ControlError(
                 f"pre-control migration changed verification.{field}"
             )
+
+    before_verification = before["verification"]
+    after_verification = after["verification"]
+    ui_exception = (
+        after["status"] == "BLOCKED"
+        and after_verification["uiChange"] is True
+        and after_verification["screenshotPlan"] is None
+        and after_verification["screenshotRunId"] is None
+        and any(
+            isinstance(blocker, str)
+            and blocker.startswith("MISSING_SCREENSHOT_BINDING:")
+            for blocker in after.get("blockers", [])
+        )
+    )
+    optional_fields = ("uiChange", "screenshotPlan", "screenshotRunId")
+    if any(field in before_verification for field in optional_fields):
+        if before_verification.get("uiChange") is True and ui_exception:
+            if after_verification["uiChange"] is not True:
+                raise ControlError(
+                    "pre-control migration cannot clear verification.uiChange"
+                )
+        else:
+            for field in optional_fields:
+                if before_verification.get(field) != after_verification[field]:
+                    raise ControlError(
+                        f"pre-control migration changed verification.{field}"
+                    )
+    elif after_verification["uiChange"] is True and not ui_exception:
+        raise ControlError(
+            "pre-control migration may infer UI only for the exact BLOCKED "
+            "MISSING_SCREENSHOT_BINDING exception"
+        )
 
     source_status = before["status"]
     target_status = after["status"]
@@ -2509,14 +2830,8 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
                     _state_manifest_path(after_root, after),
                     after_root,
                     "transition",
+                    verify_git_root=root,
                 )
-                verify_path = after["control"]["evidence"]["verify"]
-                if verify_path is not None:
-                    verify_metadata = load_evidence_metadata(
-                        Path(verify_path), after_root, after["featureId"]
-                    )
-                    if verify_metadata["schemaVersion"] == 2:
-                        _validate_verify_git_identity(root, after, verify_metadata)
                 head_manifests.append(after)
                 continue
 
@@ -2546,18 +2861,12 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
                         root,
                         before_root=before_root,
                         after_root=after_root,
+                        verify_git_root=root,
                     )
             except (ControlError, HarnessError, OSError, ValueError) as error:
                 raise ControlError(
                     f"illegal Git transition for {manifest_path}: {error}"
                 ) from error
-            verify_path = after["control"]["evidence"]["verify"]
-            if verify_path is not None:
-                verify_metadata = load_evidence_metadata(
-                    Path(verify_path), after_root, after["featureId"]
-                )
-                if verify_metadata["schemaVersion"] == 2:
-                    _validate_verify_git_identity(root, after, verify_metadata)
             head_manifests.append(after)
 
         governance_owners: list[str] = []
@@ -2687,53 +2996,183 @@ def _clear_rework_evidence(candidate: dict[str, Any], root: Path) -> None:
         candidate["artifacts"]["latestRun"] = red["reportPath"]
 
 
-def _atomic_write_manifest(path: Path, manifest: dict[str, Any]) -> None:
+def _open_directory_nofollow(path: Path, trusted_root: Path) -> int:
+    absolute = path.absolute()
+    root_lexical = trusted_root.absolute()
+    try:
+        relative = absolute.relative_to(root_lexical)
+    except ValueError as error:
+        raise ControlError(f"directory escapes trusted repository root: {path}") from error
+    directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    descriptor = os.open(root_lexical.resolve(), directory_flags | nofollow)
+    try:
+        for part in relative.parts:
+            next_descriptor = os.open(
+                part,
+                directory_flags | nofollow,
+                dir_fd=descriptor,
+            )
+            os.close(descriptor)
+            descriptor = next_descriptor
+        return descriptor
+    except OSError as error:
+        os.close(descriptor)
+        raise ControlError(
+            f"Feature Bundle path contains a symbolic link or invalid directory: {path}"
+        ) from error
+
+
+def _read_manifest_at(
+    bundle_descriptor: int,
+) -> tuple[dict[str, Any], bytes, tuple[int, int]]:
+    try:
+        descriptor = os.open(
+            "manifest.json",
+            os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+            dir_fd=bundle_descriptor,
+        )
+    except OSError as error:
+        raise ControlError(
+            "Feature Manifest is missing, invalid, or a symbolic link"
+        ) from error
+    try:
+        metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(metadata.st_mode):
+            raise ControlError("Feature Manifest must be a regular file")
+        with os.fdopen(descriptor, "rb") as stream:
+            descriptor = -1
+            payload = stream.read()
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+    try:
+        manifest = json.loads(payload.decode("utf-8"))
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise ControlError("invalid Feature Manifest JSON") from error
+    if not isinstance(manifest, dict):
+        raise ControlError("Feature Manifest must be a JSON object")
+    return manifest, payload, (metadata.st_dev, metadata.st_ino)
+
+
+def _atomic_write_manifest_at(
+    bundle_descriptor: int,
+    manifest: dict[str, Any],
+    expected_payload: bytes,
+    expected_identity: tuple[int, int],
+) -> None:
     payload = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode(
         "utf-8"
     )
-    descriptor, temporary_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
-    )
-    temporary_path = Path(temporary_name)
+    descriptor = -1
+    temporary_name = ""
     try:
+        for _ in range(100):
+            temporary_name = f".manifest.json.{secrets.token_hex(12)}.tmp"
+            try:
+                descriptor = os.open(
+                    temporary_name,
+                    os.O_CREAT
+                    | os.O_EXCL
+                    | os.O_WRONLY
+                    | getattr(os, "O_NOFOLLOW", 0),
+                    0o600,
+                    dir_fd=bundle_descriptor,
+                )
+                break
+            except FileExistsError:
+                continue
+        if descriptor < 0:
+            raise ControlError("cannot allocate atomic Feature Manifest temp file")
         os.fchmod(descriptor, 0o600)
         with os.fdopen(descriptor, "wb") as stream:
             descriptor = -1
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary_path, path)
-        directory_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
-        directory_descriptor = os.open(path.parent, directory_flags)
-        try:
-            os.fsync(directory_descriptor)
-        finally:
-            os.close(directory_descriptor)
+        _, current_payload, current_identity = _read_manifest_at(bundle_descriptor)
+        if (
+            current_payload != expected_payload
+            or current_identity != expected_identity
+        ):
+            raise ControlError(
+                "Feature Manifest changed concurrently before atomic replace"
+            )
+        os.replace(
+            temporary_name,
+            "manifest.json",
+            src_dir_fd=bundle_descriptor,
+            dst_dir_fd=bundle_descriptor,
+        )
+        temporary_name = ""
+        os.fsync(bundle_descriptor)
     finally:
         if descriptor >= 0:
             os.close(descriptor)
-        if temporary_path.exists():
-            temporary_path.unlink()
+        if temporary_name:
+            try:
+                os.unlink(temporary_name, dir_fd=bundle_descriptor)
+            except FileNotFoundError:
+                pass
+
+
+def _atomic_write_manifest(path: Path, manifest: dict[str, Any]) -> None:
+    root = _repository_root_from_manifest(path)
+    bundle_descriptor = _open_directory_nofollow(path.parent, root)
+    try:
+        _, expected_payload, expected_identity = _read_manifest_at(bundle_descriptor)
+        _atomic_write_manifest_at(
+            bundle_descriptor, manifest, expected_payload, expected_identity
+        )
+    finally:
+        os.close(bundle_descriptor)
 
 
 @contextmanager
 def _manifest_transition_lock(path: Path):
-    lock_path = path.with_name(".harness-transition.lock")
+    root = _repository_root_from_manifest(path)
+    bundle_descriptor = _open_directory_nofollow(path.parent, root)
     flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
-    descriptor = os.open(lock_path, flags, 0o600)
     try:
-        os.fchmod(descriptor, 0o600)
+        descriptor = os.open(
+            ".harness-transition.lock",
+            flags,
+            0o600,
+            dir_fd=bundle_descriptor,
+        )
+    except OSError as error:
+        os.close(bundle_descriptor)
+        raise ControlError("transition lock is invalid or a symbolic link") from error
+    try:
+        lock_metadata = os.fstat(descriptor)
+        if not stat.S_ISREG(lock_metadata.st_mode):
+            raise ControlError("transition lock must be a regular file")
+        if stat.S_IMODE(lock_metadata.st_mode) != 0o600:
+            raise ControlError("existing transition lock must have mode 0600")
         fcntl.flock(descriptor, fcntl.LOCK_EX)
-        yield
+        current_lock = os.stat(
+            ".harness-transition.lock",
+            dir_fd=bundle_descriptor,
+            follow_symlinks=False,
+        )
+        if (
+            current_lock.st_dev != lock_metadata.st_dev
+            or current_lock.st_ino != lock_metadata.st_ino
+        ):
+            raise ControlError("transition lock changed during acquisition")
+        yield root, bundle_descriptor
     finally:
         try:
             fcntl.flock(descriptor, fcntl.LOCK_UN)
         finally:
             os.close(descriptor)
+            os.close(bundle_descriptor)
 
 
 def _transition_manifest_locked(
     path: Path,
+    root: Path,
+    bundle_descriptor: int,
     target: str,
     expected_status: str,
     expected_revision: int,
@@ -2742,8 +3181,7 @@ def _transition_manifest_locked(
     dry_run: bool,
     implementation_commit: str | None,
 ) -> dict[str, Any]:
-    root = _repository_root_from_manifest(path)
-    before = load_manifest(path)
+    before, before_payload, before_identity = _read_manifest_at(bundle_descriptor)
     validate_manifest_shape(before, path)
     if before["status"] != expected_status:
         raise ControlError(
@@ -2757,6 +3195,7 @@ def _transition_manifest_locked(
         raise ControlError(f"invalid Feature status {target!r}")
     if role is None:
         raise ControlError("transition requires target role")
+    _validate_role(role, target)
 
     rework_edge = (
         before["status"] == "CHANGES_REQUIRED" and target == "IMPLEMENTED"
@@ -2821,9 +3260,13 @@ def _transition_manifest_locked(
     if rework_edge:
         validate_feature_diff(candidate, root)
         validate_task_diffs(candidate, root)
-    validate_transition(before, candidate, root)
+    validate_transition(
+        before, candidate, root, verify_git_root=root
+    )
     if not dry_run:
-        _atomic_write_manifest(path, candidate)
+        _atomic_write_manifest_at(
+            bundle_descriptor, candidate, before_payload, before_identity
+        )
     return candidate
 
 
@@ -2838,9 +3281,11 @@ def transition_manifest(
     implementation_commit: str | None = None,
 ) -> dict[str, Any]:
     path = path.absolute()
-    with _manifest_transition_lock(path):
+    with _manifest_transition_lock(path) as (root, bundle_descriptor):
         return _transition_manifest_locked(
             path,
+            root,
+            bundle_descriptor,
             target,
             expected_status,
             expected_revision,

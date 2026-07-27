@@ -200,11 +200,14 @@ scripts/harness.sh verify <feature>
 4. 一份 Run Report 绑定 Commit、Feature Revision、唯一 Run ID 和聚合证据。
 5. `uiChange: true` 时，`screenshot-test` 校验全部 Screenshot Scenario；Run Report 建立
    Scenario 到 PNG、hierarchy 与命令结果的证据索引。
-6. 执行首个 Gate 命令前，声明 Scope 内的 tracked、dirty 和相关 untracked 实现内容必须与
-   `implementationCommit` 一致；只允许目标 Manifest 的合法控制转换、持久锁和目标 Bundle
-   新增 Evidence。新 Verify Sidecar 使用 schema v2 记录 Source Commit、Git Tree 与已检查 Scope。
+6. 执行首个 Gate 命令前，声明 Scope 内的 tracked、dirty、mode 和全部 untracked 内容（不受
+   ignore/exclude 配置影响）必须与 `implementationCommit` 一致；只允许目标 Manifest 的合法
+   控制转换、精确持久锁和目标 Bundle 新增 regular、无 symlink Evidence。所有 Gate 命令在
+   该 Commit 的隔离 detached snapshot 中运行。新 Verify Sidecar 使用 schema v2 记录 Source
+   Commit、Git Tree 与已检查 Scope。
 7. Verify 的每个命令条目必须精确包含 `argv`、`startedAt`、`finishedAt`、`exitCode`、
    `stdout`、`stderr`；顶层 `PASSED` 时所有 `exitCode` 必须为零。
+   `finishedAt` 不得早于 `startedAt`。
 
 ### Screenshot Evidence Contract
 
