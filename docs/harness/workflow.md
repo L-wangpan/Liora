@@ -206,3 +206,11 @@ UI Feature 的独立 Review 必须打开所有 Screenshot Scenario，检查截�
 
 只有验证和适用的 Review 都仍绑定当前 Integration Commit，且没有阻塞项时，Coordinator
 才能推进到 `DONE`。
+
+## CI And Merge Policy
+
+CI 是控制面强制点:`ci-validate` 逐 commit 链式校验相邻状态转换,一次 PR 可含多个合法边;
+`verify-changed` 对变更且已实现的严格 Feature 在其 `implementationCommit` 快照中真跑 `verify`。
+链式校验依赖线性历史,**禁止 squash 合并**(用 merge commit 或 rebase 保留逐 commit 历史)。
+`contractVersion 2` 的 Feature 额外要求 implementers 覆盖 git 实现作者、reviewer 等于 Review commit
+作者且非实现者(除非 `allowSelfReview`)。

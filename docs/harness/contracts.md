@@ -275,3 +275,26 @@ Participants 与 Report 路径；Manifest 的 Sidecar 和 Markdown 引用必须�
 
 只有验证证据和适用的 Review 仍对应当前 Integration Commit，所有 Required Task 已成功或
 被明确允许跳过，且没有未解决阻塞项时，Coordinator 才能推进到 `DONE`。
+
+## CI Enforcement And Merge Policy
+
+CI(`.github/workflows/harness.yml`)是控制面的强制点,依次执行 `protocol`、`control-test`、
+`scheduler-test`、`screenshot-validator-test`、`ci-validate <base> <head>` 和
+`verify-changed <base> <head>`。`verify-changed` 会对本次范围内变更且 `IMPLEMENTED` 及以后的
+严格 Feature 在其 `implementationCommit` 快照中**真跑** `verify`,不信任已提交的证据文件。
+
+`ci-validate` 逐 commit 校验每个变更 Manifest 的相邻状态转换,因此一次 PR 可以合法推进多个
+状态边。该链式校验依赖线性、可逐 commit 追溯的历史:**合并必须保留线性历史(merge commit
+或 rebase),禁止 squash**;squash 会把逐 commit 转换塌缩成一次跨多边的跳变而被拒。必须在
+仓库 Branch Protection 中要求 `Validate Harness` check、Require linear history 并禁止直接 push,
+否则以上强制仍是自愿的。
+
+## contractVersion 2 Identity Binding
+
+`control.contractVersion: 2` 为可选的 git 身份绑定契约(`contractVersion: 1` 行为不变):
+
+1. `control.implementers` 必须覆盖 `baseCommit..implementationCommit` 的全部 git 作者(不可少报)。
+2. Review Evidence 的 `reviewerId` 必须等于引入该 Review 文件的 commit 作者,且不得属于实现作者
+   集合,除非声明 `control.allowSelfReview: {reason: <非空>}`。
+3. 该绑定仅在 git 可用时(`ci-validate`、本地 `verify`/`transition`)生效,并且是机械辅助,不宣称
+   证明外部身份真实性;真正的独立性仍需人工保证。

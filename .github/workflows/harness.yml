@@ -11,7 +11,7 @@ jobs:
   validate:
     name: Validate Harness
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Check out full history
         uses: actions/checkout@v4
@@ -23,7 +23,26 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: Validate repository and Git transition
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Validate repository, Git transition and re-run verify
         shell: bash
         env:
           BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
@@ -38,3 +57,4 @@ jobs:
             exit 0
           fi
           scripts/harness.sh ci-validate "$BASE_SHA" "$GITHUB_SHA"
+          scripts/harness.sh verify-changed "$BASE_SHA" "$GITHUB_SHA"

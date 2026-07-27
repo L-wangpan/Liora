@@ -296,6 +296,21 @@ case "$TASK" in
     )
     python3 scripts/harness_control.py "${control_args[@]}"
     ;;
+  verify-changed)
+    base_commit="${2:-}"
+    head_commit="${3:-}"
+    if [[ -z "$base_commit" || -z "$head_commit" ]]; then
+      echo "Usage: scripts/harness.sh verify-changed <base-commit> <head-commit>" >&2
+      exit 1
+    fi
+    control_args=(
+      verify-changed
+      --base "$base_commit"
+      --head "$head_commit"
+      --root "$REPOSITORY_ROOT"
+    )
+    python3 scripts/harness_control.py "${control_args[@]}"
+    ;;
   screenshot-test)
     feature_id="${2:-}"
     if [[ -z "$feature_id" ]]; then
@@ -323,7 +338,7 @@ case "$TASK" in
     python3 scripts/harness_scheduler.py schedule "$manifest_path"
     ;;
   *)
-    echo "Usage: scripts/harness.sh [protocol|unit|android|build|all|scheduler-test|screenshot-validator-test|control-test|screenshot-test <feature>|schedule <feature>|verify <feature> [--run-id RUN_ID]|validate-feature <feature> [--phase PHASE]|transition <feature> <target> ...|complete <feature> ...|doctor|ci-validate <base-commit> <head-commit>]"
+    echo "Usage: scripts/harness.sh [protocol|unit|android|build|all|scheduler-test|screenshot-validator-test|control-test|screenshot-test <feature>|schedule <feature>|verify <feature> [--run-id RUN_ID]|validate-feature <feature> [--phase PHASE]|transition <feature> <target> ...|complete <feature> ...|doctor|ci-validate <base-commit> <head-commit>|verify-changed <base-commit> <head-commit>]"
     exit 1
     ;;
 esac

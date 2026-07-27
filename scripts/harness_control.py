@@ -240,12 +240,12 @@ def enforcement_mode(manifest: dict[str, Any]) -> EnforcementMode:
     if (
         isinstance(control, dict)
         and type(control.get("contractVersion")) is int
-        and control["contractVersion"] == 1
+        and control["contractVersion"] in {1, 2}
     ):
         return EnforcementMode.STRICT
     if control is None and manifest.get("status") == "DONE":
         return EnforcementMode.LEGACY_FROZEN
-    raise ControlError("active Feature requires control contractVersion 1")
+    raise ControlError("active Feature requires control contractVersion 1 or 2")
 
 
 def _validate_exact_keys(value: Any, expected: set[str], label: str) -> None:
@@ -382,6 +382,22 @@ def _validate_control_shape(control: dict[str, Any], path: Path | None) -> None:
         if evidence[field] is not None and not isinstance(evidence[field], str):
             raise ControlError(f"control.evidence.{field} must be a string or null")
 
+    self_review = control.get("allowSelfReview")
+    if self_review is not None:
+        if control.get("contractVersion") != 2:
+            raise ControlError(
+                "control.allowSelfReview requires contractVersion 2"
+            )
+        if (
+            not isinstance(self_review, dict)
+            or set(self_review) != {"reason"}
+            or not isinstance(self_review.get("reason"), str)
+            or not self_review["reason"].strip()
+        ):
+            raise ControlError(
+                "control.allowSelfReview must be an object with a non-empty reason"
+            )
+
 
 def validate_manifest_shape(
     manifest: dict[str, Any], path: Path | None = None
@@ -390,7 +406,18 @@ def validate_manifest_shape(
     mode = enforcement_mode(manifest)
     if mode is not EnforcementMode.STRICT:
         return
-    _validate_exact_keys(manifest["control"], CONTROL_KEYS, "control")
+    control = manifest["control"]
+    if not isinstance(control, dict):
+        raise ControlError("control must be an object")
+    allowed_control_keys = CONTROL_KEYS
+    if control.get("contractVersion") == 2:
+        allowed_control_keys = CONTROL_KEYS | {"allowSelfReview"}
+    unknown_control = sorted(set(control).difference(allowed_control_keys))
+    if unknown_control:
+        raise ControlError(f"control has unknown field '{unknown_control[0]}'")
+    missing_control = sorted(CONTROL_KEYS.difference(control))
+    if missing_control:
+        raise ControlError(f"control is missing field '{missing_control[0]}'")
     _validate_positive_revision(manifest["revision"])
     profile = manifest.get("workflowProfile", "FULL")
     if profile not in PROFILES:
@@ -1502,6 +1529,7 @@ def _verify_execution_snapshot(
     manifest_relative: str,
     implementation_commit: str,
     manifest: dict[str, Any],
+    overwrite_manifest: bool = True,
 ):
     sdk_locator = _validated_android_sdk_locator(coordinator_root)
     with tempfile.TemporaryDirectory(prefix="harness-verify-snapshot-") as directory:
@@ -1538,10 +1566,11 @@ def _verify_execution_snapshot(
         )
         if not destination.exists() or not destination.is_file():
             raise ControlError("implementation snapshot has no regular target Manifest")
-        destination.write_text(
-            json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
-            encoding="utf-8",
-        )
+        if overwrite_manifest:
+            destination.write_text(
+                json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
         _write_snapshot_sdk_locator(snapshot_root, sdk_locator)
         yield snapshot_root
 
@@ -1732,6 +1761,96 @@ def run_verify(
             str(error),
             execution_tree,
         )
+
+
+IMPLEMENTED_OR_LATER = {"IMPLEMENTED", "VERIFIED", "APPROVED", "DONE"}
+
+
+def changed_strict_features(root: Path, base: str, head: str) -> list[str]:
+    root = root.resolve()
+    changed = set(_git_scope_paths(root, base, head))
+    features_directory = root / "docs" / "harness" / "features"
+    result: set[str] = set()
+    for path in manifest_paths(features_directory):
+        try:
+            manifest = load_manifest(path)
+            if enforcement_mode(manifest) is not EnforcementMode.STRICT:
+                continue
+        except (ControlError, HarnessError, OSError, ValueError):
+            continue
+        if manifest.get("status") not in IMPLEMENTED_OR_LATER:
+            continue
+        if not manifest.get("provenance", {}).get("implementationCommit"):
+            continue
+        feature_id = manifest["featureId"]
+        # Only re-verify a Feature whose own bundle changed in the range (i.e. it
+        # was actively worked on in this PR). A DONE Feature whose declared file
+        # scopes merely overlap a later Feature's change must not be re-verified:
+        # its recorded implementationCommit no longer matches the working tree.
+        bundle_prefix = f"docs/harness/features/{feature_id}/"
+        if any(item.startswith(bundle_prefix) for item in changed):
+            result.add(feature_id)
+    return sorted(result)
+
+
+def reverify_feature(feature_id: str, root: Path) -> str:
+    """Re-execute a Feature's verification gates in an isolated snapshot checked
+    out at its recorded implementationCommit, without trusting committed
+    evidence. Returns "PASSED" or "FAILED"."""
+    root = root.resolve()
+    features = root / "docs" / "harness" / "features"
+    manifest_path = find_manifest_path(features, feature_id)
+    manifest = load_manifest(manifest_path)
+    validate_manifest_shape(manifest, manifest_path)
+    if enforcement_mode(manifest) is not EnforcementMode.STRICT:
+        raise ControlError(f"{feature_id} is not a strict Feature")
+    implementation = manifest["provenance"]["implementationCommit"]
+    if implementation is None:
+        raise ControlError(f"{feature_id} has no implementationCommit to re-verify")
+    manifest_relative = manifest_path.relative_to(root).as_posix()
+    required_tasks = manifest["verification"]["requiredHarnessTasks"]
+    required_classes = manifest["verification"]["requiredTestClasses"]
+    with _verify_execution_snapshot(
+        root,
+        manifest_relative,
+        implementation,
+        manifest,
+        overwrite_manifest=False,
+    ) as execution_root:
+        task_commands = [
+            (_verify_task_argv(task, feature_id), task in {"unit", "android"})
+            for task in required_tasks
+        ]
+        try:
+            _required_test_task_mapping(execution_root, required_classes, required_tasks)
+        except (ControlError, HarnessError, OSError):
+            return "FAILED"
+        needs_fresh = bool(required_classes) or any(fresh for _, fresh in task_commands)
+        before = snapshot_test_results(execution_root) if needs_fresh else {}
+        for argv, fresh in task_commands:
+            command = _run_verify_command(argv, execution_root, fresh_tests=fresh)
+            if command["exitCode"] != 0:
+                return "FAILED"
+        if needs_fresh:
+            try:
+                validate_fresh_test_results(execution_root, before, required_classes)
+            except ControlError:
+                return "FAILED"
+    return "PASSED"
+
+
+def verify_changed(root: Path, base: str, head: str) -> int:
+    root = root.resolve()
+    features = changed_strict_features(root, base, head)
+    results: list[dict[str, Any]] = []
+    exit_code = 0
+    for feature_id in features:
+        status = reverify_feature(feature_id, root)
+        results.append({"featureId": feature_id, "status": status})
+        if status != "PASSED":
+            exit_code = 1
+    print(json.dumps({"features": results}, ensure_ascii=False, indent=2))
+    return exit_code
 
 
 def _safe_repository_path(path: Path, root: Path, label: str) -> Path:
@@ -2126,6 +2245,66 @@ def _validate_red_git_identity(
         )
 
 
+def _normalize_identity(value: str) -> str:
+    return value.strip().lower()
+
+
+def _git_commit_authors(root: Path, base: str, head: str) -> set[str]:
+    result = _run_git(root, "log", "--format=%ae", f"{base}..{head}")
+    if result.returncode != 0:
+        raise ControlError(
+            f"cannot list commit authors for {base}..{head}: {result.stderr.strip()}"
+        )
+    return {
+        _normalize_identity(line)
+        for line in result.stdout.splitlines()
+        if line.strip()
+    }
+
+
+def _review_evidence_author(root: Path, report_path: str) -> str:
+    result = _run_git(
+        root, "log", "--diff-filter=A", "--format=%ae", "-1", "--", report_path
+    )
+    author = result.stdout.strip() if result.returncode == 0 else ""
+    if not author:
+        raise ControlError(
+            f"cannot resolve Git author for review evidence {report_path}"
+        )
+    return _normalize_identity(author)
+
+
+def _validate_review_git_identity(
+    root: Path, manifest: dict[str, Any], review: dict[str, Any]
+) -> None:
+    # Git-authorship binding is opt-in via contractVersion 2; contractVersion 1
+    # keeps the historical self-declared consistency check untouched.
+    if manifest["control"].get("contractVersion") != 2:
+        return
+    implementation = manifest["provenance"]["implementationCommit"]
+    if implementation is None:
+        return
+    base = manifest["provenance"]["baseCommit"]
+    _require_git_commit(root, base, "provenance.baseCommit")
+    _require_git_commit(root, implementation, "provenance.implementationCommit")
+    implementation_authors = _git_commit_authors(root, base, implementation)
+    declared = {_normalize_identity(item) for item in manifest["control"]["implementers"]}
+    missing = sorted(implementation_authors.difference(declared))
+    if missing:
+        raise ControlError(
+            f"control.implementers must cover Git implementation author {missing[0]}"
+        )
+    reviewer = _normalize_identity(review["reviewerId"])
+    review_author = _review_evidence_author(root, review["reportPath"])
+    if reviewer != review_author:
+        raise ControlError(
+            "reviewerId must match the Git author of the review evidence"
+        )
+    allow_self_review = manifest["control"].get("allowSelfReview")
+    if reviewer in implementation_authors and allow_self_review is None:
+        raise ControlError("reviewer participated in implementation")
+
+
 def _validate_execution_completion(manifest: dict[str, Any]) -> None:
     execution = manifest.get("execution")
     if execution is None:
@@ -2181,6 +2360,11 @@ def validate_state_invariants(
             raise ControlError("Review implementation participants mismatch")
         if not _same_commit_id(review["reviewedCommit"], implementation_commit):
             raise ControlError("Review Evidence Commit mismatch")
+        if (
+            verify_git_root is not None
+            and _git_repository_available(verify_git_root)
+        ):
+            _validate_review_git_identity(verify_git_root, manifest, review)
 
     verify = evidence.get("verify")
     if verify is not None and not _same_commit_id(
@@ -2547,6 +2731,12 @@ def validate_transition(
                 raise ControlError(
                     f"transition changed control.{field} without Revision increment"
                 )
+        if before["control"].get("allowSelfReview") != after["control"].get(
+            "allowSelfReview"
+        ):
+            raise ControlError(
+                "transition changed control.allowSelfReview without Revision increment"
+            )
         if not _same_commit_id(
             before["provenance"]["baseCommit"],
             after["provenance"]["baseCommit"],
@@ -3209,6 +3399,60 @@ def _validate_governance_owner(
             )
 
 
+def _validate_transition_chain(
+    root: Path,
+    manifest_path: str,
+    base: str,
+    head: str,
+    before: dict[str, Any],
+    after: dict[str, Any],
+    *,
+    before_root: Path,
+    after_root: Path,
+) -> None:
+    # A single PR may legally advance a Feature through several adjacent status
+    # edges. Validate every per-commit transition instead of only base -> head,
+    # so multi-edge branches pass while any illegal edge is still rejected.
+    result = _run_git(
+        root, "rev-list", "--reverse", f"{base}..{head}", "--", manifest_path
+    )
+    if result.returncode != 0:
+        raise ControlError(
+            f"Git history lookup failed for {manifest_path}: {result.stderr.strip()}"
+        )
+    commits = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    steps: list[tuple[dict[str, Any], Path]] = [(before, before_root)]
+    snapshots: list[tempfile.TemporaryDirectory] = []
+    try:
+        for commit in commits:
+            if commit == head:
+                version, version_root = after, after_root
+            else:
+                version = _git_json_object(
+                    root, commit, manifest_path, "Feature Manifest"
+                )
+                directory, version_root = _manifest_snapshot(
+                    root, commit, manifest_path, version
+                )
+                snapshots.append(directory)
+            steps.append((version, version_root))
+        for (previous, previous_root), (following, following_root) in zip(
+            steps, steps[1:]
+        ):
+            validate_transition(
+                previous,
+                following,
+                root,
+                before_root=previous_root,
+                after_root=following_root,
+                verify_git_root=root,
+                transition_head=head,
+            )
+    finally:
+        for directory in reversed(snapshots):
+            directory.cleanup()
+
+
 def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
     root = root.resolve()
     base = _canonical_required_commit(base, "CI base commit")
@@ -3340,14 +3584,15 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
                         after_root=after_root,
                     )
                 else:
-                    validate_transition(
+                    _validate_transition_chain(
+                        root,
+                        manifest_path,
+                        base,
+                        head,
                         before,
                         after,
-                        root,
                         before_root=before_root,
                         after_root=after_root,
-                        verify_git_root=root,
-                        transition_head=head,
                     )
             except (ControlError, HarnessError, OSError, ValueError) as error:
                 raise ControlError(
@@ -3971,6 +4216,11 @@ def _parser() -> argparse.ArgumentParser:
     ci_parser.add_argument("--base", required=True)
     ci_parser.add_argument("--head", required=True)
     ci_parser.add_argument("--root", type=Path, default=Path.cwd())
+
+    verify_changed_parser = subparsers.add_parser("verify-changed")
+    verify_changed_parser.add_argument("--base", required=True)
+    verify_changed_parser.add_argument("--head", required=True)
+    verify_changed_parser.add_argument("--root", type=Path, default=Path.cwd())
     return parser
 
 
@@ -4035,6 +4285,9 @@ def main(argv: list[str] | None = None) -> int:
         if arguments.command == "doctor":
             print(json.dumps(_doctor_results(root), ensure_ascii=False, indent=2))
             return 0
+
+        if arguments.command == "verify-changed":
+            return verify_changed(root, arguments.base, arguments.head)
 
         validator = globals().get("validate_ci_range")
         if validator is None:

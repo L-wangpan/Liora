@@ -699,14 +699,14 @@ class ControlManifestTest(unittest.TestCase):
                 ):
                     harness_control.enforcement_mode(value)
 
-    def test_contract_version_must_be_integer_one(self):
-        for contract_version in (True, 1.0, 2, "1"):
+    def test_contract_version_must_be_integer_one_or_two(self):
+        for contract_version in (True, 1.0, "1", 0, 3):
             with self.subTest(contract_version=contract_version):
                 value = strict_manifest()
                 value["control"]["contractVersion"] = contract_version
                 with self.assertRaisesRegex(
                     harness_control.ControlError,
-                    "active Feature requires control contractVersion 1",
+                    "active Feature requires control contractVersion 1 or 2",
                 ):
                     harness_control.enforcement_mode(value)
 
@@ -983,30 +983,27 @@ class RepositoryMigrationTest(unittest.TestCase):
             / "manifest.json"
         )
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        head = subprocess.run(
-            ["git", "-C", str(self.repo_root), "rev-parse", "HEAD"],
-            check=True,
-            text=True,
-            capture_output=True,
-        ).stdout.strip()
-        self.assertRegex(head, r"^[0-9a-f]{40}$")
-        manifest["provenance"]["implementationCommit"] = head
+        # Bind to the Feature's own recorded implementationCommit rather than the
+        # live HEAD, so later unrelated work on other Features cannot make this
+        # historical-scope assertion fail.
+        implementation = manifest["provenance"]["implementationCommit"]
+        self.assertRegex(implementation, r"^[0-9a-f]{40}$")
 
         harness_control.validate_feature_diff(manifest, self.repo_root)
 
     def test_real_pre_control_active_migrations_match_owner_lifecycle(self):
         base = "6999153aec63bc3dcf641621451fe892142151cd"
-        head = subprocess.run(
-            ["git", "-C", str(self.repo_root), "rev-parse", "HEAD"],
-            check=True,
-            text=True,
-            capture_output=True,
-        ).stdout.strip()
         owner_id = "harness-control-plane-closure-v1"
         owner_path = f"docs/harness/features/{owner_id}/manifest.json"
         owner = json.loads(
             (self.repo_root / owner_path).read_text(encoding="utf-8")
         )
+        # Validate the historical closure migration range (base .. the fixed
+        # commit where the closure Feature reached DONE) instead of the live
+        # HEAD, which advances as later Features land and would otherwise break
+        # this assertion.
+        head = "f09ce774bdc79fa6b1a7caa86b3194254d0d1ca2"
+        self.assertRegex(head, r"^[0-9a-f]{40}$")
 
         if owner["status"] != "DONE":
             with self.assertRaises(harness_control.ControlError) as raised:
@@ -6345,11 +6342,10 @@ class ControlPlaneHardeningTest(unittest.TestCase):
         )
 
     def test_verify_changed_nonzero_when_a_feature_fails(self):
-        failed = harness_control.VerifyResult("FAILED", None, None, [])
         with mock.patch.object(
             harness_control, "changed_strict_features", return_value=["impl-v1"]
         ), mock.patch.object(
-            harness_control, "run_verify", return_value=failed
+            harness_control, "reverify_feature", return_value="FAILED"
         ):
             exit_code = harness_control.verify_changed(
                 self.root, "1" * 40, "2" * 40
@@ -6357,11 +6353,10 @@ class ControlPlaneHardeningTest(unittest.TestCase):
         self.assertNotEqual(0, exit_code)
 
     def test_verify_changed_zero_when_all_pass(self):
-        passed = harness_control.VerifyResult("PASSED", None, None, [])
         with mock.patch.object(
             harness_control, "changed_strict_features", return_value=["impl-v1"]
         ), mock.patch.object(
-            harness_control, "run_verify", return_value=passed
+            harness_control, "reverify_feature", return_value="PASSED"
         ):
             exit_code = harness_control.verify_changed(
                 self.root, "1" * 40, "2" * 40
@@ -6483,3 +6478,38 @@ class ControlPlaneHardeningTest(unittest.TestCase):
         head = self._commit_manifest(illegal, "illegal jump")
         with self.assertRaises(harness_control.ControlError):
             harness_control.validate_ci_range(self.root, base, head)
+
+    # --- Fix 1: CI workflow re-runs verify -----------------------------
+    def test_ci_workflow_reruns_verify_with_android_after_range(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        content = (
+            repository_root / ".github" / "workflows" / "harness.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("android-actions/setup-android", content)
+        self.assertIn("actions/setup-java", content)
+        ci_validate = content.index(
+            'scripts/harness.sh ci-validate "$BASE_SHA" "$GITHUB_SHA"'
+        )
+        verify_changed = content.index(
+            'scripts/harness.sh verify-changed "$BASE_SHA" "$GITHUB_SHA"'
+        )
+        self.assertLess(ci_validate, verify_changed)
+
+    def test_ci_range_chain_when_head_commit_does_not_touch_manifest(self):
+        intent = self._bundle_manifest(
+            feature_id="chain-v1", status="INTENT", previous_status=None,
+            role="plan-integrator",
+        )
+        base = self._commit_manifest(intent, "intent")
+        request = self._bundle_manifest(
+            feature_id="chain-v1", status="REQUEST_READY", previous_status="INTENT",
+            role="plan-integrator",
+        )
+        self._commit_manifest(request, "request ready")
+        spec = self._bundle_manifest(
+            feature_id="chain-v1", status="SPEC_READY", previous_status="REQUEST_READY",
+            role="test-designer",
+        )
+        self._commit_manifest(spec, "spec ready")
+        head = self.repo.commit({"unrelated.txt": "later work"}, "unrelated head")
+        harness_control.validate_ci_range(self.root, base, head)
