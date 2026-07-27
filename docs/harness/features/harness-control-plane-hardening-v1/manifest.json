@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 3,
+  "featureId": "harness-control-plane-hardening-v1",
+  "displayName": "Harness Control Plane Hardening v1",
+  "revision": 1,
+  "workflowProfile": "FULL",
+  "status": "TEST_READY",
+  "previousStatus": "SPEC_READY",
+  "currentRole": "harness-maintainer",
+  "currentRoleDisplayName": "Harness Maintainer Agent",
+  "artifacts": {
+    "plan": "docs/harness/features/harness-control-plane-hardening-v1/plan.md",
+    "latestRun": null,
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": "f09ce774bdc79fa6b1a7caa86b3194254d0d1ca2",
+    "implementationCommit": null
+  },
+  "verification": {
+    "uiChange": false,
+    "screenshotPlan": null,
+    "screenshotRunId": null,
+    "requiredHarnessTasks": [
+      "protocol",
+      "scheduler-test",
+      "screenshot-validator-test",
+      "control-test"
+    ],
+    "requiredTestClasses": []
+  },
+  "control": {
+    "contractVersion": 1,
+    "writeScopes": [
+      ".github/workflows/harness.yml",
+      "scripts/harness.sh",
+      "scripts/harness_control.py",
+      "scripts/tests/**",
+      "docs/harness/workflow.md",
+      "docs/harness/contracts.md",
+      "docs/harness/artifacts.md",
+      "docs/harness/features/harness-control-plane-hardening-v1/**"
+    ],
+    "reviewRequired": true,
+    "implementers": [
+      "wangpan602@xiaohongshu.com"
+    ],
+    "evidence": {
+      "red": null,
+      "verify": null,
+      "review": null
+    }
+  },
+  "execution": null,
+  "blockers": []
+}
