@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 2,
+  "kind": "run",
+  "featureId": "harness-collaboration-mode-v1",
+  "revision": 2,
+  "gate": "VERIFY",
+  "runId": "20260729T-collaboration-verify-r2-retry3",
+  "status": "PASSED",
+  "sourceCommit": "54fbce2ea05c22384170583323c2f60ca4de2e22",
+  "reportPath": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260729T-collaboration-verify-r2-retry3.md",
+  "commands": [
+    {
+      "argv": [
+        "/usr/local/opt/python@3.14/bin/python3.14",
+        "scripts/harness_control.py",
+        "validate-feature",
+        "docs/harness/features/harness-collaboration-mode-v1/manifest.json",
+        "--phase",
+        "verify"
+      ],
+      "exitCode": 0,
+      "stdout": "[\n  {\n    \"kind\": \"run\",\n    \"path\": \"docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260728T-collaboration-red-r2.meta.json\",\n    \"report\": \"docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260728T-collaboration-red-r2.md\"\n  }\n]",
+      "stderr": "",
+      "startedAt": "2026-07-28T16:28:28.068151Z",
+      "finishedAt": "2026-07-28T16:28:28.445288Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "protocol"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"collaborationMode\": \"SOLO\"\n}\n{\"manifestsValidated\": 17, \"uiFeaturesValidated\": 3}\nHarness protocol checks passed.",
+      "stderr": "",
+      "startedAt": "2026-07-28T16:28:28.445531Z",
+      "finishedAt": "2026-07-28T16:28:29.568409Z"
+    },
+    {
+      "argv": [
+        "/usr/local/opt/python@3.14/bin/python3.14",
+        "scripts/screenshot_validator.py",
+        "validate-manifest",
+        "docs/harness/features/harness-collaboration-mode-v1/manifest.json"
+      ],
+      "exitCode": 0,
+      "stdout": "{\"featureId\": \"harness-collaboration-mode-v1\", \"uiChange\": false}",
+      "stderr": "",
+      "startedAt": "2026-07-28T16:28:29.568597Z",
+      "finishedAt": "2026-07-28T16:28:29.678829Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "protocol"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"collaborationMode\": \"SOLO\"\n}\n{\"manifestsValidated\": 17, \"uiFeaturesValidated\": 3}\nHarness protocol checks passed.",
+      "stderr": "",
+      "startedAt": "2026-07-28T16:28:29.710604Z",
+      "finishedAt": "2026-07-28T16:28:30.823990Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "scheduler-test"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ".......................................\n----------------------------------------------------------------------\nRan 39 tests in 0.397s\n\nOK",
+      "startedAt": "2026-07-28T16:28:30.824199Z",
+      "finishedAt": "2026-07-28T16:28:31.412635Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "screenshot-validator-test"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": "........................\n----------------------------------------------------------------------\nRan 24 tests in 6.581s\n\nOK",
+      "startedAt": "2026-07-28T16:28:31.412825Z",
+      "finishedAt": "2026-07-28T16:28:38.139866Z"
+    },
+    {
+      "argv": [
+        "scripts/harness.sh",
+        "control-test"
+      ],
+      "exitCode": 0,
+      "stdout": "{\n  \"features\": [\n    {\n      \"featureId\": \"impl-v1\",\n      \"status\": \"FAILED\"\n    }\n  ]\n}\n{\n  \"features\": [\n    {\n      \"featureId\": \"impl-v1\",\n      \"status\": \"PASSED\"\n    }\n  ]\n}",
+      "stderr": ".................................................................................................................................................................................................................................................................\n----------------------------------------------------------------------\nRan 257 tests in 69.670s\n\nOK",
+      "startedAt": "2026-07-28T16:28:38.140052Z",
+      "finishedAt": "2026-07-28T16:29:48.184753Z"
+    }
+  ],
+  "requiredTestClasses": [],
+  "executionTree": {
+    "sourceCommit": "54fbce2ea05c22384170583323c2f60ca4de2e22",
+    "sourceTree": "94d8d4d3249bfc6f174ce0068fec2e65d0845a19",
+    "checkedScopes": [
+      "HARNESS.md",
+      "docs/harness/policy.json",
+      "docs/harness/workflow.md",
+      "docs/harness/roles.md",
+      "docs/harness/contracts.md",
+      "docs/harness/artifacts.md",
+      "docs/harness/templates/feature-manifest.json",
+      "docs/harness/templates/review-report.md",
+      "scripts/harness.sh",
+      "scripts/harness_control.py",
+      "scripts/tests/test_harness_control.py",
+      "docs/harness/features/harness-collaboration-mode-v1/**"
+    ]
+  }
+}
