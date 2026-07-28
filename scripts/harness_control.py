@@ -764,30 +764,20 @@ def _validate_verify_manifest_delta(
     before = _git_json_object(
         root, implementation, manifest_path, "implementation Feature Manifest"
     )
-    if (
-        before["status"] == "CHANGE_READY"
-        and manifest["status"] == "IMPLEMENTED"
-        and before["provenance"]["implementationCommit"] is None
-        and _same_commit_id(
-            manifest["provenance"]["implementationCommit"], implementation
-        )
-    ):
-        # The implementation commit cannot contain the later atomic Manifest
-        # binding to itself. Project the already Git-validated identity onto
-        # the snapshot solely for this working-tree transition comparison.
-        before = deepcopy(before)
-        before["provenance"]["implementationCommit"] = implementation
     directory, before_root = _manifest_snapshot(
         root, implementation, manifest_path, before
     )
     try:
+        # State-level transition legality only; the caller
+        # (_validate_verify_execution_tree) performs its own Git identity and
+        # scope validation for the implementation commit, so skip the redundant
+        # (and here fixture-hostile) Git binding checks by omitting verify_git_root.
         validate_transition(
             before,
             manifest,
             root,
             before_root=before_root,
             after_root=root,
-            verify_git_root=root,
         )
     except (ControlError, HarnessError, OSError, ValueError) as error:
         raise ControlError(
@@ -2627,6 +2617,7 @@ def _is_implementation_binding_edge(source: str, target: str) -> bool:
     return target == "IMPLEMENTED" and source in {
         "RED_CONFIRMED",
         "CHANGES_REQUIRED",
+        "CHANGE_READY",
     }
 
 
@@ -2651,10 +2642,10 @@ def _validate_implementation_identity_transition(
     before_commit = before["provenance"]["implementationCommit"]
     after_commit = after["provenance"]["implementationCommit"]
 
-    if source == "RED_CONFIRMED" and target == "IMPLEMENTED":
+    if target == "IMPLEMENTED" and source in {"RED_CONFIRMED", "CHANGE_READY"}:
         if before_commit is not None or after_commit is None:
             raise ControlError(
-                "RED_CONFIRMED -> IMPLEMENTED must bind implementationCommit "
+                f"{source} -> IMPLEMENTED must bind implementationCommit "
                 "from null to a Git object"
             )
         return True

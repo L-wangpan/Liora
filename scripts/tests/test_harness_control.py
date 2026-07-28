@@ -2219,6 +2219,7 @@ class VerifyExecutionTreeTest(unittest.TestCase):
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary_directory.cleanup)
         self.repo = TemporaryGitRepository(Path(self.temporary_directory.name))
+        base_commit = self.repo.commit({"seed.txt": "seed\n"}, "seed")
         before = strict_manifest()
         before["featureId"] = "execution-tree-v1"
         before["artifacts"]["plan"] = (
@@ -2233,6 +2234,7 @@ class VerifyExecutionTreeTest(unittest.TestCase):
             "scripts/**",
             "docs/harness/features/execution-tree-v1/**",
         ]
+        before["provenance"]["baseCommit"] = base_commit
         manifest_path = "docs/harness/features/execution-tree-v1/manifest.json"
         self.repo.commit(
             {
@@ -6583,3 +6585,26 @@ class OverheadReductionTest(unittest.TestCase):
         self.assertIn("quick-fix)", content)
         self.assertIn("quick-fix only supports FAST", content)
         self.assertIn("quick-fix requires status CHANGE_READY", content)
+
+    def test_change_ready_to_implemented_is_binding_edge(self):
+        # FAST/LIGHTWEIGHT reach IMPLEMENTED via CHANGE_READY; it must bind the
+        # implementation commit just like RED_CONFIRMED does for FULL.
+        self.assertTrue(
+            harness_control._is_implementation_binding_edge(
+                "CHANGE_READY", "IMPLEMENTED"
+            )
+        )
+
+    def test_change_ready_implemented_binds_commit_from_null(self):
+        before = strict_manifest()
+        before["workflowProfile"] = "FAST"
+        before["status"] = "CHANGE_READY"
+        before["provenance"]["implementationCommit"] = None
+        after = deepcopy(before)
+        after["status"] = "IMPLEMENTED"
+        after["provenance"]["implementationCommit"] = "a" * 40
+        self.assertTrue(
+            harness_control._validate_implementation_identity_transition(
+                before, after, False
+            )
+        )
