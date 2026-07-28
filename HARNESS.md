@@ -14,13 +14,14 @@ Role 与 Task Scope 内修改和验证。风险、外部动作与破坏性操作
 修改一个功能之前：
 
 1. 阅读 `docs/harness/architecture/android-architecture.md`。
-2. 读取目标 Manifest：新 Feature 使用
+2. 阅读 `docs/harness/policy.json`，确认当前 `SOLO | TEAM` 协作模式。
+3. 读取目标 Manifest：新 Feature 使用
    `docs/harness/features/<feature>/manifest.json`，历史 Feature 仍可使用
    `docs/harness/features/<feature>.json`。
-3. 阅读 `currentRole` 指定的角色职责。
-4. 只读取功能清单引用的产物。
-5. 遵守该角色允许修改的文件范围。
-6. 交接给下一个角色前，在仓库中留下可持久化的证据。
+4. 阅读 `currentRole` 指定的角色职责。
+5. 只读取功能清单引用的产物。
+6. 遵守该角色允许修改的文件范围。
+7. 交接给下一个角色前，在仓库中留下可持久化的证据。
 
 聊天记录可以作为补充上下文，但不能作为事实来源。
 
@@ -29,10 +30,11 @@ Role 与 Task Scope 内修改和验证。风险、外部动作与破坏性操作
 优先级从高到低：
 
 1. 目标 Feature Manifest：工作流状态和产物引用。
-2. `docs/harness/contracts.md`：门禁和角色退出条件。
-3. `docs/harness/architecture/android-architecture.md`：项目级 Android Architecture Baseline。
-4. 功能清单引用的 Plan（历史 schema 使用需求、规格、架构说明和测试计划）：功能行为。
-5. Git 历史和运行报告：实现与验证证据。
+2. `docs/harness/policy.json`：当前仓库协作模式。
+3. `docs/harness/contracts.md`：门禁和角色退出条件。
+4. `docs/harness/architecture/android-architecture.md`：项目级 Android Architecture Baseline。
+5. 功能清单引用的 Plan（历史 schema 使用需求、规格、架构说明和测试计划）：功能行为。
+6. Git 历史和运行报告：实现与验证证据。
 
 当两个产物互相冲突时，停止对应的状态转换并记录冲突，不能静默选择其中一个。
 
@@ -79,8 +81,9 @@ Manifest 状态、Revision、Role、引用与 Task 状态的唯一写者；“Ro
 Evidence 只能由独立 Review Agent 生成。
 
 Harness 可以机械校验声明的 Scope、Git Diff、状态转换、Evidence 绑定，以及 Reviewer ID
-未出现在声明的实现参与者列表中。它不能证明外部身份真实性，也不能仅凭字段判断某项语义
-变化是否本应升级 Profile；这两项仍需参与者声明与独立 Review 佐证。
+与 Review Context 是否满足当前 `SOLO | TEAM` 协作契约。它不能证明外部身份或 Context
+真实性，也不能仅凭字段判断某项语义变化是否本应升级 Profile；这些仍需参与者声明与独立
+Review 佐证。
 
 ## Workflow
 

@@ -66,6 +66,8 @@ CONTROL_KEYS = {
     "implementers",
     "evidence",
 }
+COLLABORATION_MODES = {"SOLO", "TEAM"}
+COLLABORATION_POLICY_KEYS = {"schemaVersion", "collaborationMode"}
 PROVENANCE_KEYS = {"baseCommit", "implementationCommit"}
 VERIFICATION_KEYS = {
     "uiChange",
@@ -99,7 +101,7 @@ VERIFY_COMMAND_KEYS = {
     "stdout",
     "stderr",
 }
-REVIEW_METADATA_KEYS = {
+REVIEW_METADATA_KEYS_V1 = {
     "schemaVersion",
     "kind",
     "featureId",
@@ -110,6 +112,11 @@ REVIEW_METADATA_KEYS = {
     "reviewedCommit",
     "implementationParticipants",
     "reportPath",
+}
+REVIEW_METADATA_KEYS_V2 = REVIEW_METADATA_KEYS_V1 | {
+    "collaborationMode",
+    "reviewContextId",
+    "implementationContexts",
 }
 TRANSITIONS = {
     "FULL": {
@@ -259,6 +266,27 @@ def _validate_exact_keys(value: Any, expected: set[str], label: str) -> None:
         raise ControlError(f"{label} is missing field '{missing[0]}'")
 
 
+def validate_collaboration_policy(policy: Any) -> str:
+    _validate_exact_keys(policy, COLLABORATION_POLICY_KEYS, "collaboration policy")
+    if policy["schemaVersion"] != 1:
+        raise ControlError("collaboration policy schemaVersion must be 1")
+    mode = policy["collaborationMode"]
+    if not isinstance(mode, str) or mode not in COLLABORATION_MODES:
+        raise ControlError("collaborationMode must be SOLO or TEAM")
+    return mode
+
+
+def load_collaboration_policy(root: Path) -> str:
+    path = root.resolve() / "docs" / "harness" / "policy.json"
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as error:
+        raise ControlError("missing docs/harness/policy.json") from error
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise ControlError("invalid docs/harness/policy.json") from error
+    return validate_collaboration_policy(payload)
+
+
 def _validate_positive_revision(revision: Any) -> None:
     if isinstance(revision, bool) or not isinstance(revision, int) or revision <= 0:
         raise ControlError("revision must be a positive integer")
@@ -376,6 +404,24 @@ def _validate_control_shape(control: dict[str, Any], path: Path | None) -> None:
     if not isinstance(control["reviewRequired"], bool):
         raise ControlError("control.reviewRequired must be boolean")
 
+    if control.get("contractVersion") == 2:
+        collaboration_mode = control.get("collaborationMode")
+        if collaboration_mode not in COLLABORATION_MODES:
+            raise ControlError("control.collaborationMode must be SOLO or TEAM")
+        implementation_contexts = control.get("implementationContexts")
+        if (
+            not isinstance(implementation_contexts, list)
+            or not implementation_contexts
+            or not all(
+                isinstance(context, str) and context.strip()
+                for context in implementation_contexts
+            )
+            or len(set(implementation_contexts)) != len(implementation_contexts)
+        ):
+            raise ControlError(
+                "control.implementationContexts must contain unique non-empty IDs"
+            )
+
     evidence = control["evidence"]
     _validate_exact_keys(evidence, EVIDENCE_KEYS, "control.evidence")
     for field in sorted(EVIDENCE_KEYS):
@@ -411,7 +457,11 @@ def validate_manifest_shape(
         raise ControlError("control must be an object")
     allowed_control_keys = CONTROL_KEYS
     if control.get("contractVersion") == 2:
-        allowed_control_keys = CONTROL_KEYS | {"allowSelfReview"}
+        allowed_control_keys = CONTROL_KEYS | {
+            "allowSelfReview",
+            "collaborationMode",
+            "implementationContexts",
+        }
     unknown_control = sorted(set(control).difference(allowed_control_keys))
     if unknown_control:
         raise ControlError(f"control has unknown field '{unknown_control[0]}'")
@@ -986,6 +1036,8 @@ def validate_task_diffs(manifest: dict[str, Any], root: Path) -> None:
 
 
 def validate_all(directory: Path, root: Path) -> list[dict[str, str]]:
+    if (root / "docs" / "harness" / "policy.json").exists():
+        load_collaboration_policy(root)
     paths = manifest_paths(directory)
     if not paths:
         raise ControlError(f"No Feature Manifest found in {directory}")
@@ -1962,11 +2014,10 @@ def _validate_metadata_common(
     metadata: dict[str, Any], path: Path, feature_id: str
 ) -> None:
     schema_version = metadata["schemaVersion"]
-    allowed_versions = {1, 2} if metadata["kind"] == "run" else {1}
+    allowed_versions = {1, 2}
     if type(schema_version) is not int or schema_version not in allowed_versions:
-        expected = "1 or 2" if metadata["kind"] == "run" else "1"
         raise ControlError(
-            f"Evidence metadata schemaVersion must be integer {expected}"
+            "Evidence metadata schemaVersion must be integer 1 or 2"
         )
     if metadata["featureId"] != feature_id:
         raise ControlError("Evidence Feature ID mismatch")
@@ -2106,6 +2157,28 @@ def _validate_review_metadata(metadata: dict[str, Any]) -> None:
         raise ControlError(
             "Review Evidence implementationParticipants must not contain duplicates"
         )
+    if metadata["schemaVersion"] == 2:
+        if metadata["collaborationMode"] not in COLLABORATION_MODES:
+            raise ControlError(
+                "Review Evidence collaborationMode must be SOLO or TEAM"
+            )
+        if (
+            not isinstance(metadata.get("reviewContextId"), str)
+            or not metadata["reviewContextId"].strip()
+        ):
+            raise ControlError("Review Evidence reviewContextId must be non-empty")
+        contexts = metadata.get("implementationContexts")
+        if (
+            not isinstance(contexts, list)
+            or not contexts
+            or not all(
+                isinstance(context, str) and context.strip() for context in contexts
+            )
+            or len(set(contexts)) != len(contexts)
+        ):
+            raise ControlError(
+                "Review Evidence implementationContexts must contain unique non-empty IDs"
+            )
 
 
 def load_evidence_metadata(
@@ -2138,7 +2211,12 @@ def load_evidence_metadata(
         )
         _validate_exact_keys(metadata, expected_keys, "Run Evidence metadata")
     elif kind == "review":
-        _validate_exact_keys(metadata, REVIEW_METADATA_KEYS, "Review Evidence metadata")
+        expected_keys = (
+            REVIEW_METADATA_KEYS_V2
+            if metadata.get("schemaVersion") == 2
+            else REVIEW_METADATA_KEYS_V1
+        )
+        _validate_exact_keys(metadata, expected_keys, "Review Evidence metadata")
     else:
         raise ControlError("Evidence metadata kind must be run or review")
     evidence_directory = path.parts[len(expected_parent.parts)]
@@ -2381,8 +2459,25 @@ def _validate_review_git_identity(
         raise ControlError(
             "reviewerId must match the Git author of the review evidence"
         )
+    if review.get("schemaVersion") != 2:
+        raise ControlError("contractVersion 2 requires Review Evidence schemaVersion 2")
+    collaboration_mode = manifest["control"]["collaborationMode"]
+    if review["collaborationMode"] != collaboration_mode:
+        raise ControlError("Review Evidence collaborationMode mismatch")
+    implementation_contexts = manifest["control"]["implementationContexts"]
+    if review["implementationContexts"] != implementation_contexts:
+        raise ControlError("Review Evidence implementationContexts mismatch")
     allow_self_review = manifest["control"].get("allowSelfReview")
-    if reviewer in implementation_authors and allow_self_review is None:
+    if (
+        review["reviewContextId"] in set(implementation_contexts)
+        and allow_self_review is None
+    ):
+        raise ControlError("review context participated in implementation")
+    if (
+        collaboration_mode == "TEAM"
+        and reviewer in implementation_authors
+        and allow_self_review is None
+    ):
         raise ControlError("reviewer participated in implementation")
 
 
@@ -2411,6 +2506,16 @@ def validate_state_invariants(
     _validate_manifest_location(
         path, root, manifest["featureId"], manifest["schemaVersion"]
     )
+    if (
+        manifest["control"]["contractVersion"] == 2
+        and manifest["status"] != "DONE"
+        and manifest["control"]["collaborationMode"]
+        != load_collaboration_policy(root)
+    ):
+        raise ControlError(
+            "active contractVersion 2 Feature collaborationMode must match "
+            "docs/harness/policy.json"
+        )
 
     status = manifest["status"]
     profile = manifest["workflowProfile"]
@@ -2431,7 +2536,12 @@ def validate_state_invariants(
 
     review = evidence.get("review")
     if review is not None:
-        if review["reviewerId"] in set(
+        contract_version = manifest["control"]["contractVersion"]
+        if contract_version == 2 and review["schemaVersion"] != 2:
+            raise ControlError(
+                "contractVersion 2 requires Review Evidence schemaVersion 2"
+            )
+        if contract_version == 1 and review["reviewerId"] in set(
             manifest["control"]["implementers"]
         ).union(review["implementationParticipants"]):
             raise ControlError("reviewer participated in implementation")
@@ -2808,8 +2918,10 @@ def validate_transition(
             "writeScopes",
             "reviewRequired",
             "implementers",
+            "collaborationMode",
+            "implementationContexts",
         ):
-            if before["control"][field] != after["control"][field]:
+            if before["control"].get(field) != after["control"].get(field):
                 raise ControlError(
                     f"transition changed control.{field} without Revision increment"
                 )
@@ -3379,6 +3491,17 @@ def _manifest_snapshot(
             not _is_pre_control_active_v3(manifest)
             and enforcement_mode(manifest) is EnforcementMode.STRICT
         ):
+            if manifest["control"]["contractVersion"] == 2:
+                policy_path = "docs/harness/policy.json"
+                policy_text, policy_entry = _git_snapshot_file(
+                    root, commit, policy_path
+                )
+                _write_snapshot_file(
+                    snapshot_root,
+                    policy_path,
+                    policy_text,
+                    policy_entry.mode,
+                )
             referenced_artifacts = [manifest["artifacts"]["plan"]]
             screenshot_plan = manifest["verification"]["screenshotPlan"]
             if screenshot_plan is not None:
@@ -3543,6 +3666,17 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
     _require_git_commit(root, head, "CI head commit")
     if not git_is_ancestor(root, base, head):
         raise ControlError("CI base commit is not an ancestor of head commit")
+
+    policy_path = "docs/harness/policy.json"
+    if _git_object_entry(root, head, policy_path) is not None:
+        validate_collaboration_policy(
+            _git_json_object(
+                root,
+                head,
+                policy_path,
+                "collaboration policy",
+            )
+        )
 
     _validate_append_only_history(root, base, head)
     entries = _git_diff_entries(root, base, head)
@@ -4227,6 +4361,8 @@ def _resolve_manifest_argument(value: str, root: Path) -> Path:
 
 
 def _doctor_results(root: Path) -> list[dict[str, str]]:
+    if (root / "docs" / "harness" / "policy.json").exists():
+        load_collaboration_policy(root)
     directory = root / "docs/harness/features"
     paths = manifest_paths(directory)
     if not paths:

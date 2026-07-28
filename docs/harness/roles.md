@@ -242,14 +242,15 @@ docs/harness/features/<feature>/evidence/reviews/<review-id>.meta.json
 ```
 
 只审查 Manifest 指向的 Integration Commit 和产物，不直接重写实现。Review Agent 必须
-独立于实现参与者，并使用 `docs/harness/review-checklist.md`。多 Reviewer 可并行检查无
+使用未参与实现的独立 Context，并遵守 `docs/harness/policy.json`：SOLO 允许同一开发者，
+TEAM 还要求不同 Git 作者。审查使用 `docs/harness/review-checklist.md`。多 Reviewer 可并行检查无
 冲突主题，由独立 Review 汇总者机械合并；P1/P2 不得降级或遗漏。
 UI Feature 必须实际查看 Scenario 图片；自动边界检查不能替代视觉 Review。
 
 Run Markdown 与 Run Sidecar 只能由 Harness Runner 写；Review Markdown 与 Review Sidecar
 只能由 Review Agent 写。Harness Maintainer 可以维护模板和校验实现，但不能代写 Feature
-Evidence。Reviewer ID 与实现参与者列表的分离可被机械检查，现实身份是否真实独立仍是
-Review Agent 的 attestation。
+Evidence。Reviewer ID、Git 作者与 Context 声明可被机械检查，现实身份和 Context 是否真实
+独立仍是 Review Agent 的 attestation。
 
 ## Knowledge Curator Agent
 

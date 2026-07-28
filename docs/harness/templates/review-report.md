@@ -44,7 +44,7 @@ Sidecar，`artifacts.latestReview` 引用下面 `reportPath` 对应的 Markdown�
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "kind": "review",
   "featureId": "<feature>",
   "revision": 1,
@@ -55,9 +55,15 @@ Sidecar，`artifacts.latestReview` 引用下面 `reportPath` 对应的 Markdown�
   "implementationParticipants": [
     "<implementer-id>"
   ],
+  "collaborationMode": "SOLO | TEAM",
+  "reviewContextId": "<independent-review-context-id>",
+  "implementationContexts": [
+    "<implementation-context-id>"
+  ],
   "reportPath": "docs/harness/features/<feature>/evidence/reviews/<review-id>.md"
 }
 ```
 
-Review Agent 必须与声明的全部实现参与者独立，并且是 Review Markdown 与 Sidecar 的唯一
-作者。Validator 校验声明一致性；外部身份真实性仍由 Reviewer attestation 承担。
+Review Agent 必须使用未参与实现的独立 Context，并且是 Review Markdown 与 Sidecar 的唯一
+作者。SOLO 允许同一开发者，TEAM 还要求不同 Git 作者。Validator 校验声明一致性；外部
+身份与 Context 真实性仍由 Reviewer attestation 承担。

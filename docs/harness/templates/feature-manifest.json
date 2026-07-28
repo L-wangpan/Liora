@@ -28,13 +28,17 @@
     "requiredTestClasses": []
   },
   "control": {
-    "contractVersion": 1,
+    "contractVersion": 2,
     "writeScopes": [
       "scripts/**"
     ],
     "reviewRequired": true,
     "implementers": [
-      "agent-id"
+      "developer@example.com"
+    ],
+    "collaborationMode": "SOLO",
+    "implementationContexts": [
+      "implementation-context-id"
     ],
     "evidence": {
       "red": null,

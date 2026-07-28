@@ -6215,6 +6215,12 @@ class ControlPlaneHardeningTest(unittest.TestCase):
         self.addCleanup(self.temporary_directory.cleanup)
         self.root = Path(self.temporary_directory.name)
         self.repo = TemporaryGitRepository(self.root)
+        policy = self.root / "docs" / "harness" / "policy.json"
+        policy.parent.mkdir(parents=True, exist_ok=True)
+        policy.write_text(
+            json.dumps({"schemaVersion": 1, "collaborationMode": "SOLO"}) + "\n",
+            encoding="utf-8",
+        )
 
     # --- helpers -------------------------------------------------------
     def _bundle_manifest(
@@ -6245,6 +6251,11 @@ class ControlPlaneHardeningTest(unittest.TestCase):
         }
         value["control"]["contractVersion"] = contract_version
         value["control"]["implementers"] = implementers or ["implementer-a"]
+        if contract_version == 2:
+            value["control"]["collaborationMode"] = "TEAM"
+            value["control"]["implementationContexts"] = [
+                "implementation-context"
+            ]
         return value
 
     def _write_manifest(self, manifest: dict) -> None:
@@ -6377,13 +6388,16 @@ class ControlPlaneHardeningTest(unittest.TestCase):
 
     def _review_metadata(self, *, reviewer_id: str, report_path: str, implementers):
         return {
-            "schemaVersion": 1,
+            "schemaVersion": 2,
             "kind": "review",
             "reviewId": "review-1",
             "verdict": "APPROVED",
             "reviewerId": reviewer_id,
             "reportPath": report_path,
             "implementationParticipants": implementers,
+            "collaborationMode": "TEAM",
+            "reviewContextId": "review-context",
+            "implementationContexts": ["implementation-context"],
         }
 
     def _v2_repo_with_review(self, *, reviewer_email: str, implementers):
@@ -6618,6 +6632,7 @@ class CollaborationModeTest(unittest.TestCase):
         manifest["control"]["implementationContexts"] = contexts or [
             "implementation-context"
         ]
+        manifest["control"]["implementers"] = ["alice@example.com"]
         manifest["provenance"]["baseCommit"] = "a" * 40
         manifest["provenance"]["implementationCommit"] = "b" * 40
         return manifest
@@ -6666,6 +6681,42 @@ class CollaborationModeTest(unittest.TestCase):
         ):
             harness_control.validate_manifest_shape(manifest)
 
+    def test_active_v2_mode_must_match_repository_policy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = self._v2_manifest("SOLO")
+            manifest["featureId"] = "feature-v1"
+            manifest["artifacts"]["plan"] = (
+                "docs/harness/features/feature-v1/plan.md"
+            )
+            manifest["status"] = "INTENT"
+            manifest["previousStatus"] = None
+            manifest["currentRole"] = "plan-integrator"
+            manifest["currentRoleDisplayName"] = "Plan Integrator Agent"
+            manifest["provenance"]["implementationCommit"] = None
+            feature = root / "docs/harness/features/feature-v1"
+            feature.mkdir(parents=True)
+            manifest_path = feature / "manifest.json"
+            manifest_path.write_text(
+                json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+            )
+            (feature / "plan.md").write_text(valid_plan_text(), encoding="utf-8")
+            policy = root / "docs/harness/policy.json"
+            policy.write_text(
+                json.dumps({"schemaVersion": 1, "collaborationMode": "TEAM"}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(
+                harness_control.ControlError, "collaborationMode must match"
+            ):
+                harness_control.validate_feature(manifest_path, root, "protocol")
+
+            policy.write_text(
+                json.dumps({"schemaVersion": 1, "collaborationMode": "SOLO"}),
+                encoding="utf-8",
+            )
+            harness_control.validate_feature(manifest_path, root, "protocol")
+
         manifest = self._v2_manifest(contexts=["same", "same"])
         with self.assertRaisesRegex(
             harness_control.ControlError, "implementationContexts"
@@ -6679,11 +6730,31 @@ class CollaborationModeTest(unittest.TestCase):
         with self.assertRaises(harness_control.ControlError):
             harness_control._validate_review_metadata(review)
 
+    def test_review_schema_v2_sidecar_loads(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            relative = Path(
+                "docs/harness/features/feature-v1/evidence/reviews/review-1"
+            )
+            report = root / relative.with_suffix(".md")
+            sidecar = root / Path(f"{relative}.meta.json")
+            report.parent.mkdir(parents=True)
+            report.write_text("# Review\n", encoding="utf-8")
+            sidecar.write_text(
+                json.dumps(self._review(), indent=2) + "\n", encoding="utf-8"
+            )
+            loaded = harness_control.load_evidence_metadata(
+                Path(f"{relative}.meta.json"), root, "feature-v1"
+            )
+            self.assertEqual(2, loaded["schemaVersion"])
+
     def test_solo_allows_same_git_author_with_independent_context(self):
         manifest = self._v2_manifest("SOLO")
         review = self._review("SOLO")
         with mock.patch.object(
             harness_control, "_git_commit_authors", return_value={"alice@example.com"}
+        ), mock.patch.object(
+            harness_control, "_require_git_commit"
         ), mock.patch.object(
             harness_control,
             "_review_evidence_author",
@@ -6696,6 +6767,8 @@ class CollaborationModeTest(unittest.TestCase):
         review = self._review("SOLO", "implementation-context")
         with mock.patch.object(
             harness_control, "_git_commit_authors", return_value={"alice@example.com"}
+        ), mock.patch.object(
+            harness_control, "_require_git_commit"
         ), mock.patch.object(
             harness_control,
             "_review_evidence_author",
@@ -6711,6 +6784,8 @@ class CollaborationModeTest(unittest.TestCase):
         with mock.patch.object(
             harness_control, "_git_commit_authors", return_value={"alice@example.com"}
         ), mock.patch.object(
+            harness_control, "_require_git_commit"
+        ), mock.patch.object(
             harness_control,
             "_review_evidence_author",
             return_value="alice@example.com",
@@ -6722,6 +6797,8 @@ class CollaborationModeTest(unittest.TestCase):
         review["reviewerId"] = "bob@example.com"
         with mock.patch.object(
             harness_control, "_git_commit_authors", return_value={"alice@example.com"}
+        ), mock.patch.object(
+            harness_control, "_require_git_commit"
         ), mock.patch.object(
             harness_control,
             "_review_evidence_author",

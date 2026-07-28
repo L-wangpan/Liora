@@ -197,7 +197,8 @@ ancestry、Feature/Task Diff 都可验证的 `DONE` completed import。Plan 与 
 
 ### Review And Completion
 
-`FULL`、`LIGHTWEIGHT` 必须由未参与实现的 Review Agent 独立审查。`FAST` 按 Change
+`FULL`、`LIGHTWEIGHT` 必须由未参与实现 Context 的 Review Agent 独立审查。仓库为 `SOLO`
+时允许同一开发者使用独立 Review Context；`TEAM` 还要求 Reviewer Git 作者未参与实现。`FAST` 按 Change
 Record 的 Review 判定执行；任一风险不确定时默认需要 Review。多个 Reviewer 结果可机械
 汇总，但 P1/P2 不能由 Coordinator 静默降级。
 
@@ -212,5 +213,5 @@ UI Feature 的独立 Review 必须打开所有 Screenshot Scenario，检查截�
 CI 是控制面强制点:`ci-validate` 逐 commit 链式校验相邻状态转换,一次 PR 可含多个合法边;
 `verify-changed` 对变更且已实现的严格 Feature 在其 `implementationCommit` 快照中真跑 `verify`。
 链式校验依赖线性历史,**禁止 squash 合并**(用 merge commit 或 rebase 保留逐 commit 历史)。
-`contractVersion 2` 的 Feature 额外要求 implementers 覆盖 git 实现作者、reviewer 等于 Review commit
-作者且非实现者(除非 `allowSelfReview`)。
+`contractVersion 2` 的 Feature 额外绑定 `docs/harness/policy.json` 的 `SOLO | TEAM` 模式：
+implementers 覆盖 Git 实现作者，Review Context 必须独立，TEAM 还要求 Reviewer Git 作者独立。

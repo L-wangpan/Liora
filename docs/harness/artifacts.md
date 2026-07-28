@@ -61,10 +61,12 @@ Manifest 必须位于 `features/<feature>/manifest.json`，且 `artifacts` 只�
 ```json
 {
   "control": {
-    "contractVersion": 1,
+    "contractVersion": 2,
     "writeScopes": ["scripts/**"],
     "reviewRequired": true,
-    "implementers": ["agent-id"],
+    "implementers": ["developer@example.com"],
+    "collaborationMode": "SOLO",
+    "implementationContexts": ["implementation-context-id"],
     "evidence": {
       "red": null,
       "verify": null,
@@ -73,6 +75,9 @@ Manifest 必须位于 `features/<feature>/manifest.json`，且 `artifacts` 只�
   }
 }
 ```
+
+contractVersion 1 保留上述结构中不含 `collaborationMode` 和 Context 字段的历史契约。
+contractVersion 2 的模式必须与 `docs/harness/policy.json` 一致；Review 使用 schema v2 Sidecar。
 
 `control.evidence` 只引用 `.meta.json`；`artifacts.latestRun/latestReview` 只引用对应的人类可读
 Markdown。Validator 从 Sidecar 的 `reportPath` 双向核对两类引用。
@@ -169,9 +174,11 @@ Completion 消费 schema v2 Verify 时都会从真实 Git object repository 重�
 
 ### Review Sidecar
 
-Review Markdown 与同 Stem Sidecar 由 Review Agent 一起写入。Sidecar 的精确字段为
+Review Markdown 与同 Stem Sidecar 由 Review Agent 一起写入。schema v1 Sidecar 的精确字段为
 `schemaVersion`、`kind: review`、`featureId`、`revision`、`reviewId`、`verdict`、
 `reviewerId`、`reviewedCommit`、`implementationParticipants`、`reportPath`。
+contractVersion 2 必须使用 Review schema v2，并增加 `collaborationMode`、`reviewContextId`、
+`implementationContexts`。
 
 两类 Sidecar 都必须位于当前 Bundle、不得经过 symlink、不得覆盖，并绑定当前 Revision 与
 适用 Commit；`kind: run` 只能位于 `evidence/runs/`，`kind: review` 只能位于

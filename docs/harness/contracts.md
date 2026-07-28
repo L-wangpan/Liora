@@ -10,7 +10,8 @@
 3. 假设、失败和未解决问题进入当前 Gate 的聚合产物。
 4. Run/Review Report 不覆盖；每次执行使用新 ID。
 5. 不修改上游产物来掩盖下游失败。
-6. 内容作者不能审批自己的产物；实现参与者不能裁决最终 Review。
+6. 实现 Context 不能裁决最终 Review；`SOLO` 可由同一开发者在独立 Review Context 中审查，
+   `TEAM` 还要求不同开发者。
 7. Android 实现遵守 `docs/harness/architecture/android-architecture.md`。
 8. 一个 Gate 保留一份聚合证据，不要求每个中间 Agent 创建文件。
 
@@ -23,7 +24,7 @@ Coordinator 写入。`riskLevel`、`externalActions` 和 `destructive` 必须记
 
 ## Strict Control Contract
 
-新建和非 `DONE` schema v3 Feature 必须声明 `control.contractVersion: 1`、安全且不重复的
+新建和非 `DONE` schema v3 Feature 必须声明 `control.contractVersion: 1 | 2`、安全且不重复的
 `writeScopes`、布尔 `reviewRequired`、非空 `implementers`，以及 `red|verify|review`
 Evidence Sidecar 引用。缺少 `control` 的历史 `DONE` Feature 是 `LEGACY_FROZEN`，可以读取
 但不能转换。Harness Maintainer 维护协议实现；只有 Workflow Coordinator 可以写 Manifest
@@ -51,9 +52,9 @@ CLI 显式 Manifest 参数必须位于调用者给定的 `--root` 内；绝对�
 ## Mechanical Guarantees And Attestations
 
 Harness 机械保证声明格式、状态转换、Revision 失效、路径与 Scope、真实 Git Diff、Sidecar
-绑定和 declared identity consistency。具体而言，Reviewer ID 不得出现在 Manifest
-`implementers` 或 Review Sidecar `implementationParticipants` 中，且两份实现参与者声明必须
-一致。这不证明 Reviewer 的外部身份真实性。
+绑定和 declared identity consistency。contractVersion 1 保留 Reviewer/Implementer ID 分离；
+contractVersion 2 按 Feature 绑定的协作模式校验 Git 作者与 Review Context。这不证明外部
+身份或 Context 的真实性。
 
 Profile 转换校验只能证明声明的 source→target、Revision 与 Evidence 清理一致。某项实际
 变化是否在语义上触发 FULL/LIGHTWEIGHT 升级仍是规划者 attestation，并由独立 Review
@@ -289,12 +290,22 @@ CI(`.github/workflows/harness.yml`)是控制面的强制点,依次执行 `protoc
 仓库 Branch Protection 中要求 `Validate Harness` check、Require linear history 并禁止直接 push,
 否则以上强制仍是自愿的。
 
-## contractVersion 2 Identity Binding
+## Collaboration Policy And contractVersion 2
 
-`control.contractVersion: 2` 为可选的 git 身份绑定契约(`contractVersion: 1` 行为不变):
+`docs/harness/policy.json` 以精确 schema 声明仓库当前 `collaborationMode: SOLO | TEAM`。
+contractVersion 2 Feature 必须把该模式绑定到 `control.collaborationMode`，并声明非空、去重的
+`control.implementationContexts`；同一 Revision 内不可修改。历史 DONE Feature 按自身绑定
+模式验证，不因后续策略切换而重写 Evidence。
+
+`control.contractVersion: 2` 的身份绑定规则（contractVersion 1 行为不变）：
 
 1. `control.implementers` 必须覆盖 `baseCommit..implementationCommit` 的全部 git 作者(不可少报)。
-2. Review Evidence 的 `reviewerId` 必须等于引入该 Review 文件的 commit 作者,且不得属于实现作者
-   集合,除非声明 `control.allowSelfReview: {reason: <非空>}`。
-3. 该绑定仅在 git 可用时(`ci-validate`、本地 `verify`/`transition`)生效,并且是机械辅助,不宣称
-   证明外部身份真实性;真正的独立性仍需人工保证。
+2. Review Evidence 必须使用 schema v2，精确绑定 `collaborationMode`、`reviewContextId` 和
+   `implementationContexts`；Review Context 不得参与实现。
+3. `SOLO` 允许 Review commit 与实现 commit 使用同一 Git 作者，但 Review Context 必须独立。
+4. `TEAM` 同时要求 Review Git 作者和 Review Context 都独立于实现。
+5. `allowSelfReview: {reason: <非空>}` 只作为 Feature 级紧急例外，不是 SOLO 默认路径。
+6. `SOLO -> TEAM` 必须通过 FULL Harness 治理 Feature；`TEAM -> SOLO` 属于门禁降级，还必须
+   记录原因、风险、恢复条件，并在 TEAM 规则下完成 Review。
+7. 该绑定是机械辅助，不宣称证明外部身份或 Context 真实性；真正独立性仍需 Reviewer
+   attestation。
