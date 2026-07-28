@@ -2741,6 +2741,7 @@ def _validate_revision_invalidation(after: dict[str, Any]) -> None:
 def _is_implementation_binding_edge(source: str, target: str) -> bool:
     return target == "IMPLEMENTED" and source in {
         "RED_CONFIRMED",
+        "IMPLEMENTED",
         "CHANGES_REQUIRED",
         "CHANGE_READY",
     }

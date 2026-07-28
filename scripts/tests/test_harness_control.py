@@ -6734,6 +6734,11 @@ class CollaborationModeTest(unittest.TestCase):
             )
 
     def test_implemented_retry_requires_a_new_implementation_commit(self):
+        self.assertTrue(
+            harness_control._is_implementation_binding_edge(
+                "IMPLEMENTED", "IMPLEMENTED"
+            )
+        )
         before = strict_manifest()
         before["status"] = "IMPLEMENTED"
         before["previousStatus"] = "RED_CONFIRMED"
