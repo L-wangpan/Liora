@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "kind": "run",
+  "featureId": "harness-collaboration-mode-v1",
+  "revision": 1,
+  "gate": "RED",
+  "runId": "20260728T-collaboration-red",
+  "status": "PASSED",
+  "sourceCommit": "5cf6abee6a479fea657cdc4c60cd74eff0d1cb36",
+  "reportPath": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260728T-collaboration-red.md",
+  "commands": [
+    "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.tests.test_harness_control.CollaborationModeTest -v -> expected RED: 4 failures, 2 errors"
+  ],
+  "requiredTestClasses": []
+}
