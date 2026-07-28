@@ -14,7 +14,8 @@ Verify、Evidence 和风险分级保持一致；差异只作用于 Review 身份
 
 In Scope：
 
-1. 新增 `docs/harness/policy.json`，声明当前仓库 `collaborationMode`。
+1. 新增 `docs/harness/policy.json`，声明当前仓库 `collaborationMode`；
+   `scripts/harness.sh protocol`、doctor 和 CI Head 都必须无条件验证该文件。
 2. 扩展 strict `control.contractVersion: 2`，绑定 Feature 的 `collaborationMode` 和非空
    `implementationContexts`。
 3. 扩展 Review Sidecar schema v2，记录 `collaborationMode`、`reviewContextId` 和
@@ -39,8 +40,9 @@ shape 与测试共享 `scripts/harness_control.py`。
 
 - `HCM-001`：仓库必须有精确 schema 的 `docs/harness/policy.json`，模式只能为 `SOLO` 或
   `TEAM`。
-- `HCM-002`：新建/活动 contractVersion 2 Feature 必须绑定当前仓库模式，并声明非空、去重的
-  `implementationContexts`；同一 Revision 内不可修改。
+- `HCM-002`：新建 contractVersion 2 Feature及增加 Revision 时必须绑定当时的仓库模式，并
+  声明非空、去重的 `implementationContexts`；同一 Revision 内不可修改，旧活动 Revision
+  不因仓库后续切换模式而失效。
 - `HCM-003`：Review Sidecar schema v2 必须精确绑定 Feature 模式、Review Context 和实现
   Context；Reviewer Context 不得出现在实现 Context 中。
 - `HCM-004`：SOLO 模式允许相同 Git 作者完成实现和 Review，但不允许相同 Context；不再依赖
@@ -49,7 +51,7 @@ shape 与测试共享 `scripts/harness_control.py`。
 - `HCM-006`：contractVersion 1、历史 Review Sidecar schema v1 和已 DONE Feature 保持可读，
   不因策略引入而重写或失效。
 - `HCM-007`：`SOLO -> TEAM` 只能由 FULL Harness 治理变更完成；`TEAM -> SOLO` 是门禁降级，
-  还必须在 Plan 中记录原因、风险与恢复条件，并经过 TEAM 规则下的 Review。
+  切换 Feature 必须绑定旧 TEAM 模式、记录原因、风险与恢复条件，并经过 TEAM 规则下的 Review。
 - `HCM-008`：模式只约束切换后新建或增加 Revision 的 contractVersion 2 Feature；旧 Revision
   使用自身绑定模式验证。
 
@@ -88,8 +90,8 @@ Feature Manifest 在 `control` 中持久绑定策略快照：
 Git 作者用于人员层机械校验，Context ID 用于审查会话隔离校验。Harness 只能校验声明和 Git
 绑定一致，不能证明 Context ID 背后的现实真实性；Review Agent 仍需 attestation。
 
-为避免策略切换使历史 DONE Feature 失效，Manifest 绑定的模式是 Evidence 验证依据；仓库当前
-策略只在新建 contractVersion 2 Feature或 Revision 增加时要求匹配。
+为避免策略切换使历史或活动 Feature 失效，Manifest 绑定的模式始终是该 Revision 的 Evidence
+验证依据；仓库当前策略只在新建 contractVersion 2 Feature或 Revision 增加时要求匹配。
 
 ## Risks And Compatibility
 

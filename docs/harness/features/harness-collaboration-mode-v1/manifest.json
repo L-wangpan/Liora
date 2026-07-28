@@ -2,20 +2,20 @@
   "schemaVersion": 3,
   "featureId": "harness-collaboration-mode-v1",
   "displayName": "Harness Collaboration Mode v1",
-  "revision": 1,
+  "revision": 2,
   "workflowProfile": "FULL",
-  "status": "CHANGES_REQUIRED",
-  "previousStatus": "VERIFIED",
+  "status": "TEST_READY",
+  "previousStatus": "CHANGES_REQUIRED",
   "currentRole": "harness-maintainer",
   "currentRoleDisplayName": "Harness Maintainer Agent",
   "artifacts": {
     "plan": "docs/harness/features/harness-collaboration-mode-v1/plan.md",
-    "latestRun": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260728T-collaboration-verify.md",
-    "latestReview": "docs/harness/features/harness-collaboration-mode-v1/evidence/reviews/20260728T-independent-hcm-v1-changes-required.md"
+    "latestRun": null,
+    "latestReview": null
   },
   "provenance": {
     "baseCommit": "e80ca542fec4f3ef085fcbf2e0138dbe1db81f58",
-    "implementationCommit": "78fbe6e2ed61f97b541024c5dabda8797e4b17a3"
+    "implementationCommit": null
   },
   "verification": {
     "uiChange": false,
@@ -40,6 +40,7 @@
       "docs/harness/artifacts.md",
       "docs/harness/templates/feature-manifest.json",
       "docs/harness/templates/review-report.md",
+      "scripts/harness.sh",
       "scripts/harness_control.py",
       "scripts/tests/test_harness_control.py",
       "docs/harness/features/harness-collaboration-mode-v1/**"
@@ -49,9 +50,9 @@
       "wangpan602@xiaohongshu.com"
     ],
     "evidence": {
-      "red": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260728T-collaboration-red.meta.json",
-      "verify": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260728T-collaboration-verify.meta.json",
-      "review": "docs/harness/features/harness-collaboration-mode-v1/evidence/reviews/20260728T-independent-hcm-v1-changes-required.meta.json"
+      "red": null,
+      "verify": null,
+      "review": null
     }
   },
   "execution": null,
