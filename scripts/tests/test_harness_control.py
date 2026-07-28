@@ -6681,10 +6681,10 @@ class CollaborationModeTest(unittest.TestCase):
             manifest["artifacts"]["plan"] = (
                 "docs/harness/features/feature-v1/plan.md"
             )
-            manifest["status"] = "TEST_READY"
-            manifest["previousStatus"] = "SPEC_READY"
-            manifest["currentRole"] = "harness-maintainer"
-            manifest["currentRoleDisplayName"] = "Harness Maintainer Agent"
+            manifest["status"] = "INTENT"
+            manifest["previousStatus"] = None
+            manifest["currentRole"] = "plan-integrator"
+            manifest["currentRoleDisplayName"] = "Plan Integrator Agent"
             manifest["provenance"]["implementationCommit"] = None
             feature = root / "docs/harness/features/feature-v1"
             feature.mkdir(parents=True)

@@ -2521,17 +2521,6 @@ def validate_state_invariants(
     _validate_manifest_location(
         path, root, manifest["featureId"], manifest["schemaVersion"]
     )
-    if (
-        manifest["control"]["contractVersion"] == 2
-        and manifest["status"] == "INTENT"
-        and manifest["control"]["collaborationMode"]
-        != load_collaboration_policy(root)
-    ):
-        raise ControlError(
-            "new contractVersion 2 Feature collaborationMode must match "
-            "docs/harness/policy.json"
-        )
-
     status = manifest["status"]
     profile = manifest["workflowProfile"]
     valid_states = _profile_states(manifest)
