@@ -42,6 +42,7 @@ Role 与 Task Scope 内修改和验证。风险、外部动作与破坏性操作
 
 ```bash
 scripts/harness.sh protocol
+scripts/harness.sh validate-policy
 scripts/harness.sh unit
 scripts/harness.sh build
 scripts/harness.sh scheduler-test

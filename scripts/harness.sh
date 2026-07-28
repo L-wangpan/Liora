@@ -34,6 +34,7 @@ run_protocol() {
     "docs/harness/roles.md"
     "docs/harness/contracts.md"
     "docs/harness/artifacts.md"
+    "docs/harness/policy.json"
     "docs/harness/architecture/android-architecture.md"
     "docs/harness/review-checklist.md"
   )
@@ -44,6 +45,8 @@ run_protocol() {
       return 1
     fi
   done
+
+  python3 scripts/harness_control.py validate-policy --root "$REPOSITORY_ROOT"
 
   python3 scripts/harness_scheduler.py validate-all docs/harness/features
   python3 scripts/screenshot_validator.py validate-manifests \
@@ -283,7 +286,7 @@ case "$TASK" in
   control-test)
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.tests.test_harness_control
     ;;
-  validate-feature|transition|complete|doctor)
+  validate-feature|transition|complete|doctor|validate-policy)
     control_args=("$TASK")
     if (( $# > 1 )); then
       control_args+=("${@:2}")

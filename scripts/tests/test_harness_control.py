@@ -169,6 +169,12 @@ class TemporaryGitRepository:
         self.run("init", "-q")
         self.run("config", "user.name", "Harness Test")
         self.run("config", "user.email", "harness-test@example.com")
+        policy = self.path / "docs/harness/policy.json"
+        policy.parent.mkdir(parents=True, exist_ok=True)
+        policy.write_text(
+            json.dumps({"schemaVersion": 1, "collaborationMode": "SOLO"}) + "\n",
+            encoding="utf-8",
+        )
 
     def run(self, *arguments: str) -> str:
         result = subprocess.run(
@@ -6733,15 +6739,20 @@ class CollaborationModeTest(unittest.TestCase):
     def test_policy_downgrade_requires_team_bound_governance_owner(self):
         solo_owner = self._v2_manifest("SOLO")
         team_owner = self._v2_manifest("TEAM")
-        with self.assertRaisesRegex(
+        with mock.patch.object(
+            harness_control, "_has_completed_governance_bindings", return_value=True
+        ), self.assertRaisesRegex(
             harness_control.ControlError, "TEAM.*governance owner"
         ):
             harness_control._validate_collaboration_policy_change(
                 "TEAM", "SOLO", [solo_owner]
             )
-        harness_control._validate_collaboration_policy_change(
-            "TEAM", "SOLO", [team_owner]
-        )
+        with mock.patch.object(
+            harness_control, "_has_completed_governance_bindings", return_value=True
+        ):
+            harness_control._validate_collaboration_policy_change(
+                "TEAM", "SOLO", [team_owner]
+            )
 
     def test_protocol_requires_policy_validation(self):
         content = (
@@ -6749,6 +6760,17 @@ class CollaborationModeTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('"docs/harness/policy.json"', content)
         self.assertIn("validate-policy", content)
+
+        with tempfile.TemporaryDirectory() as directory:
+            repo = TemporaryGitRepository(Path(directory))
+            base = repo.commit({"README.md": "base\n"})
+            head = repo.commit(
+                {"docs/harness/policy.json": None}, "remove required policy"
+            )
+            with self.assertRaisesRegex(
+                harness_control.ControlError, "policy.json"
+            ):
+                harness_control.validate_ci_range(repo.path, base, head)
 
         manifest = self._v2_manifest(contexts=["same", "same"])
         with self.assertRaisesRegex(

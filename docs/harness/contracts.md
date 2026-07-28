@@ -304,7 +304,8 @@ contractVersion 2 Feature 必须把该模式绑定到 `control.collaborationMode
    `implementationContexts`；Review Context 不得参与实现。
 3. `SOLO` 允许 Review commit 与实现 commit 使用同一 Git 作者，但 Review Context 必须独立。
 4. `TEAM` 同时要求 Review Git 作者和 Review Context 都独立于实现。
-5. `allowSelfReview: {reason: <非空>}` 只作为 Feature 级紧急例外，不是 SOLO 默认路径。
+5. `allowSelfReview: {reason: <非空>}` 仅为历史契约兼容字段；它不能绕过 Context 隔离，
+   也不能绕过 TEAM 的 Git 作者隔离。
 6. `SOLO -> TEAM` 必须通过 FULL Harness 治理 Feature；`TEAM -> SOLO` 属于门禁降级，还必须
    记录原因、风险、恢复条件，并在 TEAM 规则下完成 Review。
 7. 该绑定是机械辅助，不宣称证明外部身份或 Context 真实性；真正独立性仍需 Reviewer

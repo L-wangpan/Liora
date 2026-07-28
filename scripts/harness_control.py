@@ -1036,8 +1036,7 @@ def validate_task_diffs(manifest: dict[str, Any], root: Path) -> None:
 
 
 def validate_all(directory: Path, root: Path) -> list[dict[str, str]]:
-    if (root / "docs" / "harness" / "policy.json").exists():
-        load_collaboration_policy(root)
+    load_collaboration_policy(root)
     paths = manifest_paths(directory)
     if not paths:
         raise ControlError(f"No Feature Manifest found in {directory}")
@@ -2467,18 +2466,34 @@ def _validate_review_git_identity(
     implementation_contexts = manifest["control"]["implementationContexts"]
     if review["implementationContexts"] != implementation_contexts:
         raise ControlError("Review Evidence implementationContexts mismatch")
-    allow_self_review = manifest["control"].get("allowSelfReview")
-    if (
-        review["reviewContextId"] in set(implementation_contexts)
-        and allow_self_review is None
-    ):
+    if review["reviewContextId"] in set(implementation_contexts):
         raise ControlError("review context participated in implementation")
     if (
         collaboration_mode == "TEAM"
         and reviewer in implementation_authors
-        and allow_self_review is None
     ):
         raise ControlError("reviewer participated in implementation")
+
+
+def _validate_collaboration_policy_change(
+    before_mode: str | None,
+    after_mode: str,
+    governance_owners: list[dict[str, Any]],
+) -> None:
+    if before_mode is None or before_mode == after_mode:
+        return
+    if before_mode == "TEAM" and after_mode == "SOLO":
+        team_bound = any(
+            owner["control"].get("contractVersion") == 2
+            and owner["control"].get("collaborationMode") == "TEAM"
+            and _has_completed_governance_bindings(owner)
+            for owner in governance_owners
+        )
+        if not team_bound:
+            raise ControlError(
+                "TEAM to SOLO downgrade requires a completed TEAM-bound "
+                "governance owner"
+            )
 
 
 def _validate_execution_completion(manifest: dict[str, Any]) -> None:
@@ -2508,12 +2523,12 @@ def validate_state_invariants(
     )
     if (
         manifest["control"]["contractVersion"] == 2
-        and manifest["status"] != "DONE"
+        and manifest["status"] == "INTENT"
         and manifest["control"]["collaborationMode"]
         != load_collaboration_policy(root)
     ):
         raise ControlError(
-            "active contractVersion 2 Feature collaborationMode must match "
+            "new contractVersion 2 Feature collaborationMode must match "
             "docs/harness/policy.json"
         )
 
@@ -2900,6 +2915,15 @@ def validate_transition(
         )
     if revision_changed:
         _validate_revision_invalidation(after)
+        if (
+            after["control"]["contractVersion"] == 2
+            and after["control"]["collaborationMode"]
+            != load_collaboration_policy(after_state_root)
+        ):
+            raise ControlError(
+                "new contractVersion 2 Revision collaborationMode must match "
+                "docs/harness/policy.json"
+            )
     else:
         semantic_fields = (
             "schemaVersion",
@@ -3668,15 +3692,17 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
         raise ControlError("CI base commit is not an ancestor of head commit")
 
     policy_path = "docs/harness/policy.json"
-    if _git_object_entry(root, head, policy_path) is not None:
-        validate_collaboration_policy(
-            _git_json_object(
-                root,
-                head,
-                policy_path,
-                "collaboration policy",
-            )
+    head_policy_mode = validate_collaboration_policy(
+        _git_json_object(root, head, policy_path, "collaboration policy")
+    )
+    base_policy_entry = _git_object_entry(root, base, policy_path)
+    base_policy_mode = (
+        None
+        if base_policy_entry is None
+        else validate_collaboration_policy(
+            _git_json_object(root, base, policy_path, "collaboration policy")
         )
+    )
 
     _validate_append_only_history(root, base, head)
     entries = _git_diff_entries(root, base, head)
@@ -3771,6 +3797,15 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
                     "transition",
                     verify_git_root=root,
                 )
+                if (
+                    after["control"].get("contractVersion") == 2
+                    and after["control"]["collaborationMode"]
+                    != head_policy_mode
+                ):
+                    raise ControlError(
+                        "new contractVersion 2 Feature collaborationMode must match "
+                        "the CI Head collaboration policy"
+                    )
                 _validate_canonical_new_manifest(after, root, base, head)
                 manifest_versions[after["featureId"]] = (
                     None,
@@ -3826,6 +3861,7 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
         )
 
         governance_owners: list[str] = []
+        governance_owner_manifests: list[dict[str, Any]] = []
         governance_owner_errors: list[ControlError] = []
         if governance_paths:
             for manifest in head_manifests:
@@ -3843,6 +3879,7 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
                         governance_owner_errors.append(error)
                     else:
                         governance_owners.append(manifest["featureId"])
+                        governance_owner_manifests.append(manifest)
             if not governance_owners:
                 if governance_owner_errors:
                     raise governance_owner_errors[0]
@@ -3864,6 +3901,12 @@ def validate_ci_range(root: Path, base: str, head: str) -> dict[str, Any]:
                     "Harness governance changes require a changed completed strict "
                     "FULL Feature"
                 )
+
+        _validate_collaboration_policy_change(
+            base_policy_mode,
+            head_policy_mode,
+            governance_owner_manifests,
+        )
 
         return {
             "base": base,
@@ -4361,8 +4404,7 @@ def _resolve_manifest_argument(value: str, root: Path) -> Path:
 
 
 def _doctor_results(root: Path) -> list[dict[str, str]]:
-    if (root / "docs" / "harness" / "policy.json").exists():
-        load_collaboration_policy(root)
+    load_collaboration_policy(root)
     directory = root / "docs/harness/features"
     paths = manifest_paths(directory)
     if not paths:
@@ -4429,6 +4471,9 @@ def _parser() -> argparse.ArgumentParser:
 
     doctor_parser = subparsers.add_parser("doctor")
     doctor_parser.add_argument("--root", type=Path, default=Path.cwd())
+
+    policy_parser = subparsers.add_parser("validate-policy")
+    policy_parser.add_argument("--root", type=Path, default=Path.cwd())
 
     ci_parser = subparsers.add_parser("ci-validate")
     ci_parser.add_argument("--base", required=True)
@@ -4502,6 +4547,15 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if arguments.command == "doctor":
             print(json.dumps(_doctor_results(root), ensure_ascii=False, indent=2))
+            return 0
+        if arguments.command == "validate-policy":
+            print(
+                json.dumps(
+                    {"collaborationMode": load_collaboration_policy(root)},
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
             return 0
 
         if arguments.command == "verify-changed":

@@ -3,7 +3,7 @@
 ## Intent
 
 项目短期由单一开发者维护，长期可能转为多人协作。当前 `contractVersion 2` 把独立 Review
-机械等同于不同 Git 作者；单人阶段只能使用宽泛的 `allowSelfReview` 例外，无法证明 Review
+机械等同于不同 Git 作者；单人阶段过去只能使用宽泛的 `allowSelfReview` 例外，无法证明 Review
 是否来自独立 Agent/独立上下文，也没有为未来多人阶段提供明确的门禁升级路径。
 
 本 Feature 使用 **FULL** Profile，为 Harness 增加仓库级 `SOLO | TEAM` 协作策略。状态机、
@@ -46,7 +46,7 @@ shape 与测试共享 `scripts/harness_control.py`。
 - `HCM-003`：Review Sidecar schema v2 必须精确绑定 Feature 模式、Review Context 和实现
   Context；Reviewer Context 不得出现在实现 Context 中。
 - `HCM-004`：SOLO 模式允许相同 Git 作者完成实现和 Review，但不允许相同 Context；不再依赖
-  `allowSelfReview` 跳过独立上下文审查。
+  `allowSelfReview`；该兼容字段永远不能跳过独立 Context 或 TEAM 作者审查。
 - `HCM-005`：TEAM 模式除 Context 独立外，Reviewer Git 作者仍不得属于实现 Git 作者集合。
 - `HCM-006`：contractVersion 1、历史 Review Sidecar schema v1 和已 DONE Feature 保持可读，
   不因策略引入而重写或失效。
