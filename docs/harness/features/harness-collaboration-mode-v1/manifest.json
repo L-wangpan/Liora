@@ -4,10 +4,10 @@
   "displayName": "Harness Collaboration Mode v1",
   "revision": 2,
   "workflowProfile": "FULL",
-  "status": "RED_CONFIRMED",
-  "previousStatus": "TEST_READY",
-  "currentRole": "harness-maintainer",
-  "currentRoleDisplayName": "Harness Maintainer Agent",
+  "status": "IMPLEMENTED",
+  "previousStatus": "RED_CONFIRMED",
+  "currentRole": "harness-runner",
+  "currentRoleDisplayName": "Harness Runner Agent",
   "artifacts": {
     "plan": "docs/harness/features/harness-collaboration-mode-v1/plan.md",
     "latestRun": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260728T-collaboration-red-r2.md",
@@ -15,7 +15,7 @@
   },
   "provenance": {
     "baseCommit": "e80ca542fec4f3ef085fcbf2e0138dbe1db81f58",
-    "implementationCommit": null
+    "implementationCommit": "3da391582dd7338eb12e8d5611e670c30979b77a"
   },
   "verification": {
     "uiChange": false,
