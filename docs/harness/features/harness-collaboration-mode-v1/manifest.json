@@ -4,13 +4,13 @@
   "displayName": "Harness Collaboration Mode v1",
   "revision": 1,
   "workflowProfile": "FULL",
-  "status": "TEST_READY",
-  "previousStatus": "SPEC_READY",
+  "status": "RED_CONFIRMED",
+  "previousStatus": "TEST_READY",
   "currentRole": "harness-maintainer",
   "currentRoleDisplayName": "Harness Maintainer Agent",
   "artifacts": {
     "plan": "docs/harness/features/harness-collaboration-mode-v1/plan.md",
-    "latestRun": null,
+    "latestRun": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260728T-collaboration-red.md",
     "latestReview": null
   },
   "provenance": {
@@ -49,7 +49,7 @@
       "wangpan602@xiaohongshu.com"
     ],
     "evidence": {
-      "red": null,
+      "red": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260728T-collaboration-red.meta.json",
       "verify": null,
       "review": null
     }
