@@ -6608,3 +6608,123 @@ class OverheadReductionTest(unittest.TestCase):
                 before, after, False
             )
         )
+
+
+class CollaborationModeTest(unittest.TestCase):
+    def _v2_manifest(self, mode="SOLO", contexts=None):
+        manifest = strict_manifest()
+        manifest["control"]["contractVersion"] = 2
+        manifest["control"]["collaborationMode"] = mode
+        manifest["control"]["implementationContexts"] = contexts or [
+            "implementation-context"
+        ]
+        manifest["provenance"]["baseCommit"] = "a" * 40
+        manifest["provenance"]["implementationCommit"] = "b" * 40
+        return manifest
+
+    def _review(self, mode="SOLO", review_context="review-context"):
+        return {
+            "schemaVersion": 2,
+            "kind": "review",
+            "featureId": "feature-v1",
+            "revision": 1,
+            "reviewId": "review-1",
+            "verdict": "APPROVED",
+            "reviewerId": "alice@example.com",
+            "reviewedCommit": "b" * 40,
+            "implementationParticipants": ["alice@example.com"],
+            "collaborationMode": mode,
+            "reviewContextId": review_context,
+            "implementationContexts": ["implementation-context"],
+            "reportPath": (
+                "docs/harness/features/feature-v1/evidence/reviews/review-1.md"
+            ),
+        }
+
+    def test_policy_accepts_solo_and_team_only(self):
+        for mode in ("SOLO", "TEAM"):
+            self.assertEqual(
+                mode,
+                harness_control.validate_collaboration_policy(
+                    {"schemaVersion": 1, "collaborationMode": mode}
+                ),
+            )
+        for policy in (
+            {"schemaVersion": 1, "collaborationMode": "PAIR"},
+            {"schemaVersion": 1, "collaborationMode": "SOLO", "extra": True},
+            {"schemaVersion": 2, "collaborationMode": "SOLO"},
+        ):
+            with self.subTest(policy=policy):
+                with self.assertRaises(harness_control.ControlError):
+                    harness_control.validate_collaboration_policy(policy)
+
+    def test_contract_v2_requires_mode_and_contexts(self):
+        manifest = strict_manifest()
+        manifest["control"]["contractVersion"] = 2
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "collaborationMode"
+        ):
+            harness_control.validate_manifest_shape(manifest)
+
+        manifest = self._v2_manifest(contexts=["same", "same"])
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "implementationContexts"
+        ):
+            harness_control.validate_manifest_shape(manifest)
+
+    def test_review_schema_v2_requires_context_binding(self):
+        review = self._review()
+        harness_control._validate_review_metadata(review)
+        del review["reviewContextId"]
+        with self.assertRaises(harness_control.ControlError):
+            harness_control._validate_review_metadata(review)
+
+    def test_solo_allows_same_git_author_with_independent_context(self):
+        manifest = self._v2_manifest("SOLO")
+        review = self._review("SOLO")
+        with mock.patch.object(
+            harness_control, "_git_commit_authors", return_value={"alice@example.com"}
+        ), mock.patch.object(
+            harness_control,
+            "_review_evidence_author",
+            return_value="alice@example.com",
+        ):
+            harness_control._validate_review_git_identity(Path.cwd(), manifest, review)
+
+    def test_solo_rejects_implementation_review_context(self):
+        manifest = self._v2_manifest("SOLO")
+        review = self._review("SOLO", "implementation-context")
+        with mock.patch.object(
+            harness_control, "_git_commit_authors", return_value={"alice@example.com"}
+        ), mock.patch.object(
+            harness_control,
+            "_review_evidence_author",
+            return_value="alice@example.com",
+        ), self.assertRaisesRegex(
+            harness_control.ControlError, "review context participated in implementation"
+        ):
+            harness_control._validate_review_git_identity(Path.cwd(), manifest, review)
+
+    def test_team_requires_git_author_and_context_independence(self):
+        manifest = self._v2_manifest("TEAM")
+        review = self._review("TEAM")
+        with mock.patch.object(
+            harness_control, "_git_commit_authors", return_value={"alice@example.com"}
+        ), mock.patch.object(
+            harness_control,
+            "_review_evidence_author",
+            return_value="alice@example.com",
+        ), self.assertRaisesRegex(
+            harness_control.ControlError, "reviewer participated in implementation"
+        ):
+            harness_control._validate_review_git_identity(Path.cwd(), manifest, review)
+
+        review["reviewerId"] = "bob@example.com"
+        with mock.patch.object(
+            harness_control, "_git_commit_authors", return_value={"alice@example.com"}
+        ), mock.patch.object(
+            harness_control,
+            "_review_evidence_author",
+            return_value="bob@example.com",
+        ):
+            harness_control._validate_review_git_identity(Path.cwd(), manifest, review)
