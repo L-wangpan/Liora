@@ -4,14 +4,14 @@
   "displayName": "Harness Collaboration Mode v1",
   "revision": 2,
   "workflowProfile": "FULL",
-  "status": "VERIFIED",
-  "previousStatus": "IMPLEMENTED",
-  "currentRole": "review",
-  "currentRoleDisplayName": "Review Agent",
+  "status": "APPROVED",
+  "previousStatus": "VERIFIED",
+  "currentRole": "workflow-coordinator",
+  "currentRoleDisplayName": "Workflow Coordinator Agent",
   "artifacts": {
     "plan": "docs/harness/features/harness-collaboration-mode-v1/plan.md",
     "latestRun": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260729T-collaboration-verify-r2-retry3.md",
-    "latestReview": null
+    "latestReview": "docs/harness/features/harness-collaboration-mode-v1/evidence/reviews/20260729T-independent-hcm-r2-round3-approved.md"
   },
   "provenance": {
     "baseCommit": "e80ca542fec4f3ef085fcbf2e0138dbe1db81f58",
@@ -52,7 +52,7 @@
     "evidence": {
       "red": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260728T-collaboration-red-r2.meta.json",
       "verify": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260729T-collaboration-verify-r2-retry3.meta.json",
-      "review": null
+      "review": "docs/harness/features/harness-collaboration-mode-v1/evidence/reviews/20260729T-independent-hcm-r2-round3-approved.meta.json"
     }
   },
   "execution": null,
