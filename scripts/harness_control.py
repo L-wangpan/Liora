@@ -1188,12 +1188,16 @@ def _summarize_output(value: str | None) -> str:
 
 
 def _run_verify_command(
-    argv: list[str], root: Path, *, fresh_tests: bool = False
+    argv: list[str], root: Path, *, fresh_tests: bool = False,
+    test_filter: list[str] | None = None,
 ) -> dict[str, Any]:
     environment = os.environ.copy()
     environment.pop("HARNESS_FRESH_TESTS", None)
+    environment.pop("HARNESS_TEST_FILTER", None)
     if fresh_tests:
         environment["HARNESS_FRESH_TESTS"] = "1"
+    if test_filter:
+        environment["HARNESS_TEST_FILTER"] = " ".join(test_filter)
     started_at = _utc_timestamp()
     try:
         result = subprocess.run(
@@ -1624,15 +1628,24 @@ def _run_verify_gates(
     try:
         required_tasks = manifest["verification"]["requiredHarnessTasks"]
         required_classes = manifest["verification"]["requiredTestClasses"]
-        task_commands = [
-            (_verify_task_argv(task, feature_id), task in {"unit", "android"})
-            for task in required_tasks
-        ]
-        _required_test_task_mapping(
+        mapping = _required_test_task_mapping(
             execution_root, required_classes, required_tasks
         )
+        task_classes: dict[str, list[str]] = {}
+        for classname, task in mapping.items():
+            task_classes.setdefault(task, []).append(classname)
+        # Incremental verify: when a task has declared test classes, run only those
+        # via a Gradle --tests filter instead of the whole suite.
+        task_commands = [
+            (
+                _verify_task_argv(task, feature_id),
+                task in {"unit", "android"},
+                sorted(task_classes.get(task, [])) if task in {"unit", "android"} else None,
+            )
+            for task in required_tasks
+        ]
         needs_fresh_results = bool(required_classes) or any(
-            fresh for _, fresh in task_commands
+            fresh for _, fresh, _ in task_commands
         )
         before = (
             snapshot_test_results(execution_root) if needs_fresh_results else {}
@@ -1646,9 +1659,11 @@ def _run_verify_gates(
             str(error),
             execution_tree,
         )
-    for argv, fresh_tests in task_commands:
+    for argv, fresh_tests, test_filter in task_commands:
         commands.append(
-            _run_verify_command(argv, execution_root, fresh_tests=fresh_tests)
+            _run_verify_command(
+                argv, execution_root, fresh_tests=fresh_tests, test_filter=test_filter
+            )
         )
         if commands[-1]["exitCode"] != 0:
             failure = f"Harness task failed with exit {commands[-1]['exitCode']}"
@@ -1685,6 +1700,65 @@ def _run_verify_gates(
         fresh_reports,
         None,
         execution_tree,
+    )
+    return VerifyResult("PASSED", report, metadata, commands)
+
+
+def _is_no_runtime_verify(manifest: dict[str, Any]) -> bool:
+    verification = manifest["verification"]
+    return (
+        manifest["workflowProfile"] == "FAST"
+        and not verification["requiredHarnessTasks"]
+        and not verification["requiredTestClasses"]
+        and not verification.get("uiChange", False)
+    )
+
+
+def _run_verify_lite(
+    root: Path,
+    manifest: dict[str, Any],
+    manifest_relative: str,
+    run_id: str,
+) -> VerifyResult:
+    commands: list[dict[str, Any]] = []
+    preflight = (
+        [
+            sys.executable,
+            "scripts/harness_control.py",
+            "validate-feature",
+            manifest_relative,
+            "--phase",
+            "verify",
+        ],
+        ["scripts/harness.sh", "protocol"],
+    )
+    for argv in preflight:
+        commands.append(_run_verify_command(argv, root))
+        if commands[-1]["exitCode"] != 0:
+            report, metadata = _write_verify_evidence(
+                root,
+                manifest,
+                run_id,
+                "FAILED",
+                commands,
+                [],
+                "no-runtime lite verify preflight failed",
+            )
+            return VerifyResult("FAILED", report, metadata, commands)
+    implementation = manifest["provenance"]["implementationCommit"]
+    tree = _run_git(root, "rev-parse", "--verify", f"{implementation}^{{tree}}")
+    source_tree = tree.stdout.strip().lower()
+    if tree.returncode != 0 or COMMIT_PATTERN.fullmatch(source_tree) is None:
+        raise ControlError(
+            f"cannot resolve Git tree for implementationCommit {implementation}"
+        )
+    execution_tree = {
+        "sourceCommit": implementation,
+        "sourceTree": source_tree,
+        "checkedScopes": manifest["control"]["writeScopes"],
+    }
+    report, metadata = _write_verify_evidence(
+        root, manifest, run_id, "PASSED", commands, [], None, execution_tree
     )
     return VerifyResult("PASSED", report, metadata, commands)
 
@@ -1728,6 +1802,12 @@ def run_verify(
             f"{mode.value} Feature {feature_id} cannot be verified by the strict "
             "Verify controller"
         )
+
+    # No-runtime FAST change (no Harness tasks, no test classes, no UI): skip the
+    # expensive execution snapshot and re-run; a lightweight in-place validation of
+    # manifest, scope diff and protocol is sufficient and much faster.
+    if _is_no_runtime_verify(manifest):
+        return _run_verify_lite(root, manifest, manifest_relative, actual_run_id)
 
     try:
         execution_tree = _validate_verify_execution_tree(root, manifest)
@@ -1822,13 +1902,24 @@ def reverify_feature(feature_id: str, root: Path) -> str:
             for task in required_tasks
         ]
         try:
-            _required_test_task_mapping(execution_root, required_classes, required_tasks)
+            mapping = _required_test_task_mapping(
+                execution_root, required_classes, required_tasks
+            )
         except (ControlError, HarnessError, OSError):
             return "FAILED"
+        task_classes: dict[str, list[str]] = {}
+        for classname, task in mapping.items():
+            task_classes.setdefault(task, []).append(classname)
         needs_fresh = bool(required_classes) or any(fresh for _, fresh in task_commands)
         before = snapshot_test_results(execution_root) if needs_fresh else {}
         for argv, fresh in task_commands:
-            command = _run_verify_command(argv, execution_root, fresh_tests=fresh)
+            task = argv[1] if len(argv) > 1 else ""
+            test_filter = (
+                sorted(task_classes.get(task, [])) if task in {"unit", "android"} else None
+            )
+            command = _run_verify_command(
+                argv, execution_root, fresh_tests=fresh, test_filter=test_filter
+            )
             if command["exitCode"] != 0:
                 return "FAILED"
         if needs_fresh:

@@ -2423,7 +2423,7 @@ class VerifyExecutionTreeTest(unittest.TestCase):
         observed_sources: list[str] = []
         observed_statuses: list[str] = []
 
-        def run_command(argv, command_root, *, fresh_tests=False):
+        def run_command(argv, command_root, *, fresh_tests=False, test_filter=None):
             command_root = Path(command_root)
             if not observed_roots:
                 (self.repo.path / "scripts/runner.py").write_text(
@@ -2499,7 +2499,7 @@ class VerifyExecutionTreeTest(unittest.TestCase):
         )
         observed_configs: list[str | None] = []
 
-        def fake_gradle(argv, command_root, *, fresh_tests=False):
+        def fake_gradle(argv, command_root, *, fresh_tests=False, test_filter=None):
             command_root = Path(command_root)
             local_properties = command_root / "local.properties"
             observed_configs.append(
@@ -6513,3 +6513,73 @@ class ControlPlaneHardeningTest(unittest.TestCase):
         self._commit_manifest(spec, "spec ready")
         head = self.repo.commit({"unrelated.txt": "later work"}, "unrelated head")
         harness_control.validate_ci_range(self.root, base, head)
+
+
+class OverheadReductionTest(unittest.TestCase):
+    def _fast_manifest(self, *, tasks=None, classes=None, ui=False):
+        m = strict_manifest()
+        m["workflowProfile"] = "FAST"
+        m["verification"]["requiredHarnessTasks"] = tasks or []
+        m["verification"]["requiredTestClasses"] = classes or []
+        m["verification"]["uiChange"] = ui
+        return m
+
+    def test_no_runtime_verify_true_for_empty_fast(self):
+        self.assertTrue(harness_control._is_no_runtime_verify(self._fast_manifest()))
+
+    def test_no_runtime_verify_false_when_tasks_present(self):
+        self.assertFalse(
+            harness_control._is_no_runtime_verify(self._fast_manifest(tasks=["unit"]))
+        )
+
+    def test_no_runtime_verify_false_when_classes_present(self):
+        self.assertFalse(
+            harness_control._is_no_runtime_verify(
+                self._fast_manifest(classes=["com.x.Test"])
+            )
+        )
+
+    def test_no_runtime_verify_false_for_ui_change(self):
+        self.assertFalse(
+            harness_control._is_no_runtime_verify(self._fast_manifest(ui=True))
+        )
+
+    def test_no_runtime_verify_false_for_non_fast(self):
+        m = strict_manifest()
+        m["verification"]["requiredHarnessTasks"] = []
+        m["verification"]["requiredTestClasses"] = []
+        self.assertFalse(harness_control._is_no_runtime_verify(m))
+
+    def test_run_verify_command_sets_test_filter_env(self):
+        captured = {}
+
+        def fake_run(argv, cwd, env, text, capture_output):
+            captured["filter"] = env.get("HARNESS_TEST_FILTER")
+            captured["fresh"] = env.get("HARNESS_FRESH_TESTS")
+
+            class R:
+                returncode = 0
+                stdout = ""
+                stderr = ""
+
+            return R()
+
+        with mock.patch("subprocess.run", side_effect=fake_run):
+            harness_control._run_verify_command(
+                ["scripts/harness.sh", "unit"],
+                Path.cwd(),
+                fresh_tests=True,
+                test_filter=["com.x.ReducerTest", "com.x.RepoTest"],
+            )
+        self.assertEqual("com.x.ReducerTest com.x.RepoTest", captured["filter"])
+        self.assertEqual("1", captured["fresh"])
+
+    def test_harness_sh_incremental_and_quickfix_wiring(self):
+        content = (
+            Path(__file__).resolve().parents[1] / "harness.sh"
+        ).read_text(encoding="utf-8")
+        self.assertIn("HARNESS_TEST_FILTER", content)
+        self.assertIn("--tests", content)
+        self.assertIn("quick-fix)", content)
+        self.assertIn("quick-fix only supports FAST", content)
+        self.assertIn("quick-fix requires status CHANGE_READY", content)

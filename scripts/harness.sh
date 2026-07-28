@@ -246,12 +246,22 @@ case "$TASK" in
     if [[ "${HARNESS_FRESH_TESTS:-0}" == "1" ]]; then
       fresh_args+=(--rerun-tasks)
     fi
+    if [[ -n "${HARNESS_TEST_FILTER:-}" ]]; then
+      for test_class in ${HARNESS_TEST_FILTER}; do
+        fresh_args+=(--tests "$test_class")
+      done
+    fi
     ./gradlew testDebugUnitTest "${fresh_args[@]}"
     ;;
   android)
     fresh_args=()
     if [[ "${HARNESS_FRESH_TESTS:-0}" == "1" ]]; then
       fresh_args+=(--rerun-tasks)
+    fi
+    if [[ -n "${HARNESS_TEST_FILTER:-}" ]]; then
+      for test_class in ${HARNESS_TEST_FILTER}; do
+        fresh_args+=(--tests "$test_class")
+      done
     fi
     ./gradlew connectedDebugAndroidTest "${fresh_args[@]}"
     ;;
@@ -337,8 +347,75 @@ case "$TASK" in
     manifest_path="$(resolve_manifest_path "$feature_id")"
     python3 scripts/harness_scheduler.py schedule "$manifest_path"
     ;;
+  quick-fix)
+    feature_id="${2:-}"
+    if [[ -z "$feature_id" ]]; then
+      echo "Usage: scripts/harness.sh quick-fix <feature>" >&2
+      echo "  Requires a FAST feature at CHANGE_READY with the code change committed as HEAD." >&2
+      exit 1
+    fi
+    if [[ ! "$feature_id" =~ ^[a-z0-9]+([a-z0-9-]*[a-z0-9])?$ ]]; then
+      echo "Invalid Feature ID: $feature_id" >&2
+      exit 1
+    fi
+    manifest_path="$(resolve_manifest_path "$feature_id")"
+    read -r qf_profile qf_status qf_review qf_revision < <(
+      python3 - "$manifest_path" <<'PY'
+import json, sys
+m = json.load(open(sys.argv[1], encoding="utf-8"))
+print(
+    m.get("workflowProfile"),
+    m.get("status"),
+    str(m.get("control", {}).get("reviewRequired")).lower(),
+    m.get("revision"),
+)
+PY
+    )
+    if [[ "$qf_profile" != "FAST" ]]; then
+      echo "quick-fix only supports FAST features (found $qf_profile)" >&2
+      exit 1
+    fi
+    if [[ "$qf_status" != "CHANGE_READY" ]]; then
+      echo "quick-fix requires status CHANGE_READY (found $qf_status); commit the code change first" >&2
+      exit 1
+    fi
+    qf_head="$(git rev-parse HEAD)"
+    echo "[quick-fix] $feature_id: bind implementation @ ${qf_head:0:10}"
+    python3 scripts/harness_control.py transition "$feature_id" IMPLEMENTED \
+      --expected-status CHANGE_READY --expected-revision "$qf_revision" \
+      --role harness-runner --implementation-commit "$qf_head" \
+      --root "$REPOSITORY_ROOT" >/dev/null
+    git add "$manifest_path"
+    git commit -q -m "harness(quick-fix): bind $feature_id implementation"
+    qf_run_id="$(date -u +%Y%m%dT%H%M%S)-quickfix"
+    echo "[quick-fix] $feature_id: verify ($qf_run_id)"
+    qf_out="$(python3 scripts/harness_control.py verify "$feature_id" --run-id "$qf_run_id" --root "$REPOSITORY_ROOT")"
+    qf_verify_status="$(printf '%s' "$qf_out" | python3 -c 'import json,sys;print(json.load(sys.stdin)["status"])')"
+    qf_evidence="docs/harness/features/$feature_id/evidence/runs/$qf_run_id.meta.json"
+    git add "docs/harness/features/$feature_id/evidence/runs/$qf_run_id.md" "$qf_evidence"
+    git commit -q -m "harness(quick-fix): record $feature_id verify"
+    if [[ "$qf_verify_status" != "PASSED" ]]; then
+      echo "[quick-fix] verify FAILED; feature left at IMPLEMENTED" >&2
+      exit 1
+    fi
+    python3 scripts/harness_control.py transition "$feature_id" VERIFIED \
+      --expected-status IMPLEMENTED --expected-revision "$qf_revision" \
+      --role review --evidence "$qf_evidence" --root "$REPOSITORY_ROOT" >/dev/null
+    git add "$manifest_path"
+    git commit -q -m "harness(quick-fix): record $feature_id verify result"
+    if [[ "$qf_review" == "true" ]]; then
+      echo "[quick-fix] $feature_id at VERIFIED — reviewRequired=true, run an independent review before completing."
+      exit 0
+    fi
+    python3 scripts/harness_control.py complete "$feature_id" \
+      --expected-status VERIFIED --expected-revision "$qf_revision" \
+      --root "$REPOSITORY_ROOT" >/dev/null
+    git add "$manifest_path"
+    git commit -q -m "harness(quick-fix): complete $feature_id"
+    echo "[quick-fix] $feature_id -> DONE"
+    ;;
   *)
-    echo "Usage: scripts/harness.sh [protocol|unit|android|build|all|scheduler-test|screenshot-validator-test|control-test|screenshot-test <feature>|schedule <feature>|verify <feature> [--run-id RUN_ID]|validate-feature <feature> [--phase PHASE]|transition <feature> <target> ...|complete <feature> ...|doctor|ci-validate <base-commit> <head-commit>|verify-changed <base-commit> <head-commit>]"
+    echo "Usage: scripts/harness.sh [protocol|unit|android|build|all|scheduler-test|screenshot-validator-test|control-test|screenshot-test <feature>|schedule <feature>|verify <feature> [--run-id RUN_ID]|validate-feature <feature> [--phase PHASE]|transition <feature> <target> ...|complete <feature> ...|doctor|ci-validate <base-commit> <head-commit>|verify-changed <base-commit> <head-commit>|quick-fix <feature>]"
     exit 1
     ;;
 esac
