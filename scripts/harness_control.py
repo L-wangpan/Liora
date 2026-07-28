@@ -125,7 +125,7 @@ TRANSITIONS = {
         "SPEC_READY": {"TEST_READY", "BLOCKED"},
         "TEST_READY": {"RED_CONFIRMED", "BLOCKED"},
         "RED_CONFIRMED": {"IMPLEMENTED", "BLOCKED"},
-        "IMPLEMENTED": {"VERIFIED", "BLOCKED"},
+        "IMPLEMENTED": {"IMPLEMENTED", "VERIFIED", "BLOCKED"},
         "VERIFIED": {"APPROVED", "CHANGES_REQUIRED", "BLOCKED"},
         "APPROVED": {"DONE", "BLOCKED"},
         "CHANGES_REQUIRED": {
@@ -138,7 +138,7 @@ TRANSITIONS = {
     "LIGHTWEIGHT": {
         "INTENT": {"CHANGE_READY", "BLOCKED"},
         "CHANGE_READY": {"IMPLEMENTED", "BLOCKED"},
-        "IMPLEMENTED": {"VERIFIED", "BLOCKED"},
+        "IMPLEMENTED": {"IMPLEMENTED", "VERIFIED", "BLOCKED"},
         "VERIFIED": {"APPROVED", "CHANGES_REQUIRED", "BLOCKED"},
         "APPROVED": {"DONE", "BLOCKED"},
         "CHANGES_REQUIRED": {"IMPLEMENTED", "CHANGE_READY", "BLOCKED"},
@@ -2783,6 +2783,17 @@ def _validate_implementation_identity_transition(
         if _same_commit_id(before_commit, after_commit):
             raise ControlError(
                 "CHANGES_REQUIRED rework must bind a new implementationCommit"
+            )
+        return True
+
+    if source == "IMPLEMENTED" and target == "IMPLEMENTED":
+        if before_commit is None or after_commit is None:
+            raise ControlError(
+                "IMPLEMENTED retry must bind implementationCommit"
+            )
+        if _same_commit_id(before_commit, after_commit):
+            raise ControlError(
+                "IMPLEMENTED retry must bind a new implementationCommit"
             )
         return True
 

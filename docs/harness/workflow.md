@@ -68,7 +68,7 @@ INTENT
 
 ```text
 RED_CONFIRMED -- 测试意外通过 ------> TEST_READY
-IMPLEMENTED   -- 验证失败 ----------> IMPLEMENTED
+IMPLEMENTED   -- 验证失败并修复 ----> IMPLEMENTED（原子绑定新的 implementationCommit）
 VERIFIED      -- 审查发现问题 ------> CHANGES_REQUIRED
 CHANGES_REQUIRED -- 修复实现 -------> IMPLEMENTED
 CHANGES_REQUIRED -- 上游定义有误 ---> 当前 Profile 的规划状态
@@ -189,6 +189,9 @@ snapshot 中运行，只 overlay 已机械验证的目标 Manifest 控制转换�
 必须使用显式环境变量或 Gradle 安全配置。Review 返工必须先创建新的 Integration Commit，
 再用同一次 `CHANGES_REQUIRED -> IMPLEMENTED` 原子转换绑定它并清空旧下游证据。首次实现也
 必须在 `RED_CONFIRMED -> IMPLEMENTED` 时原子绑定当前 HEAD，不能先手工写入 Manifest。
+若 Verify 失败，Feature 保持 `IMPLEMENTED`；修复必须形成新的 Integration Commit，再通过
+`IMPLEMENTED -> IMPLEMENTED` 重试转换原子替换 `implementationCommit`。该自转换只用于
+失败后的实现重试，不生成成功 Verify Evidence，也不跳过后续 Verify 与 Review。
 
 活动 schema v1/v2 保持 Legacy Artifact/Verify 路径，不进入 strict 状态不变量。CI 中新建
 schema v3 Bundle 必须从 canonical revision 1 `INTENT` 开始；唯一例外是所有当前 Gate、Git

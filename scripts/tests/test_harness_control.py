@@ -880,6 +880,12 @@ class ControlManifestTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             directory = root / "docs" / "harness" / "features"
+            policy = root / "docs/harness/policy.json"
+            policy.parent.mkdir(parents=True, exist_ok=True)
+            policy.write_text(
+                json.dumps({"schemaVersion": 1, "collaborationMode": "SOLO"}),
+                encoding="utf-8",
+            )
             strict_value = strict_manifest()
             strict_path = directory / strict_value["featureId"] / "manifest.json"
             strict_path.parent.mkdir(parents=True)
@@ -997,43 +1003,16 @@ class RepositoryMigrationTest(unittest.TestCase):
 
         harness_control.validate_feature_diff(manifest, self.repo_root)
 
-    def test_real_pre_control_active_migrations_match_owner_lifecycle(self):
+    def test_pre_policy_historical_ci_head_is_rejected(self):
         base = "6999153aec63bc3dcf641621451fe892142151cd"
-        owner_id = "harness-control-plane-closure-v1"
-        owner_path = f"docs/harness/features/{owner_id}/manifest.json"
-        owner = json.loads(
-            (self.repo_root / owner_path).read_text(encoding="utf-8")
-        )
-        # Validate the historical closure migration range (base .. the fixed
-        # commit where the closure Feature reached DONE) instead of the live
-        # HEAD, which advances as later Features land and would otherwise break
-        # this assertion.
+        # This historical Head predates the now-mandatory collaboration policy.
+        # The current CI contract intentionally rejects replaying it as a Head.
         head = "f09ce774bdc79fa6b1a7caa86b3194254d0d1ca2"
         self.assertRegex(head, r"^[0-9a-f]{40}$")
-
-        if owner["status"] != "DONE":
-            with self.assertRaises(harness_control.ControlError) as raised:
-                harness_control.validate_ci_range(self.repo_root, base, head)
-            self.assertRegex(
-                str(raised.exception),
-                "new Feature Manifest must be canonical revision 1 INTENT "
-                "or a completed strict import in DONE|"
-                "Harness governance changes require a completed strict FULL Feature",
-            )
-            return
-
-        result = harness_control.validate_ci_range(self.repo_root, base, head)
-        expected_manifests = {
-            "docs/harness/features/codelocator-debug-v1/manifest.json",
-            "docs/harness/features/family-hub-ui-v1/manifest.json",
-            "docs/harness/features/family-task-v1/manifest.json",
-            "docs/harness/features/nanobanana-image-v1/manifest.json",
-            owner_path,
-        }
-        self.assertTrue(
-            expected_manifests.issubset(set(result["changedManifests"]))
-        )
-        self.assertEqual([owner_id], result["governanceOwners"])
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "policy.json"
+        ):
+            harness_control.validate_ci_range(self.repo_root, base, head)
 
 
 class FreshTestEvidenceTest(unittest.TestCase):
@@ -6753,6 +6732,28 @@ class CollaborationModeTest(unittest.TestCase):
             harness_control._validate_collaboration_policy_change(
                 "TEAM", "SOLO", [team_owner]
             )
+
+    def test_implemented_retry_requires_a_new_implementation_commit(self):
+        before = strict_manifest()
+        before["status"] = "IMPLEMENTED"
+        before["previousStatus"] = "RED_CONFIRMED"
+        before["provenance"]["implementationCommit"] = "a" * 40
+        after = deepcopy(before)
+        after["previousStatus"] = "IMPLEMENTED"
+
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "new implementationCommit"
+        ):
+            harness_control._validate_implementation_identity_transition(
+                before, after, False
+            )
+
+        after["provenance"]["implementationCommit"] = "b" * 40
+        self.assertTrue(
+            harness_control._validate_implementation_identity_transition(
+                before, after, False
+            )
+        )
 
     def test_protocol_requires_policy_validation(self):
         content = (
