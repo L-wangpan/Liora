@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 3,
+  "featureId": "harness-collaboration-mode-v1",
+  "displayName": "Harness Collaboration Mode v1",
+  "revision": 1,
+  "workflowProfile": "FULL",
+  "status": "INTENT",
+  "previousStatus": null,
+  "currentRole": "plan-integrator",
+  "currentRoleDisplayName": "Plan Integrator Agent",
+  "artifacts": {
+    "plan": "docs/harness/features/harness-collaboration-mode-v1/plan.md",
+    "latestRun": null,
+    "latestReview": null
+  },
+  "provenance": {
+    "baseCommit": "e80ca542fec4f3ef085fcbf2e0138dbe1db81f58",
+    "implementationCommit": null
+  },
+  "verification": {
+    "uiChange": false,
+    "screenshotPlan": null,
+    "screenshotRunId": null,
+    "requiredHarnessTasks": [
+      "protocol",
+      "scheduler-test",
+      "screenshot-validator-test",
+      "control-test"
+    ],
+    "requiredTestClasses": []
+  },
+  "control": {
+    "contractVersion": 1,
+    "writeScopes": [
+      "HARNESS.md",
+      "docs/harness/policy.json",
+      "docs/harness/workflow.md",
+      "docs/harness/roles.md",
+      "docs/harness/contracts.md",
+      "docs/harness/artifacts.md",
+      "docs/harness/templates/feature-manifest.json",
+      "docs/harness/templates/review-report.md",
+      "scripts/harness_control.py",
+      "scripts/tests/test_harness_control.py",
+      "docs/harness/features/harness-collaboration-mode-v1/**"
+    ],
+    "reviewRequired": true,
+    "implementers": [
+      "wangpan602@xiaohongshu.com"
+    ],
+    "evidence": {
+      "red": null,
+      "verify": null,
+      "review": null
+    }
+  },
+  "execution": null,
+  "blockers": []
+}
