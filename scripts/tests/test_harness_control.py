@@ -6460,7 +6460,8 @@ class ControlPlaneHardeningTest(unittest.TestCase):
         with self.assertRaises(harness_control.ControlError):
             harness_control._validate_review_git_identity(self.root, manifest, review)
         manifest["control"]["allowSelfReview"] = {"reason": "solo maintainer"}
-        harness_control._validate_review_git_identity(self.root, manifest, review)
+        with self.assertRaises(harness_control.ControlError):
+            harness_control._validate_review_git_identity(self.root, manifest, review)
 
     # --- Fix 3: chained transitions in ci-validate ---------------------
     def test_ci_range_allows_multi_edge_transition_chain(self):
@@ -6681,7 +6682,7 @@ class CollaborationModeTest(unittest.TestCase):
         ):
             harness_control.validate_manifest_shape(manifest)
 
-    def test_active_v2_mode_must_match_repository_policy(self):
+    def test_active_v2_revision_keeps_bound_mode_after_policy_switch(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             manifest = self._v2_manifest("SOLO")
@@ -6689,10 +6690,10 @@ class CollaborationModeTest(unittest.TestCase):
             manifest["artifacts"]["plan"] = (
                 "docs/harness/features/feature-v1/plan.md"
             )
-            manifest["status"] = "INTENT"
-            manifest["previousStatus"] = None
-            manifest["currentRole"] = "plan-integrator"
-            manifest["currentRoleDisplayName"] = "Plan Integrator Agent"
+            manifest["status"] = "TEST_READY"
+            manifest["previousStatus"] = "SPEC_READY"
+            manifest["currentRole"] = "harness-maintainer"
+            manifest["currentRoleDisplayName"] = "Harness Maintainer Agent"
             manifest["provenance"]["implementationCommit"] = None
             feature = root / "docs/harness/features/feature-v1"
             feature.mkdir(parents=True)
@@ -6706,16 +6707,48 @@ class CollaborationModeTest(unittest.TestCase):
                 json.dumps({"schemaVersion": 1, "collaborationMode": "TEAM"}),
                 encoding="utf-8",
             )
-            with self.assertRaisesRegex(
-                harness_control.ControlError, "collaborationMode must match"
-            ):
-                harness_control.validate_feature(manifest_path, root, "protocol")
+            harness_control.validate_feature(manifest_path, root, "protocol")
 
             policy.write_text(
                 json.dumps({"schemaVersion": 1, "collaborationMode": "SOLO"}),
                 encoding="utf-8",
             )
             harness_control.validate_feature(manifest_path, root, "protocol")
+
+    def test_allow_self_review_never_bypasses_context_or_team_author(self):
+        manifest = self._v2_manifest("TEAM")
+        manifest["control"]["allowSelfReview"] = {"reason": "emergency"}
+        review = self._review("TEAM", "implementation-context")
+        with mock.patch.object(
+            harness_control, "_git_commit_authors", return_value={"alice@example.com"}
+        ), mock.patch.object(
+            harness_control, "_require_git_commit"
+        ), mock.patch.object(
+            harness_control,
+            "_review_evidence_author",
+            return_value="alice@example.com",
+        ), self.assertRaises(harness_control.ControlError):
+            harness_control._validate_review_git_identity(Path.cwd(), manifest, review)
+
+    def test_policy_downgrade_requires_team_bound_governance_owner(self):
+        solo_owner = self._v2_manifest("SOLO")
+        team_owner = self._v2_manifest("TEAM")
+        with self.assertRaisesRegex(
+            harness_control.ControlError, "TEAM.*governance owner"
+        ):
+            harness_control._validate_collaboration_policy_change(
+                "TEAM", "SOLO", [solo_owner]
+            )
+        harness_control._validate_collaboration_policy_change(
+            "TEAM", "SOLO", [team_owner]
+        )
+
+    def test_protocol_requires_policy_validation(self):
+        content = (
+            Path(__file__).resolve().parents[1] / "harness.sh"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"docs/harness/policy.json"', content)
+        self.assertIn("validate-policy", content)
 
         manifest = self._v2_manifest(contexts=["same", "same"])
         with self.assertRaisesRegex(
