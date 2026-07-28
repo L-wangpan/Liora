@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "kind": "review",
+  "featureId": "harness-collaboration-mode-v1",
+  "revision": 2,
+  "reviewId": "20260729T-independent-hcm-r2-verify-failure",
+  "verdict": "CHANGES_REQUIRED",
+  "reviewerId": "independent-review-context-hcm-v1-r2",
+  "reviewedCommit": "3da391582dd7338eb12e8d5611e670c30979b77a",
+  "implementationParticipants": [
+    "wangpan602@xiaohongshu.com"
+  ],
+  "reportPath": "docs/harness/features/harness-collaboration-mode-v1/evidence/reviews/20260729T-independent-hcm-r2-verify-failure.md"
+}
