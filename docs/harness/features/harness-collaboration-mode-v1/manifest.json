@@ -4,13 +4,13 @@
   "displayName": "Harness Collaboration Mode v1",
   "revision": 2,
   "workflowProfile": "FULL",
-  "status": "IMPLEMENTED",
+  "status": "VERIFIED",
   "previousStatus": "IMPLEMENTED",
-  "currentRole": "harness-runner",
-  "currentRoleDisplayName": "Harness Runner Agent",
+  "currentRole": "review",
+  "currentRoleDisplayName": "Review Agent",
   "artifacts": {
     "plan": "docs/harness/features/harness-collaboration-mode-v1/plan.md",
-    "latestRun": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260728T-collaboration-red-r2.md",
+    "latestRun": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260729T-collaboration-verify-r2-retry2.md",
     "latestReview": null
   },
   "provenance": {
@@ -51,7 +51,7 @@
     ],
     "evidence": {
       "red": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260728T-collaboration-red-r2.meta.json",
-      "verify": null,
+      "verify": "docs/harness/features/harness-collaboration-mode-v1/evidence/runs/20260729T-collaboration-verify-r2-retry2.meta.json",
       "review": null
     }
   },
