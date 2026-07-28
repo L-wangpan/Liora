@@ -924,6 +924,12 @@ class LegacyValidationEntryPointTest(unittest.TestCase):
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary_directory.cleanup)
         self.root = Path(self.temporary_directory.name)
+        policy = self.root / "docs/harness/policy.json"
+        policy.parent.mkdir(parents=True, exist_ok=True)
+        policy.write_text(
+            json.dumps({"schemaVersion": 1, "collaborationMode": "SOLO"}),
+            encoding="utf-8",
+        )
         self.manifest = legacy_active_manifest(1)
         self.manifest_path = (
             self.root
